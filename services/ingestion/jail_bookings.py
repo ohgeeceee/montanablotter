@@ -1027,6 +1027,34 @@ def _summarize_jefferson_hold_reasons(raw_value: str) -> str:
     return _summarize_zuercher_hold_reasons(raw_value, county_name="Jefferson County")
 
 
+def _parse_zuercher_roster_payload(payload: object) -> tuple[list[dict], int]:
+    if not isinstance(payload, dict):
+        raise SourceTemporarilyUnavailable("Zuercher roster returned a non-object JSON payload.")
+    rows = payload.get("records")
+    if not isinstance(rows, list):
+        raise SourceTemporarilyUnavailable("Zuercher roster JSON is missing a records list.")
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise SourceTemporarilyUnavailable(
+                f"Zuercher roster row {index + 1} is not a JSON object."
+            )
+        if not str(row.get("name") or "").strip():
+            raise SourceTemporarilyUnavailable(
+                f"Zuercher roster row {index + 1} is missing an inmate name."
+            )
+    try:
+        total = int(payload.get("total_record_count", len(rows)) or 0)
+    except (TypeError, ValueError) as exc:
+        raise SourceTemporarilyUnavailable(
+            "Zuercher roster returned an invalid total_record_count."
+        ) from exc
+    if total < 0 or total < len(rows):
+        raise SourceTemporarilyUnavailable(
+            "Zuercher roster returned an inconsistent total_record_count."
+        )
+    return rows, total
+
+
 def fetch_zuercher_bookings(source_url: str, *, county_name: str = "") -> list[JailBookingRecord]:
     api_base = source_url.rstrip("/")
     if api_base.endswith("#/inmates"):
@@ -1076,8 +1104,13 @@ def fetch_zuercher_bookings(source_url: str, *, county_name: str = "") -> list[J
             raise SourceTemporarilyUnavailable(
                 f"Zuercher portal at {api_base} returned HTML instead of JSON — likely in maintenance mode."
             )
-        payload = response.json() or {}
-        rows = payload.get("records") or []
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise SourceTemporarilyUnavailable(
+                f"Zuercher portal at {api_base} returned invalid JSON."
+            ) from exc
+        rows, total = _parse_zuercher_roster_payload(payload)
 
         for row in rows:
             charges_summary = _summarize_zuercher_hold_reasons(row.get("hold_reasons", ""), county_name=county_name)
@@ -1105,7 +1138,6 @@ def fetch_zuercher_bookings(source_url: str, *, county_name: str = "") -> list[J
             )
 
         offset += len(rows)
-        total = int(payload.get("total_record_count") or 0)
         if not rows or offset >= total:
             break
 
@@ -1580,6 +1612,30 @@ def _sync_records(
     stats = SyncStats()
     payload = list(records)
     stats.fetched_count = len(payload)
+    validated_payload = []
+    seen_payload_ids: set[str] = set()
+    for index, record in enumerate(payload):
+        source_record_id = str(record.source_record_id or "").strip()
+        person_name = str(record.person_name or "").strip()
+        if not source_record_id or not person_name:
+            raise RuntimeError(
+                f"Invalid jail booking payload for {source['county_name']}: "
+                f"row {index + 1} requires source_record_id and person_name."
+            )
+        if source_record_id in seen_payload_ids:
+            raise RuntimeError(
+                f"Invalid jail booking payload for {source['county_name']}: "
+                f"duplicate source_record_id {source_record_id!r}."
+            )
+        seen_payload_ids.add(source_record_id)
+        validated_payload.append(
+            replace(
+                record,
+                source_record_id=source_record_id,
+                person_name=person_name,
+            )
+        )
+    payload = validated_payload
 
     existing_rows = conn.execute(
         '''

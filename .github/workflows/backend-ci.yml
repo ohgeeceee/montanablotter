@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - "agent/**"
     paths:
       - "**.py"
       - "requirements.txt"
@@ -23,6 +24,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install CSS dependencies
+        run: npm ci
+
+      - name: Build public CSS
+        run: npm run build:css
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -36,7 +49,17 @@ jobs:
           pip install -r requirements.txt
           pip install pytest-forked
 
+      - name: Run focused regression tests
+        if: startsWith(github.ref, 'refs/heads/agent/')
+        run: python -m pytest tests/test_public_shell.py tests/test_arrests_route.py tests/test_ingestion_sources.py --forked --tb=short -q
+        env:
+          MB_REQUIRE_SIGNIN: "false"
+          MB_DB_PATH: /tmp/mb-ci-test.db
+          MB_PAGE_VIEWS_DB_PATH: /tmp/mb-ci-pageviews.db
+          MB_TURSO_ENABLED: "false"
+
       - name: Run backend test suite
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         run: python -m pytest tests/ --forked --tb=short -q
         env:
           MB_REQUIRE_SIGNIN: "false"

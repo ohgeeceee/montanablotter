@@ -13,8 +13,9 @@
 {
   "@context": "https://schema.org",
   "@type": "Article",
-  "headline": "{{ chapter.title }}",
-  "description": "{{ chapter.summary }}",
+  "headline": {{ chapter.title | tojson }},
+  "description": {{ chapter.summary | tojson }},
+  "mainEntityOfPage": {{ canonical_url | tojson }},
   "inLanguage": "en-US",
   "isPartOf": {
     "@type": "Course",
@@ -22,7 +23,11 @@
     "url": "https://mtblotter.com/learn"
   },
   "position": {{ chapter.number }},
-  "dateModified": "{{ last_reviewed }}",
+  "dateModified": {{ last_reviewed | tojson }},
+  "author": {
+    "@type": "Organization",
+    "name": "Montana Blotter Editorial Team"
+  },
   "publisher": {
     "@type": "Organization",
     "name": "Montana Blotter",
@@ -37,7 +42,7 @@
   "itemListElement": [
     {"@type": "ListItem", "position": 1, "name": "Montana Blotter", "item": "https://mtblotter.com/"},
     {"@type": "ListItem", "position": 2, "name": "Know Your Rights", "item": "https://mtblotter.com/learn"},
-    {"@type": "ListItem", "position": 3, "name": "{{ chapter.title }}", "item": "https://mtblotter.com/learn/{{ chapter.slug }}"}
+    {"@type": "ListItem", "position": 3, "name": {{ chapter.title | tojson }}, "item": {{ canonical_url | tojson }}}
   ]
 }
 </script>
@@ -139,7 +144,7 @@
 
         {# Prev/next chapter navigation at the bottom #}
         <div class="public-card overflow-hidden mt-6">
-            <div class="grid grid-cols-2 divide-x divide-slate-200">
+            <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
                 <div class="px-5 py-4">
                     {% if prev_chapter %}
                     <a href="/learn/{{ prev_chapter.slug }}" class="block group">
@@ -153,7 +158,7 @@
                     <p class="text-slate-400 mt-1">You are at chapter 1.</p>
                     {% endif %}
                 </div>
-                <div class="px-5 py-4 text-right">
+                <div class="px-5 py-4 text-left sm:text-right">
                     {% if next_chapter %}
                     <a href="/learn/{{ next_chapter.slug }}" class="block group">
                         <p class="text-xs text-slate-500 uppercase tracking-wider">Next →</p>

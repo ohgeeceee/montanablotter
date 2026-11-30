@@ -677,6 +677,90 @@ class IngestionSourceTests(unittest.TestCase):
         self.assertEqual(rows[0].source_url, "https://ravalli-so-mt.zuercherportal.com/#/inmates")
         self.assertEqual(len(rows[0].source_record_id), 20)
 
+    def test_zuercher_payload_validation_rejects_malformed_shapes(self) -> None:
+        invalid_payloads = [
+            [],
+            {"records": {}},
+            {"records": [None]},
+            {"records": [{"name": ""}]},
+            {"records": [], "total_record_count": "unknown"},
+            {"records": [{"name": "DOE, JOHN"}], "total_record_count": 0},
+        ]
+
+        for payload in invalid_payloads:
+            with self.subTest(payload=payload):
+                with self.assertRaises(jail_booking_ingest.SourceTemporarilyUnavailable):
+                    jail_booking_ingest._parse_zuercher_roster_payload(payload)
+
+    @mock.patch('services.ingestion.jail_bookings.requests.Session')
+    def test_fetch_zuercher_bookings_rejects_invalid_json(self, session_cls) -> None:
+        response = mock.Mock(
+            status_code=200,
+            headers={"Content-Type": "application/json"},
+            content=b"not-json",
+            raise_for_status=mock.Mock(),
+        )
+        response.json.side_effect = ValueError("invalid JSON")
+        session = mock.Mock()
+        session.post.return_value = response
+        session_cls.return_value = session
+
+        with self.assertRaisesRegex(
+            jail_booking_ingest.SourceTemporarilyUnavailable,
+            "invalid JSON",
+        ):
+            jail_booking_ingest.fetch_zuercher_bookings("https://example.test/#/inmates")
+
+    def test_sync_records_rejects_duplicate_source_ids_before_db_writes(self) -> None:
+        records = [
+            jail_booking_ingest.JailBookingRecord(
+                source_record_id="booking-1",
+                person_name="Example, Person",
+                age=None,
+                booking_number="2026-0001",
+                booking_at=None,
+                charges_summary="Example Charge",
+            ),
+            jail_booking_ingest.JailBookingRecord(
+                source_record_id="booking-1",
+                person_name="Other, Person",
+                age=None,
+                booking_number="2026-0002",
+                booking_at=None,
+                charges_summary="Other Charge",
+            ),
+        ]
+        conn = mock.Mock()
+
+        with self.assertRaisesRegex(RuntimeError, "duplicate source_record_id"):
+            jail_booking_ingest._sync_records(
+                conn,
+                {"id": 1, "county_name": "Missoula"},
+                records,
+            )
+
+        conn.execute.assert_not_called()
+
+    def test_sync_records_rejects_missing_identity_before_db_writes(self) -> None:
+        record = jail_booking_ingest.JailBookingRecord(
+            source_record_id="booking-1",
+            person_name=" ",
+            age=None,
+            booking_number="2026-0001",
+            booking_at=None,
+            charges_summary="Example Charge",
+        )
+        conn = mock.Mock()
+
+        with self.assertRaisesRegex(RuntimeError, "requires source_record_id and person_name"):
+            jail_booking_ingest._sync_records(
+                conn,
+                {"id": 1, "county_name": "Missoula"},
+                [record],
+            )
+
+        conn.execute.assert_not_called()
+
     def test_fetch_zuercher_bookings_generic_fallback_message(self) -> None:
         summary = jail_booking_ingest._summarize_zuercher_hold_reasons("", county_name="Test County")
         self.assertEqual(summary, "Charge details available on the official Test County inmate portal.")

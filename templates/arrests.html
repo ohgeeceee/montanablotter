@@ -66,7 +66,7 @@
     <aside class="public-sidebar-stack lg:sticky top-24 hidden lg:block">
         <div class="public-form-card">
             <div class="public-form-card__body">
-                <h3 class="public-card__eyebrow mb-3">Filter</h3>
+                <h2 class="public-card__eyebrow mb-3">Filter</h2>
                 <form method="GET" action="/arrests" class="space-y-3" id="arrest-filter-form">
                     <div>
                         <label class="public-form-label">Search</label>
@@ -192,9 +192,9 @@
                             </span>
                             {% endif %}
                         </div>
-                        <h3 class="font-bold text-slate-800 mb-1">
+                        <h2 class="font-bold text-slate-800 mb-1">
                             {{ record.title or 'Arrest' }}
-                        </h3>
+                        </h2>
                         {% if record.location %}
                         <p class="text-xs text-slate-500 mb-1.5">
                             <i class="fas fa-map-marker-alt text-slate-300 mr-1"></i>{{ record.location }}
@@ -230,7 +230,7 @@
         {% else %}
         <div class="public-card public-empty-state">
             <i class="fas fa-handcuffs text-slate-200 text-5xl mb-4 block"></i>
-            <h3 class="text-xl font-black text-slate-700 mb-2">No arrests found</h3>
+            <h2 class="text-xl font-black text-slate-700 mb-2">No arrests found</h2>
             <p class="text-slate-400 text-sm">
                 {% if county or q %}Try adjusting your filters.{% else %}No arrest records have been indexed yet.{% endif %}
             </p>
