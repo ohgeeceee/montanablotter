@@ -2478,71 +2478,20 @@ def advertise_bail_checkout_cancel():
 
 @bail_bond_ads_bp.route('/checkout/subscription', methods=['POST'])
 def checkout_subscription():
-    keys = _app()._stripe_keys()
-    stripe.api_key = keys['secret_key']
+    """Legacy endpoint, retired 2026-11-19 (paywall audit).
 
+    This used to build inline Stripe price_data at the old Insider/Professional
+    price points ($7.99/$69.99, $14.99/$129.99), undercutting the live tiers
+    (Plus $7.99/$79, Pro $26/$260). Redirect onto the current tier checkout,
+    mapping legacy plan/interval names.
+    """
     plan = (request.form.get('plan') or '').strip().lower()
     interval = (request.form.get('interval') or 'monthly').strip().lower()
-
-    if plan not in {'insider', 'professional'}:
-        return render_template('pricing.html', checkout_error='Invalid plan selected.'), 400
-    if interval not in {'monthly', 'yearly'}:
-        return render_template('pricing.html', checkout_error='Invalid billing interval.'), 400
-
-    # Require public user session so we can tie the subscription to an account
-    public_user_id = session.get('public_user_id')
-    if not public_user_id:
-        return redirect(url_for('auth.public_register', next=request.full_path, message='Please create a free account before subscribing.'))
-
-    conn = get_db()
-    user_row = conn.execute(
-        'SELECT id, email, subscriber_plan FROM public_users WHERE id = ? AND is_active = 1',
-        (int(public_user_id),),
-    ).fetchone()
-    conn.close()
-    if not user_row:
-        return redirect(url_for('auth.public_register', next=request.full_path, message='Please create a free account before subscribing.'))
-
-    pricing = {
-        'insider': {'monthly': 799, 'yearly': 6999, 'name': 'Insider'},
-        'professional': {'monthly': 1499, 'yearly': 12999, 'name': 'Professional'},
-    }
-    plan_info = pricing[plan]
-    amount_cents = plan_info[interval]
-    interval_spec = 'year' if interval == 'yearly' else 'month'
-
-    try:
-        checkout_session = stripe.checkout.Session.create(
-            mode='subscription',
-            line_items=[{
-                'price_data': {
-                    'currency': 'usd',
-                    'product_data': {
-                        'name': f"Montana Blotter {plan_info['name']}",
-                        'description': f"{plan_info['name']} subscription — {interval} billing",
-                    },
-                    'unit_amount': amount_cents,
-                    'recurring': {'interval': interval_spec},
-                },
-                'quantity': 1,
-            }],
-            success_url=f"{_app().BASE_URL}/checkout/subscription/success?session_id={{CHECKOUT_SESSION_ID}}",
-            cancel_url=f"{_app().BASE_URL}/checkout/subscription/cancel",
-            customer_email=user_row['email'] or None,
-            metadata={
-                'flow': 'subscription',
-                'plan': plan,
-                'interval': interval,
-                'public_user_id': str(user_row['id']),
-            },
-        )
-    except Exception as exc:
-        return render_template('pricing.html', checkout_error=f'Unable to start checkout: {exc}'), 503
-
-    checkout_url = _checkout_redirect_url(checkout_session)
-    if not checkout_url:
-        return render_template('pricing.html', checkout_error='Unable to start checkout right now.'), 503
-    return redirect(checkout_url)
+    plan = {'insider': 'plus', 'professional': 'pro'}.get(plan)
+    if not plan:
+        return redirect('/pricing')
+    interval = 'annual' if interval in {'yearly', 'annual'} else 'monthly'
+    return redirect(f'/checkout/{plan}?interval={interval}')
 
 
 @bail_bond_ads_bp.route('/checkout/subscription/success')
@@ -2886,10 +2835,12 @@ def pro_landing():
 
 @bail_bond_ads_bp.route('/pricing')
 def pricing_page():
-    from services.monetization.paywall import user_has_warrant_access
+    from services.monetization.paywall import user_has_access
     public_user_id = session.get('public_user_id')
     is_logged_in = bool(public_user_id)
-    already_subscribed = is_logged_in and user_has_warrant_access()
+    # "Already subscribed" means Plus or higher (paywall audit 2026-11-19 —
+    # this used to check warrant access, which plain Plus subscribers lack).
+    already_subscribed = is_logged_in and user_has_access('plus')
     next_url = request.args.get('next', '/subscribe')
     return render_template(
         'pricing.html',

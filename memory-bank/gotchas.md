@@ -48,6 +48,14 @@ Hard-won lessons. Append with a date; don't delete — strike through if obsolet
   `warrant_access` add-on; Plus excluded. Buyers from before the fix were stored
   as `plus` — `scripts/maintenance/2026-11-19-fix-warrant-access-plans.py`
   restores them (dry-run first, then `--apply`).
+- **Patch-script idempotence (2026-11-30):** a replacement containing its own start
+  marker will be reapplied unless the complete replacement is checked first. Bound
+  route replacements with the exact next route signature, not a generic `return`;
+  verify pristine apply + reapply are byte-identical and preserve neighboring routes.
+- **Windows test runtime (2026-11-30):** WSL Python 3.14 cannot resolve the pinned
+  `google-api-core==2.33.0` / `grpcio-status==1.71.2` pair. Use Docker Desktop's
+  `python:3.13-slim`; from Git Bash set `MSYS_NO_PATHCONV=1` so `-w /app` is not
+  rewritten to a Windows path. Reusable commands/notes are in the project skill.
 
 ## Agent fleet
 
@@ -56,3 +64,9 @@ Hard-won lessons. Append with a date; don't delete — strike through if obsolet
   2-minute sync painless.
 - Red-tier actions (code changes, restarts, DB writes outside ingestion) need a
   human-approved `agent-queue/` draft per `MISSION.md`.
+
+- **Local Windows/WSL test toolchain (2026-11-30):** the repo `.venv` is usable through
+  WSL with `PYTHONPATH=.` and `.venv/bin/python`, but it is incomplete: pytest collection
+  currently fails on missing `playwright`, and direct ingestion tests also need
+  `pdfplumber`. Node/npm and `node_modules` are absent, so `npm run build:css` cannot run
+  locally without an approved dependency/toolchain install.

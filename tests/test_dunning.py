@@ -192,6 +192,27 @@ class PastDueKeepsAccessTests(DunningTestBase):
         self.assertEqual(row['is_subscribed'], 1)
 
 
+class SubscriptionProvisioningTests(DunningTestBase):
+    def test_checkout_preserves_standalone_warrant_plan(self) -> None:
+        self._apply({
+            'id': 'evt_warrant_checkout',
+            'type': 'checkout.session.completed',
+            'data': {'object': {
+                'subscription': SUB_ID,
+                'customer': CUSTOMER_ID,
+                'metadata': {
+                    'plan': 'warrant_access',
+                    'public_user_id': str(self.user_id),
+                },
+            }},
+        })
+
+        row = self._row()
+        self.assertEqual(row['subscriber_plan'], 'warrant_access')
+        self.assertEqual(row['subscription_status'], 'active')
+        self.assertEqual(row['is_subscribed'], 1)
+
+
 class DunningNotificationTests(DunningTestBase):
     def _conn(self):
         conn = sqlite3.connect(self.db_path)

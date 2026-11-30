@@ -94,6 +94,24 @@ export const TAX_RATE = 0.1
 export interface Order { ... }
 ```
 
+## Local verification on Windows
+
+- If WSL only has Python 3.14, the pinned `google-api-core` / `grpcio-status`
+  requirements may not resolve. Use Docker Desktop with `python:3.13-slim`
+  instead of loosening production dependency pins.
+- Git Bash converts container paths such as `-w /app`. Prefix `docker run` with
+  `MSYS_NO_PATHCONV=1` and use an explicit Windows bind mount:
+  `MSYS_NO_PATHCONV=1 docker run --rm -v "C:/path/to/repo:/app" -w /app python:3.13-slim ...`.
+
+## Patch script safety
+
+- A span replacement must not contain its start marker without first checking
+  whether the complete replacement is already present. Otherwise reruns can
+  consume later functions even when the first application was correct.
+- Bound function replacements with the exact next route/function signature, not
+  a generic return statement. Check idempotence by applying the span twice and
+  asserting the second result is byte-identical; run `py_compile` and route tests.
+
 ## Best Practices
 
 Based on analysis of the codebase, follow these practices:

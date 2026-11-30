@@ -233,10 +233,10 @@ def pricing_page():
     ),
 ]
 
-# 9. Legacy /checkout/subscription: span replacement (decorator line through
-# the final redirect of the old body).
+# 9. Legacy /checkout/subscription: span replacement bounded by the exact
+# success-route signature so reruns cannot consume later checkout routes.
 LEGACY_CHECKOUT_START = "@bail_bond_ads_bp.route('/checkout/subscription', methods=['POST'])\ndef checkout_subscription():\n"
-LEGACY_CHECKOUT_END = "    return redirect(checkout_url)\n"
+LEGACY_CHECKOUT_END = "\n\n\n@bail_bond_ads_bp.route('/checkout/subscription/success')\ndef checkout_subscription_success():"
 LEGACY_CHECKOUT_NEW = """@bail_bond_ads_bp.route('/checkout/subscription', methods=['POST'])
 def checkout_subscription():
     \"\"\"Legacy endpoint, retired 2026-11-19 (paywall audit).
@@ -253,6 +253,10 @@ def checkout_subscription():
         return redirect('/pricing')
     interval = 'annual' if interval in {'yearly', 'annual'} else 'monthly'
     return redirect(f'/checkout/{plan}?interval={interval}')
+
+
+@bail_bond_ads_bp.route('/checkout/subscription/success')
+def checkout_subscription_success():
 """
 
 TEST_REDIRECT_EDITS = [
@@ -461,10 +465,10 @@ def apply_edits(path, edits):
 
 
 def replace_span(text, start_marker, end_marker, replacement, label):
-    count = text.count(start_marker)
-    if count == 0 and replacement in text:
+    if replacement in text:
         print(f'  already applied: {label}')
         return text
+    count = text.count(start_marker)
     if count != 1:
         fail(f'{label}: start anchor occurs {count}x (expected 1).')
     i = text.index(start_marker)

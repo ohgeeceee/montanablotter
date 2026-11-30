@@ -70,23 +70,49 @@ class SubscriptionCheckoutRedirectTests(unittest.TestCase):
             os.unlink(self.db_path)
 
     def test_subscription_checkout_redirects_with_dict_session(self):
-        fake_session = {
-            'id': 'cs_test_subscription',
-            'url': 'https://checkout.stripe.com/c/pay/test_subscription',
-        }
-
+        # /checkout/subscription was retired 2026-11-19: it sold the old
+        # Insider/Professional tiers at pre-August prices via inline
+        # price_data. It now redirects onto the current tier checkout.
         with self.client.session_transaction() as session_:
             session_['public_user_id'] = 11
 
-        with patch('blueprints.payments.stripe.checkout.Session.create', return_value=fake_session):
-            response = self.client.post(
-                '/checkout/subscription',
-                data={'plan': 'insider', 'interval': 'monthly'},
-                follow_redirects=False,
-            )
+        response = self.client.post(
+            '/checkout/subscription',
+            data={'plan': 'insider', 'interval': 'monthly'},
+            follow_redirects=False,
+        )
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers['Location'], fake_session['url'])
+        self.assertEqual(response.headers['Location'], '/checkout/plus?interval=monthly')
+
+    def _set_subscriber_plan(self, plan):
+        conn = self.app_module.get_db()
+        conn.execute(
+            """UPDATE public_users
+               SET subscriber_plan = ?, subscription_status = 'active', is_subscribed = 1
+               WHERE id = 11""",
+            (plan,),
+        )
+        conn.commit()
+        conn.close()
+        with self.client.session_transaction() as session_:
+            session_['public_user_id'] = 11
+
+    def test_pricing_recognizes_plus_subscription(self):
+        self._set_subscriber_plan('plus')
+
+        response = self.client.get('/pricing')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('You already have an active subscription', response.get_data(as_text=True))
+
+    def test_pricing_does_not_call_warrant_only_plan_a_plus_subscription(self):
+        self._set_subscriber_plan('warrant_access')
+
+        response = self.client.get('/pricing')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('You already have an active subscription', response.get_data(as_text=True))
 
 
 class WatchdogCheckoutRedirectTests(unittest.TestCase):

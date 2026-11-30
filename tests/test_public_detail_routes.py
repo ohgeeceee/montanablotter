@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import unittest
 import uuid
+from unittest import mock
 
 import app as app_module
 import config
@@ -225,6 +226,37 @@ class PublicDetailRouteTests(unittest.TestCase):
         jsonld_types = {payload.get('@type') for payload in jsonld_payloads}
         self.assertIn('ItemPage', jsonld_types)
         self.assertIn('BreadcrumbList', jsonld_types)
+
+    def test_record_source_uses_source_pdf_preview_budget(self) -> None:
+        _, record_id = self._seed_public_report()
+        counts = {'day': 1, 'week': 1}
+
+        with mock.patch.object(app_module, 'preview_allowed', return_value=(True, counts)) as allowed:
+            response = app_module.app.test_client().get(f'/record/{record_id}/source')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Original agency PDF', response.get_data(as_text=True))
+        allowed.assert_called_once_with(resource_type='source_pdf', resource_id=record_id)
+
+    def test_record_source_redirects_when_preview_budget_is_exhausted(self) -> None:
+        _, record_id = self._seed_public_report()
+        counts = {'day': 3, 'week': 5}
+
+        with mock.patch.object(app_module, 'preview_allowed', return_value=(False, counts)):
+            response = app_module.app.test_client().get(
+                f'/record/{record_id}/source',
+                follow_redirects=False,
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers['Location'], f'/record/{record_id}')
+
+    def test_missing_record_source_does_not_consume_preview(self) -> None:
+        with mock.patch.object(app_module, 'preview_allowed') as allowed:
+            response = app_module.app.test_client().get('/record/999999/source')
+
+        self.assertEqual(response.status_code, 404)
+        allowed.assert_not_called()
 
     def test_sex_offender_county_has_complete_search_metadata(self) -> None:
         conn = app_module.get_db()

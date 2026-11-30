@@ -57,6 +57,10 @@ later; verify on the server if unsure.*
    followed by the migration script. Until then: Plus subscribers still get
    `/wanted` (the confirmed bug), `/record/<id>/source` is still ungated, and
    `/checkout/subscription` still sells Professional at the old $14.99/mo.
+   Local follow-up 2026-11-30: `agent/paywall-warrant-scope` contains the complete
+   fix, expanded regression coverage, and an idempotence repair for the queued patch
+   script. This branch has not been merged, pushed, or deployed; production remains
+   unchanged until the approved on-box workflow and migration run.
 2. **Snitch Directory redesign** — landing + forum done in archival-ledger style
    (2026-11-16/17); old-theme templates remaining: thread, submit, contact, faq,
    auth, admin_*, embed, press, premium.

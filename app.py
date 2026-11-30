@@ -2740,10 +2740,10 @@ def _apply_subscription_stripe_event(conn, event):
     data_object = (event.get('data') or {}).get('object') or {}
     metadata = data_object.get('metadata') or {}
     plan = (metadata.get('plan') or '').strip().lower()
-    # Backward compat: map legacy plan names to new tiers
-    if plan == 'warrant_access':
-        plan = 'plus'
-    elif plan == 'insider':
+    # Backward compat: map legacy plan names to new tiers.
+    # warrant_access is NOT remapped (owner decision 2026-11-19): it is a
+    # standalone warrants-only add-on plan and is stored as-is.
+    if plan == 'insider':
         plan = 'plus'
     elif plan == 'professional':
         plan = 'pro'
@@ -2760,7 +2760,7 @@ def _apply_subscription_stripe_event(conn, event):
     if event_type in {'checkout.session.completed', 'checkout.session.async_payment_succeeded'}:
         subscription_id = (data_object.get('subscription') or '').strip()
         customer_id = (data_object.get('customer') or '').strip()
-        if public_user_id.isdigit() and plan in {'plus', 'pro'}:
+        if public_user_id.isdigit() and plan in {'plus', 'pro', 'warrant_access'}:
             conn.execute(
                 '''
                 UPDATE public_users
@@ -10592,6 +10592,16 @@ def public_record_source(record_id):
     if not record or record['post_id'] is None:
         return render_template('404.html'), 404
 
+    # Paywall: source PDFs are the pre-redaction originals — full-detail
+    # content. Enforce the same preview gate as /record/<id> and bounce
+    # exhausted viewers to the gated record page (audit 2026-11-19, bypass H2).
+    paywall_allowed, _paywall_counts = preview_allowed(
+        resource_type='source_pdf', resource_id=record_id,
+    )
+    if not paywall_allowed:
+        flash('You have reached your free preview limit. Subscribe for full access.', 'info')
+        return redirect(f'/record/{record_id}')
+
     record_title = record['incident_type'] or record['incident'] or 'Incident Record'
     pdf_url = f"/uploads/{source_pdf_name}" if source_pdf_name else None
     return render_template(
@@ -15398,15 +15408,10 @@ def my_alerts():
     return render_template('alert_profiles.html')
 
 
-@app.route('/pricing')
-def pricing_page():
-    keys = _stripe_keys()
-    return render_template(
-        'pricing.html',
-        stripe_publishable_key=keys['publishable_key'],
-        monthly_subscription_link=_monthly_subscription_link(),
-        current_year=datetime.now().year,
-    )
+# NOTE: /pricing is served by blueprints/bail_bond_ads.py::pricing_page —
+# blueprints register before app.py routes, so a shadowed duplicate
+# @app.route('/pricing') here (removed 2026-11-19, paywall audit) never ran.
+# Do not re-add it; edit the blueprint version.
 
 
 # ---------------------------------------------------------------------------

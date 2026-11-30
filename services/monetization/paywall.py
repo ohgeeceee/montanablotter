@@ -3,8 +3,10 @@ Paywall / subscription enforcement for Montana Blotter.
 
 Tier hierarchy:
   free (level 0) — public access, limited history, ads, basic alerts
-  plus (level 1) — $5.99/mo or $59/yr, 12mo history, 5 counties, watchlists
-  pro  (level 2) — $19.99/mo or $199/yr, full archive, statewide, unlimited
+  plus (level 1) — $7.99/mo or $79/yr, 12mo history, 5 counties, watchlists
+  pro  (level 2) — $26/mo or $260/yr, full archive, statewide, unlimited,
+                   warrant pages included
+  warrant_access (level 0) — standalone warrants-only add-on, no plus features
 
 Feature lookup: has_feature(plan, feature_name) checks if the plan's level
 meets or exceeds the feature's minimum plan level.
@@ -28,6 +30,10 @@ from utils.auth_constants import ADMIN_ACCESS_ROLES
 # ---------------------------------------------------------------------------
 PLAN_HIERARCHY = {
     'free': 0,
+    # Standalone warrants-only add-on: a recognized paid plan (so active
+    # subscribers resolve and user_has_warrant_access() works) but level 0 —
+    # it grants no plus-tier features. Owner decision 2026-11-19.
+    'warrant_access': 0,
     'plus': 1,
     'pro': 2,
 }
@@ -40,12 +46,12 @@ PLAN_LABELS = {
 
 # Legacy plan names written by older checkout flows. Remapped at read time to
 # the current tiers (mirrors the write-time map in
-# app._apply_subscription_stripe_event: insider -> plus, professional -> pro,
-# warrant_access -> plus).
+# app._apply_subscription_stripe_event: insider -> plus, professional -> pro).
+# warrant_access is NOT remapped: since 2026-11-19 it is a first-class
+# standalone plan (see PLAN_HIERARCHY), no longer aliased to plus.
 LEGACY_PLAN_REMAP = {
     'insider': 'plus',
     'professional': 'pro',
-    'warrant_access': 'plus',
 }
 
 # ---------------------------------------------------------------------------
@@ -112,8 +118,10 @@ FEATURES = {
     'recovery_api_access':   2,     # pro: recovery ad API access
 }
 
-# Backward compat: plans that unlock warrant pages
-WARRANT_PLANS = {'plus', 'pro', 'warrant_access'}
+# Plans that unlock warrant pages (/wanted). Owner decision 2026-11-19:
+# warrants are bundled with Pro and sold as the standalone warrant_access
+# add-on; Plus does NOT include them.
+WARRANT_PLANS = {'pro', 'warrant_access'}
 
 PREVIEW_LIMITS = {
     'day': 3,
@@ -219,10 +227,9 @@ def get_user_plan() -> str:
         finally:
             conn.close()
         if row:
-            # Warrant access is sold as its own Stripe product but is treated as
-            # the 'plus' tier for feature/access purposes (see app.py webhook
-            # remap warrant_access -> plus). Resolve it so the gate and feature
-            # matrix see a recognized plan.
+            # warrant_access is a first-class standalone plan (level 0,
+            # warrants only); legacy insider/professional names resolve via
+            # LEGACY_PLAN_REMAP.
             plan = normalize_plan(row['subscriber_plan'])
             status = (row['subscription_status'] or '').strip().lower()
             # Keep the promised grace period while Stripe retries a payment.
