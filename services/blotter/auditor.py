@@ -319,6 +319,17 @@ _BIAS_WORDS = re.compile(
     r'without a doubt|no doubt|alleged(?=\s+(?:criminal|thug|monster))?)\b'
 )
 
+# Statutory offence names that collide with the sensationalism list. Montana
+# statute and the NIBRS offence catalogue both use "breaking" and "terroristic";
+# without this, every blotter built from real charge names ("Burglary/Breaking
+# & Entering", "Terroristic Threatening") trips the tone guard and the post
+# never reaches `audit_status='clean'` — i.e. never appears in any public feed.
+_STATUTORY_NEUTRALIZERS = re.compile(
+    r'(?i)\b(?:burglary\s*/\s*breaking\s*(?:&|and)\s*entering|'
+    r'breaking\s*(?:&|and)\s*entering|terroristic\s+threat\w*|'
+    r'terrorism?\s+threat\w*)\b'
+)
+
 
 def _check_tone_local(text: str) -> tuple[bool, str]:
     """
@@ -326,7 +337,7 @@ def _check_tone_local(text: str) -> tuple[bool, str]:
     could expose the site to liability. This is intentionally conservative:
     individual matches are warnings; several matches in one post become a flag.
     """
-    sensational_matches = list(_SENSATIONALISM_WORDS.finditer(text))
+    sensational_matches = list(_SENSATIONALISM_WORDS.finditer(_STATUTORY_NEUTRALIZERS.sub(" ", text)))
     bias_matches = list(_BIAS_WORDS.finditer(text))
     total = len(sensational_matches) + len(bias_matches)
     if total == 0:

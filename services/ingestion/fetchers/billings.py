@@ -239,6 +239,23 @@ def _format_time(value: Any) -> str:
         return ""
 
 
+def _public_location(address: str, district: str = "") -> str:
+    """City-level location label for publication.
+
+    The NIBRS feed carries each incident's exact street address, including
+    residences. Stored verbatim it trips the blotter PII auditor
+    (`_RE_STREET_ADDR` flags any numbered street address, block level included),
+    which keeps the post out of every public feed — those queries only select
+    `audit_status = 'clean'`. The other blotter counties publish city-level
+    locations for the same reason, so match that and use the police district as
+    the useful locational cue.
+    """
+    area = (district or "").strip()
+    if area:
+        return f"{area.title()} area, Billings, MT"
+    return "Billings, MT"
+
+
 def _normalise_crime(attributes: dict[str, Any], dataset: DatasetConfig) -> dict[str, Any]:
     callid = str(attributes.get("callid") or "").strip()
     raw_offenseid = str(attributes.get("offenseid") or "").strip()
@@ -249,8 +266,7 @@ def _normalise_crime(attributes: dict[str, Any], dataset: DatasetConfig) -> dict
     nibrs_offense = (attributes.get("nibrsoffense") or "").strip()
     incident_type = nibrs_desc or nibrs_offense or (attributes.get("nibrscode") or "").strip() or "Police Incident"
 
-    address = (attributes.get("fulladdr") or "").strip()
-    location = f"{address.title()}, Billings, MT" if address else "Billings, MT"
+    location = _public_location(attributes.get("fulladdr") or "", attributes.get("district") or "")
 
     detail_parts = []
     if nibrs_offense and nibrs_offense != incident_type:
