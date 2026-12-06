@@ -400,8 +400,8 @@ TRACKED_SOURCES = {
         "phone": None,
         "coverage_tier": "standard",
         "is_featured": 0,
-        "is_enabled": 1,
-        "notes": "Roster rendered via dmxAppConnect cards; fetched with Playwright. Detail pages are broken server-side, so list cards (name + booked-at) are parsed directly.",
+        "is_enabled": 0,
+        "notes": "DISABLED 2026-12: cartercountysheriff.us is Carter County, OKLAHOMA (Ardmore, OK 73401, area code 580), not Carter County, Montana (Ekalaka). The 137 rows ingested under this source were out-of-state and have been purged. Montana's Carter County has no online roster; use a records request.",
     },
     "daniels": {
         "county_name": "Daniels",
@@ -420,7 +420,7 @@ TRACKED_SOURCES = {
         "coverage_tier": "standard",
         "is_featured": 0,
         "is_enabled": 0,
-        "notes": "Registered from county source registry; roster fetcher pending.",
+        "notes": "DISABLED 2026-12: adlc.us/169/Law-Enforcement is a directory page with no inmate roster. The generic parser harvested a street address ('Main Street Anaconda, Mt') as an inmate; that row has been purged. No online roster published.",
     },
     "garfield": {
         "county_name": "Garfield",
@@ -430,7 +430,7 @@ TRACKED_SOURCES = {
         "coverage_tier": "standard",
         "is_featured": 0,
         "is_enabled": 0,
-        "notes": "Registered from county source registry; roster fetcher pending.",
+        "notes": "DISABLED 2026-12: garcosheriff.com is Garfield County, COLORADO (107 8th St, Glenwood Springs, CO 81601), not Garfield County, Montana (Jordan). The 215 rows ingested under this source were Colorado arrestees and have been purged. Montana's Garfield County has no jail and no online roster; use a records request.",
     },
     "golden-valley": {
         "county_name": "Golden Valley",
@@ -514,8 +514,8 @@ TRACKED_SOURCES = {
         "phone": None,
         "coverage_tier": "standard",
         "is_featured": 0,
-        "is_enabled": 1,
-        "notes": "Roster rendered via ASP.NET GridView; fetched with Playwright (browser-rendered).",
+        "is_enabled": 0,
+        "notes": "DISABLED 2026-12: this myr2m roster belongs to Prairie County, ARKANSAS (De Valls Bluff), not Prairie County, Montana (Terry). The 72 rows ingested under this source were out-of-state (one 'name' was the literal string 'Forrest City, Ar') and have been purged. Montana's Prairie County has no online roster; use a records request.",
     },
     "richland": {
         "county_name": "Richland",
