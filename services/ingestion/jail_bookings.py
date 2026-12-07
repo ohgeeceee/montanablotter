@@ -188,6 +188,8 @@ TRACKED_SOURCES = {
         "roster_url": "https://co.sanders.mt.us/212/Sheriffs-Office",
         "coverage_tier": "standard",
         "is_featured": 0,
+        "is_enabled": 0,
+        "notes": "DISABLED 2026-12-07: the jms_public inmate-search app the fetcher drove is gone (404 at both co.sanders.mt.us and sanderscounty.gov; sheriff page carries no inmate link). No online roster found; use a records request.",
     },
     "ravalli": {
         "county_name": "Ravalli",

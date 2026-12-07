@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import csv
 import logging
+import re
 import smtplib
 import sys
 from email.message import EmailMessage
@@ -72,12 +73,30 @@ KNOWN_EMAILS = {
     "sweet-grass": "aronneberg@sgcountymt.gov",
 }
 
+# Per-county public contact-form URLs. Counties not listed get no
+# contact-form sentence in the letter (email/draft path instead).
+CONTACT_FORM_URLS = {
+    "lake": "https://www.lakemt.gov/directory.aspx",
+}
+
 
 def build_body(county_slug: str, contact_form_url: str) -> str:
     template = TEMPLATE.read_text(encoding="utf-8")
-    return (template
-            .replace("[COUNTY]", COUNTY_DIRECTORY[county_slug])
+    # Directory names already end in "Sheriff"; the template adds
+    # "Sheriff's Office", so strip the trailing Sheriff(/Coroner) to
+    # avoid "Carter County Sheriff Sheriff's Office".
+    county_name = re.sub(r"\s*Sheriff(/Coroner)?$", "", COUNTY_DIRECTORY[county_slug])
+    body = (template
+            .replace("[COUNTY]", county_name)
             .replace("[CONTACT_FORM_URL]", contact_form_url or ""))
+    if not contact_form_url:
+        # Drop the contact-form sentence entirely rather than sending a
+        # dangling "written request: " (this path is email/draft only).
+        sentence = ("If the agency has a public contact form for records requests, "
+                    "here is the path on the agency site where we can submit a "
+                    "written request: \n")
+        body = body.replace(sentence, "")
+    return body
 
 
 def generate_drafts() -> int:
@@ -95,7 +114,7 @@ def generate_drafts() -> int:
             "send_approved: false\n"
             "---\n\n"
         )
-        target.write_text(frontmatter + build_body(slug, "https://www.lakemt.gov/directory.aspx") + "\n", encoding="utf-8")
+        target.write_text(frontmatter + build_body(slug, CONTACT_FORM_URLS.get(slug, "")) + "\n", encoding="utf-8")
         written += 1
     return written
 
@@ -117,7 +136,7 @@ def send_queued() -> int:
         smtp.login(username, password)
         for slug, recipient in KNOWN_EMAILS.items():
             target = DRAFT_DIR / f"{slug}.md"
-            body = build_body(slug, "https://www.lakemt.gov/directory.aspx")
+            body = build_body(slug, CONTACT_FORM_URLS.get(slug, ""))
             message = EmailMessage()
             message["From"] = f"Montana Blotter Records <{username}>"
             message["Reply-To"] = REPLY_TO

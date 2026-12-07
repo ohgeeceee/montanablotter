@@ -15,6 +15,8 @@ We could not locate a daily, machine-readable current police-blotter feed for [C
 
 For a daily blotter, the fields we extract are incident number, date and time, location, agency, incident type or charge, and disposition when available. We can accept any of PDF, DOCX, CSV, or plain-text email. We will publish the official source and update time with the data, link back to the agency, and stop drawing from the feed if you tell us to.
 
+If your office also maintains a current jail roster or inmate list, we would like to include a daily copy of that as well in our jail roster feed at https://jail.mtblotter.com, with the same source attribution.
+
 If the agency has a public contact form for records requests, here is the path on the agency site where we can submit a written request: [CONTACT_FORM_URL]
 
 Please also tell us the best contact for delivery issues and how you would prefer to receive our follow-up questions.
