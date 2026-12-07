@@ -219,6 +219,10 @@ def _maybe_send_alert(conn, *, previous_state: dict | None, job_name: str, comma
     except Exception:
         recipients = _fallback_recipients()
     if not recipients:
+        sys.stderr.write(
+            f"job_runner alert: no recipients configured for {job_name} "
+            f"({status}); set MB_ADMIN_ALERT_EMAILS to receive failure alerts\n"
+        )
         return
 
     if should_send_failure:
@@ -233,7 +237,11 @@ def _maybe_send_alert(conn, *, previous_state: dict | None, job_name: str, comma
             f"Command: {command_text}\n\n"
             f"Recent output:\n{output_excerpt or '(no output captured)'}\n"
         )
-        send_plaintext_email(recipients, subject, body)
+        if not send_plaintext_email(recipients, subject, body):
+            sys.stderr.write(
+                f"job_runner alert: FAILED to send failure email for {job_name} "
+                f"to {', '.join(recipients)} (see alert log)\n"
+            )
         return
 
     subject = f"[Montana Blotter] Scheduled job recovered: {job_name}"

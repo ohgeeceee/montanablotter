@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import logging
 import smtplib
 import sqlite3
 from email.mime.text import MIMEText
 from typing import Iterable
 
 import config
+
+logger = logging.getLogger(__name__)
 
 
 def app_setting_int(conn: sqlite3.Connection, key: str, default: int) -> int:
@@ -69,7 +72,14 @@ def send_plaintext_email(recipients: Iterable[str], subject: str, body: str) -> 
     smtp_server = (getattr(config, 'SMTP_SERVER', '') or '').strip()
     smtp_port = int(getattr(config, 'SMTP_PORT', 587) or 587)
     target_list = [value.strip().lower() for value in recipients if value and '@' in value]
-    if not target_list or not (smtp_user and smtp_password and smtp_server):
+    if not target_list:
+        logger.warning("Alert email not sent: no valid recipients for %r", subject)
+        return False
+    if not (smtp_user and smtp_password and smtp_server):
+        logger.warning(
+            "Alert email not sent: SMTP not configured (user=%s server=%s password_set=%s)",
+            bool(smtp_user), bool(smtp_server), bool(smtp_password),
+        )
         return False
 
     msg = MIMEText(body, 'plain', 'utf-8')
@@ -83,5 +93,12 @@ def send_plaintext_email(recipients: Iterable[str], subject: str, body: str) -> 
         smtp.sendmail(smtp_user, target_list, msg.as_string())
         smtp.quit()
         return True
-    except Exception:
+    except Exception as exc:
+        # A failed alert send must be visible: swallowing it here is how an
+        # operator goes unaware that the alert channel itself is broken.
+        logger.error(
+            "Alert email FAILED to send to %s via %s:%s: %s: %s",
+            ', '.join(target_list), smtp_server, smtp_port,
+            type(exc).__name__, exc,
+        )
         return False
