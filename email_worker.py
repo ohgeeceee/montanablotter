@@ -117,6 +117,7 @@ class EmailWorker:
         self.processed_folder = config.PROCESSED_FOLDER
         self.accounts: list[_ImapAccount] = self._load_accounts()
         self.last_havre_roster_published_count = 0
+        self.last_scan_failed_accounts: list[str] = []
 
         # Backwards-compat aliases: a single configured account keeps the
         # old attribute names working for any external reader.
@@ -833,6 +834,7 @@ class EmailWorker:
         items: list[dict] = []
         havre_roster_published = 0
         seen_message_ids: set[str] = set()
+        failed_accounts: list[str] = []
 
         for account in self.accounts:
             try:
@@ -843,13 +845,20 @@ class EmailWorker:
                 havre_roster_published += account_havre_count
             except Exception as e:
                 logging.error(f"Queue scan for account {account.label!r} failed: {e}")
+                failed_accounts.append(account.label)
                 continue
 
+        self.last_scan_failed_accounts = failed_accounts
         self.last_havre_roster_published_count = havre_roster_published
         logging.info(
             f"Queue scan complete: {len(items)} item(s) across "
             f"{len(self.accounts)} account(s)"
         )
+        if failed_accounts:
+            logging.error(
+                "Queue scan: %s of %s account(s) failed: %s",
+                len(failed_accounts), len(self.accounts), ", ".join(failed_accounts),
+            )
         if havre_roster_published:
             logging.info(
                 "Havre roster queue summary: published=%s account(s)=%s",
@@ -1339,7 +1348,7 @@ def process_inline_legacy() -> None:
     run_worker()
 
 
-def enqueue_mode() -> int:
+def enqueue_mode() -> tuple[int, list[str]]:
     queued = 0
     ingestion_retry = Retry(max=5, interval=[30, 120, 300, 900, 1800])
     worker = EmailWorker()
@@ -1347,7 +1356,7 @@ def enqueue_mode() -> int:
     with redis_lock("lock:email_worker_scan", timeout=15 * 60) as acquired:
         if not acquired:
             print(f"{utcnow_iso()} email_worker scan skipped: lock already held")
-            return 0
+            return 0, []
 
         items = worker.scan_mailbox_for_new_items()
         for item in items:
@@ -1373,7 +1382,13 @@ def enqueue_mode() -> int:
         f"{utcnow_iso()} email_worker havre_roster_published="
         f"{worker.last_havre_roster_published_count}"
     )
-    return queued
+    failed = list(getattr(worker, "last_scan_failed_accounts", []) or [])
+    if failed:
+        print(
+            f"{utcnow_iso()} email_worker scan_failed_accounts="
+            f"{','.join(failed)}"
+        )
+    return queued, failed
 
 
 def _maybe_send_weekly_agency_briefs() -> None:
@@ -1404,7 +1419,19 @@ def main() -> None:
         process_inline_legacy()
         return
 
-    enqueue_mode()
+    queued, failed_accounts = enqueue_mode()
+    # A total scan failure (every configured account failed to connect, e.g.
+    # IMAP AUTHENTICATIONFAILED) must exit non-zero so job_runner records a
+    # failed run and alerts. Returning 0 here is what let a dead mailbox
+    # intake report status=ok for weeks while every run errored.
+    worker = EmailWorker()
+    total_accounts = len(worker.accounts)
+    if failed_accounts and total_accounts and len(failed_accounts) >= total_accounts:
+        logging.error(
+            "Email worker: all %s IMAP account(s) failed to scan: %s",
+            total_accounts, ", ".join(failed_accounts),
+        )
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

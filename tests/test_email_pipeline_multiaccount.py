@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import sys
+import imaplib
 import tempfile
 import unittest
 from email.message import EmailMessage
@@ -81,6 +82,30 @@ class _FakeIMAP:
 
     def copy(self, num, folder):
         self.copy_calls.append((num, folder))
+        return ("OK", [b""])
+
+    def uid(self, command, *args):
+        """Stub for imaplib UID commands (SEARCH/FETCH/COPY/STORE).
+
+        The worker uses UIDs instead of sequence numbers so mailbox mutations
+        during a scan cannot misalign message ids. Map UID commands onto the
+        same fake behavior as their sequence-number counterparts.
+        """
+        cmd = command.upper()
+        if cmd == "SEARCH":
+            # ('SEARCH', None, criteria) -> search(charset, criteria)
+            charset = args[0] if args else None
+            criteria = args[1] if len(args) > 1 else None
+            return self.search(charset, criteria)
+        if cmd == "FETCH":
+            num, what = args[0], args[1]
+            return self.fetch(num, what)
+        if cmd == "STORE":
+            num, flags, value = args[0], args[1], args[2]
+            return self.store(num, flags, value)
+        if cmd == "COPY":
+            num, folder = args[0], args[1]
+            return self.copy(num, folder)
         return ("OK", [b""])
 
     def expunge(self):
@@ -268,6 +293,62 @@ class EmailWorkerQueueScanUsesDateCutoffTests(unittest.TestCase):
                       f"Expected SINCE-based search, got {fake.searched!r}")
         self.assertNotEqual(fake.searched, "UNSEEN",
                             "Queue scan must not rely on UNSEEN flag — that misses already-read mail")
+
+
+class EmailWorkerTotalAuthFailureTests(unittest.TestCase):
+    """Pin: a total IMAP scan failure must exit non-zero so the dead mailbox
+    intake is not silently reported as status=ok by job_runner."""
+
+    def test_all_accounts_failing_exits_nonzero(self):
+        """When every account fails to connect, main() must raise SystemExit(1)."""
+        import email_worker as ew
+
+        worker = EmailWorker.__new__(EmailWorker)
+        worker.accounts = _accounts_two()
+        worker.last_havre_roster_published_count = 0
+        worker.last_scan_failed_accounts = ["ionos", "gmail"]
+
+        with mock.patch.object(ew, "enqueue_mode", return_value=(0, ["ionos", "gmail"])), \
+             mock.patch.object(ew, "EmailWorker", return_value=worker), \
+             mock.patch.object(ew, "_maybe_send_weekly_agency_briefs"), \
+             mock.patch.object(sys, "argv", ["email_worker.py", "--mode", "queue"]):
+            with self.assertRaises(SystemExit) as ctx:
+                ew.main()
+
+        self.assertEqual(ctx.exception.code, 1)
+
+    def test_partial_failure_does_not_exit_nonzero(self):
+        """One account down while another succeeds is not a total outage."""
+        import email_worker as ew
+
+        worker = EmailWorker.__new__(EmailWorker)
+        worker.accounts = _accounts_two()
+        worker.last_havre_roster_published_count = 0
+        worker.last_scan_failed_accounts = ["ionos"]
+
+        with mock.patch.object(ew, "enqueue_mode", return_value=(3, ["ionos"])), \
+             mock.patch.object(ew, "EmailWorker", return_value=worker), \
+             mock.patch.object(ew, "_maybe_send_weekly_agency_briefs"), \
+             mock.patch.object(sys, "argv", ["email_worker.py", "--mode", "queue"]):
+            ew.main()  # must not raise
+
+    def test_scan_records_failed_accounts(self):
+        """scan_mailbox_for_new_items must expose which accounts failed."""
+        worker = EmailWorker.__new__(EmailWorker)
+        worker.accounts = _accounts_two()
+        worker.last_havre_roster_published_count = 0
+        worker.last_scan_failed_accounts = []
+        worker.upload_dir = tempfile.mkdtemp(prefix="auth_fail_")
+        worker.processed_folder = "INBOX.Processed"
+
+        def boom(self, account, seen):  # noqa: ARG001
+            raise imaplib.IMAP4.error("AUTHENTICATIONFAILED")
+
+        with mock.patch.object(EmailWorker, "_scan_account_for_new_items", new=boom):
+            items = worker.scan_mailbox_for_new_items()
+
+        self.assertEqual(items, [])
+        self.assertEqual(sorted(worker.last_scan_failed_accounts), ["gmail", "ionos"])
 
 
 if __name__ == "__main__":
