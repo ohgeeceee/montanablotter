@@ -874,26 +874,28 @@ class EmailWorker:
         mail = self._connect_imap(account)
         try:
             mail.select("INBOX")
+            with contextlib.suppress(Exception):
+                mail.create(self.processed_folder)
             from datetime import datetime, timedelta
             since_date = (datetime.now() - timedelta(days=14)).strftime("%d-%b-%Y")
             search_criteria = f'(SINCE "{since_date}")'
-            status, messages = mail.search(None, search_criteria)
+            status, messages = mail.uid('SEARCH', None, search_criteria)
             if status != "OK" or not messages[0]:
                 logging.info(
                     f"[{account.label}] No new emails found for queue scan (SINCE {since_date})"
                 )
                 return [], 0
 
-            email_ids = messages[0].split()
+            email_ids = sorted(messages[0].split(), key=lambda value: int(value), reverse=True)
             logging.info(
-                f"[{account.label}] Queue scan found {len(email_ids)} emails SINCE {since_date}"
+                f"[{account.label}] Queue scan found {len(email_ids)} emails SINCE {since_date}; newest first"
             )
 
             items: list[dict] = []
             havre_roster_published = 0
             for num in email_ids:
                 try:
-                    res, msg_data = mail.fetch(num, "(RFC822)")
+                    res, msg_data = mail.uid('FETCH', num, '(RFC822)')
                     if res != "OK":
                         logging.warning(
                             f"[{account.label}] Failed to fetch email id {num!r}"
@@ -963,6 +965,30 @@ class EmailWorker:
                                         f"[{account.label}] Havre roster published to jail_bookings: subject={subject!r}"
                                     )
                                     havre_roster_published += 1
+                            continue
+
+                        if self._is_havre_police_blotter(sender):
+                            email_handled = True
+                            logging.info(
+                                f"[{account.label}] Processing Havre police blotter inline: subject={subject!r}"
+                            )
+                            had_pdf, any_succeeded = self._process_attachments(
+                                msg,
+                                source_message_id=message_id,
+                                sender=sender,
+                                subject=subject,
+                                received_at=msg.get("Date", ""),
+                                force_inline=True,
+                            )
+                            if had_pdf and any_succeeded:
+                                self._move_to_processed(mail, num)
+                                logging.info(
+                                    f"[{account.label}] Havre police blotter processed and stored: subject={subject!r}"
+                                )
+                            elif had_pdf:
+                                logging.error(
+                                    f"[{account.label}] Havre police blotter failed; leaving email for retry: subject={subject!r}"
+                                )
                             continue
 
                         # Standard PDF path: save attachment and enqueue.
@@ -1056,7 +1082,11 @@ class EmailWorker:
             with contextlib.suppress(Exception):
                 mail.logout()
     
-    def _process_attachments(self, msg, source_message_id: str, sender: str, subject: str, received_at: str) -> tuple[bool, bool]:
+    @staticmethod
+    def _is_havre_police_blotter(sender: str) -> bool:
+        return 'ci.havre.mt.us' in (sender or '').lower()
+
+    def _process_attachments(self, msg, source_message_id: str, sender: str, subject: str, received_at: str, *, force_inline: bool = False) -> tuple[bool, bool]:
         """
         Extract and process attachments from email. Routes Havre PD
         daily roster emails to the jail_bookings DOCX pipeline; otherwise
@@ -1064,6 +1094,8 @@ class EmailWorker:
         Returns (had_attachment, any_succeeded):
           had_attachment — True if at least one .pdf or .docx attachment was found
           any_succeeded  — True if at least one was successfully processed
+        force_inline bypasses RQ and retries failed jobs for sources that must
+        complete during the mailbox scan, such as Havre police blotters.
         """
         # Route Havre PD daily roster emails to the jail_bookings pipeline
         # before the regular blotter dispatch (which would reject them).
@@ -1111,15 +1143,11 @@ class EmailWorker:
                 )
                 ingestion_job_id = ensure_ingestion_job(source_document_id)
                 existing_status, existing_updated = get_ingestion_job_state(source_document_id)
-                # Skip if the source has reached a terminal state.
-                # The previous version only skipped on 'published', which
-                # meant every 15-min cron run re-saved the PDF, re-set
-                # status='extracted', and re-enqueued another RQ job for
-                # any attachment whose first attempt was 'failed' (e.g.
-                # LLM call timed out) or 'extracted' (RQ worker crashed
-                # mid-flight). That re-parse loop is what created the
-                # backlog of 32 stuck jobs in 2026-06-11.
-                if existing_status in ('published', 'failed', 'skipped'):
+                # Terminal states avoid a re-enqueue loop in the normal RQ
+                # path. Explicit inline scans may retry failed jobs because
+                # there is no queue worker available to recover them.
+                retry_failed_inline = force_inline and existing_status == 'failed'
+                if existing_status in ('published', 'failed', 'skipped') and not retry_failed_inline:
                     logging.info(
                         "Skipping terminal-status attachment: %s (status=%s)",
                         filename, existing_status,
@@ -1146,7 +1174,7 @@ class EmailWorker:
                         any_succeeded = True
                         continue
                     logging.info(
-                        "Re-enqueuing presumed-dead attachment: %s (status=%s, age=%.1fmin)",
+                        "Retrying presumed-stalled attachment: %s (status=%s, age=%.1fmin)",
                         filename, existing_status, age_seconds / 60,
                     )
 
@@ -1163,10 +1191,11 @@ class EmailWorker:
                 )
 
                 try:
-                    pipeline_mode = (os.getenv("MB_PIPELINE_MODE", "queue") or "queue").strip().lower()
+                    pipeline_mode = "inline" if force_inline else (os.getenv("MB_PIPELINE_MODE", "queue") or "queue").strip().lower()
                     if pipeline_mode == "inline":
                         batch_id = process_new_blotter(
                             filepath,
+                            county='Hill' if self._is_havre_police_blotter(sender) else None,
                             source_document_id=source_document_id,
                             ingestion_job_id=ingestion_job_id,
                         )
@@ -1234,21 +1263,17 @@ class EmailWorker:
         return "", 'none'
     
     def _move_to_processed(self, mail: imaplib.IMAP4_SSL, num: bytes) -> None:
-        """Move email to Processed folder if it exists; otherwise just mark as read."""
+        """Copy email to Processed before marking the inbox copy deleted."""
         try:
-            # Try to copy to Processed folder
-            copy_status = mail.copy(num, self.processed_folder)
+            copy_status = mail.uid('COPY', num, self.processed_folder)
             if copy_status[0] == 'OK':
-                mail.store(num, '+FLAGS', '\\Deleted')
+                mail.uid('STORE', num, '+FLAGS', '\\Deleted')
             else:
-                # Folder may not exist — just mark as read (SEEN)
-                mail.store(num, '+FLAGS', '\\Seen')
+                mail.uid('STORE', num, '+FLAGS', '\\Seen')
         except Exception as e:
-            # If copy fails (folder missing), just mark as read
-            try:
-                mail.store(num, '+FLAGS', '\\Seen')
-            except Exception:
-                pass
+            logging.warning("Failed to move email to %s: %s", self.processed_folder, e)
+            with contextlib.suppress(Exception):
+                mail.uid('STORE', num, '+FLAGS', '\\Seen')
     
     @staticmethod
     def _sanitize_header(value: str) -> str:

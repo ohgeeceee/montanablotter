@@ -635,6 +635,17 @@ def process_new_blotter(
         existing = conn.execute(
             'SELECT id FROM blotters WHERE source_document_id = ?', (source_document_id,)
         ).fetchone()
+        if not existing:
+            existing = conn.execute(
+                '''SELECT b.id
+                   FROM blotters b
+                   JOIN source_documents existing_sd ON existing_sd.id = b.source_document_id
+                   JOIN source_documents incoming_sd
+                     ON incoming_sd.content_sha256 = existing_sd.content_sha256
+                   WHERE incoming_sd.id = ?
+                   ORDER BY b.id LIMIT 1''',
+                (source_document_id,),
+            ).fetchone()
     conn.close()
     if existing:
         logging.info(f"Skipping duplicate blotter: {filename} (already blotter #{existing[0]})")

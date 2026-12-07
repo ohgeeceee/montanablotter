@@ -207,8 +207,8 @@ class ImageBlotterWorker(EmailWorker):
         except Exception:
             pass  # Already exists — ignore
         try:
-            mail.copy(num, folder_name)
-            mail.store(num, "+FLAGS", "\\Deleted")
+            mail.uid('COPY', num, folder_name)
+            mail.uid('STORE', num, '+FLAGS', '\\Deleted')
         except Exception as e:
             print(f"[email_image_blotter] Failed to move email to {folder_name}/: {e}")
 
@@ -380,17 +380,24 @@ class ImageBlotterWorker(EmailWorker):
         return had_images, any_succeeded
 
     def _already_processed(self, message_id: str) -> bool:
-        """Check if a message_id has already been ingested as a source_document."""
+        """Return whether a message has a published job or stored blotter."""
         if not message_id:
             return False
         try:
             conn = get_db()
-            row = conn.execute(
-                "SELECT 1 FROM source_documents WHERE source_message_id = ? LIMIT 1",
+            rows = conn.execute(
+                """SELECT ij.status,
+                          EXISTS(
+                              SELECT 1 FROM blotters b
+                              WHERE b.source_document_id = sd.id
+                          ) AS has_blotter
+                   FROM source_documents sd
+                   LEFT JOIN ingestion_jobs ij ON ij.source_document_id = sd.id
+                   WHERE sd.source_message_id = ?""",
                 (message_id,),
-            ).fetchone()
+            ).fetchall()
             conn.close()
-            return row is not None
+            return any(row['status'] == 'published' or row['has_blotter'] for row in rows)
         except Exception as e:
             print(f"[email_image_blotter] DB check failed for message_id: {e}")
             return False
@@ -463,15 +470,17 @@ class ImageBlotterWorker(EmailWorker):
         mail = self._connect_imap(account)
         try:
             mail.select("INBOX")
+            with contextlib.suppress(Exception):
+                mail.create(self.processed_folder)
             print(f"[email_image_blotter] Connected to IMAP successfully ({account.label})")
 
-            status, messages = mail.search(None, search_criteria)
+            status, messages = mail.uid('SEARCH', None, search_criteria)
             if status != "OK" or not messages[0]:
                 print(f"[email_image_blotter] No emails found (account={account.label})")
                 return 0, 0, 0, 0
 
-            email_ids = messages[0].split()
-            print(f"[email_image_blotter] Found {len(email_ids)} emails (account={account.label})")
+            email_ids = sorted(messages[0].split(), key=lambda value: int(value), reverse=True)
+            print(f"[email_image_blotter] Found {len(email_ids)} emails (account={account.label}); newest first")
 
             processed_count = 0
             skipped_count = 0
@@ -480,7 +489,7 @@ class ImageBlotterWorker(EmailWorker):
 
             for num in email_ids:
                 try:
-                    res, msg_data = mail.fetch(num, "(RFC822)")
+                    res, msg_data = mail.uid('FETCH', num, '(RFC822)')
                     for response_part in msg_data:
                         if isinstance(response_part, tuple):
                             msg = email.message_from_bytes(response_part[1], policy=email.policy.default)
@@ -489,8 +498,10 @@ class ImageBlotterWorker(EmailWorker):
                             message_id = msg.get("Message-ID", "")
                             msg_date = msg.get("Date", "")
 
-                            # Skip already-processed emails by Message-ID
+                            # Published messages can leave the inbox; failed jobs
+                            # remain eligible for the retry path below.
                             if self._already_processed(message_id):
+                                self._move_to_processed(mail, num)
                                 skipped_count += 1
                                 continue
 
@@ -502,7 +513,12 @@ class ImageBlotterWorker(EmailWorker):
 
                             # First try PDF attachments (existing behavior)
                             had_pdf, pdf_succeeded = self._process_attachments(
-                                msg, message_id, sender, subject, msg_date
+                                msg,
+                                message_id,
+                                sender,
+                                subject,
+                                msg_date,
+                                force_inline=self._is_havre_police_blotter(sender),
                             )
 
                             if had_pdf:

@@ -252,7 +252,7 @@ RECORDS_DIR = _env('MB_RECORDS_DIR', '/root/montanablotter/records')
 LOG_FILE = _env('MB_LOG_FILE', '/root/montanablotter/logs/worker.log')
 
 # Email processing
-PROCESSED_FOLDER = _env('MB_PROCESSED_FOLDER', 'Processed')
+PROCESSED_FOLDER = _env('MB_PROCESSED_FOLDER', 'INBOX.Processed')
 BLOTTER_SUBJECT_KEYWORD = _env('MB_BLOTTER_SUBJECT_KEYWORD', 'Blotter')
 
 # Optional AI keys

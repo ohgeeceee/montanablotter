@@ -12,6 +12,13 @@ Hard-won lessons. Append with a date; don't delete — strike through if obsolet
   revoke.
 - Chat interfaces can mangle `+`/`/` in pasted keys. Share keys as downloadable
   files, not pasted text (burned us 2026-11-16).
+- **Gitleaks baseline (2026-11-30):** `gitleaks git --config .gitleaks.toml
+  --redact` reports one historical `generic-api-key` finding in
+  `templates/remove_my_name.html:82`, introduced by `1bb63eea` (2026-11-14).
+  Redacted output identifies it as a publishable key; keep the value out of agent
+  notes. The host has no installed `gitleaks` binary. For a one-off scan, the
+  official v8.30.1 Linux x64 tarball passed its published SHA-256 check and ran
+  from `/var/tmp`; `/tmp` failed with a write quota error.
 
 ## Deploys & ops
 
@@ -83,3 +90,16 @@ Hard-won lessons. Append with a date; don't delete — strike through if obsolet
   2-minute sync painless.
 - Red-tier actions (code changes, restarts, DB writes outside ingestion) need a
   human-approved `agent-queue/` draft per `MISSION.md`.
+
+
+## Blog rendering and Gunicorn reloads
+
+- **Optional blog columns (2026-11-28):** Production `blog_posts` may predate
+  `primary_category`; public routes must handle its absence like `/blog` does.
+  Regression coverage lives in `test_public_detail_routes.py`.
+- **Preloaded app reloads (2026-11-28):** `gunicorn.conf.py` sets `preload_app=True`,
+  so SIGHUP can start workers with the old application module. Use a full service
+  restart for code deploys and verify a real route afterward.
+- **GNU patch temp quota (2026-11-28):** `/tmp` can reject patch output with `EDQUOT`
+  even when the filesystem has free space. `TMPDIR=/var/tmp patch ...` uses the
+  writable temp directory without changing application data.

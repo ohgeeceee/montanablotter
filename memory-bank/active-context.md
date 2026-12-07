@@ -74,6 +74,20 @@ later; verify on the server if unsure.*
    subscriptions were not changed. Handoff:
    `agent-queue/dev/2026-11-26-standard-checkout-pricing/`.
 
+## Recent production repairs
+
+- **Blog detail 500s (2026-11-28):** Production `blog_posts` lacks the optional
+  `primary_category` column. The detail route now falls back to a null category,
+  matching the index's older-schema behavior. The scoped patch is deployed in both
+  checkouts but is not committed/pushed; all 44 published blog URLs returned HTTP 200
+  after a full Gunicorn restart. Handoff: `agent-queue/dev/2026-11-28-blog-post-schema-fallback/`.
+- **Public dialog accessibility (2026-11-30):** On uncommitted feature branch
+  `fix/public-quality-polish-20261130`, the shared standards, corrections, and laws
+  dialogs plus the mobile More drawer now derive their accessible names from their
+  visible headings. Regression coverage renders `/learn`; no URL or warrant-access
+  behavior changed, and nothing was deployed. See
+  `memory-bank/session-log/2026-11-30-kimi-public-dialog-accessibility.md`.
+
 ## Open questions
 
 - ~~Is the `/alerts` 500 import bug fixed?~~ **Resolved 2026-11-19: fixed**
