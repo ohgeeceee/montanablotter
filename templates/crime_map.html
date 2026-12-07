@@ -114,10 +114,9 @@
 <script>
   const API_BASE = '/api';
   const map = L.map('map').setView([46.8797, -110.3626], 7);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy;OpenStreetMap &copy;CartoDB',
-    subdomains: 'abcd',
-    maxZoom: 19
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    attribution: '&copy; OpenStreetMap contributors &copy; Esri',
+    maxZoom: 16
   }).addTo(map);
 
   let markersLayer = L.markerClusterGroup({

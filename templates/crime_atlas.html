@@ -420,8 +420,8 @@ function setupSearch() {
 
 async function initMap() {
   map = L.map('atlas-map', { zoomControl: true, renderer: L.svg() }).setView(MAP_CENTER, 6);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '© OpenStreetMap © CartoDB', subdomains: 'abcd', maxZoom: 18,
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    attribution: '&copy; OpenStreetMap contributors &copy; Esri', maxZoom: 16,
   }).addTo(map);
 
   const geoRes = await fetch(GEOJSON_URL);
