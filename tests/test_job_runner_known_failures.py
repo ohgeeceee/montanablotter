@@ -178,5 +178,102 @@ class MaybeSendAlertSuppressionTests(unittest.TestCase):
         self.assertIn('Scheduled job recovered: court_refresh', send_email.call_args.args[1])
 
 
+class ReAlertThrottleTests(unittest.TestCase):
+    """Verify a job that stays failed re-alerts on an interval instead of
+    going quiet after the single ok->failed transition alert."""
+
+    def setUp(self) -> None:
+        import sqlite3
+        self.conn = sqlite3.connect(':memory:')
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute(
+            '''CREATE TABLE scheduled_job_state (
+                job_name TEXT PRIMARY KEY,
+                last_status TEXT NOT NULL,
+                last_exit_code INTEGER,
+                last_started_at TEXT,
+                last_finished_at TEXT,
+                last_duration_seconds REAL,
+                last_output_excerpt TEXT,
+                updated_at TEXT,
+                last_alert_sent_at TEXT
+            )'''
+        )
+        self.conn.execute(
+            "INSERT INTO scheduled_job_state (job_name, last_status, last_alert_sent_at) "
+            "VALUES ('email_worker', 'failed', ?)",
+            ('2026-12-07 04:00:00',),
+        )
+
+    def tearDown(self) -> None:
+        self.conn.close()
+
+    def _alert(self, *, previous_alert_sent_at: str | None):
+        prev = {'last_status': 'failed', 'last_alert_sent_at': previous_alert_sent_at}
+        with mock.patch('job_runner._fallback_recipients', return_value=['alerts@example.com']), \
+             mock.patch('job_runner.send_plaintext_email', return_value=True) as send:
+            job_runner._maybe_send_alert(
+                conn=self.conn,
+                previous_state=prev,
+                job_name='email_worker',
+                command_text='python3 email_worker.py',
+                status='failed',
+                exit_code=1,
+                started_at='2026-12-07T04:00:00+00:00',
+                finished_at='2026-12-07T04:00:30+00:00',
+                duration_seconds=30.0,
+                output_excerpt='AUTHENTICATIONFAILED',
+            )
+        return send
+
+    def test_no_realert_when_recent(self) -> None:
+        # Alert sent 1 hour ago -> not due, no email.
+        from datetime import datetime, timezone, timedelta
+        recent = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S')
+        send = self._alert(previous_alert_sent_at=recent)
+        send.assert_not_called()
+
+    def test_realert_when_stale(self) -> None:
+        # Alert sent 25 hours ago -> due, email fires with reminder subject.
+        from datetime import datetime, timezone, timedelta
+        stale = (datetime.now(timezone.utc) - timedelta(hours=25)).strftime('%Y-%m-%d %H:%M:%S')
+        send = self._alert(previous_alert_sent_at=stale)
+        send.assert_called_once()
+        self.assertIn('reminder', send.call_args.args[1])
+
+    def test_realert_when_never_alerted(self) -> None:
+        # No prior alert recorded -> treat as due so a pre-existing failure
+        # gets at least one alert.
+        send = self._alert(previous_alert_sent_at=None)
+        send.assert_called_once()
+
+    def test_mark_alert_sent_updates_timestamp(self) -> None:
+        job_runner._mark_alert_sent(self.conn, 'email_worker')
+        row = self.conn.execute(
+            "SELECT last_alert_sent_at FROM scheduled_job_state WHERE job_name='email_worker'"
+        ).fetchone()
+        self.assertIsNotNone(row['last_alert_sent_at'])
+
+    def test_recovery_clears_alert_timestamp(self) -> None:
+        with mock.patch('job_runner._fallback_recipients', return_value=['alerts@example.com']), \
+             mock.patch('job_runner.send_plaintext_email', return_value=True):
+            job_runner._maybe_send_alert(
+                conn=self.conn,
+                previous_state={'last_status': 'failed', 'last_alert_sent_at': '2026-12-07 04:00:00'},
+                job_name='email_worker',
+                command_text='python3 email_worker.py',
+                status='ok',
+                exit_code=0,
+                started_at='2026-12-07T05:00:00+00:00',
+                finished_at='2026-12-07T05:00:05+00:00',
+                duration_seconds=5.0,
+                output_excerpt='queued_count=0',
+            )
+        row = self.conn.execute(
+            "SELECT last_alert_sent_at FROM scheduled_job_state WHERE job_name='email_worker'"
+        ).fetchone()
+        self.assertIsNone(row['last_alert_sent_at'])
+
+
 if __name__ == '__main__':
     unittest.main()

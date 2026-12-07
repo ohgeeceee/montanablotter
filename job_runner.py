@@ -55,6 +55,16 @@ def _ensure_schema(conn) -> None:
         'CREATE INDEX IF NOT EXISTS idx_scheduled_job_runs_lookup '
         'ON scheduled_job_runs(job_name, started_at DESC)'
     )
+    # Re-alert throttle: records when a failure alert was last actually sent so
+    # a job that stays failed keeps nagging on an interval instead of going
+    # quiet after the single ok->failed transition alert.
+    existing_cols = {
+        row[1] for row in conn.execute("PRAGMA table_info('scheduled_job_state')")
+    }
+    if 'last_alert_sent_at' not in existing_cols:
+        conn.execute(
+            'ALTER TABLE scheduled_job_state ADD COLUMN last_alert_sent_at TEXT'
+        )
 
 
 def _output_excerpt(output: str, *, max_lines: int = 40, max_chars: int = 4000) -> str:
@@ -200,10 +210,58 @@ def _fallback_recipients() -> list[str]:
     return recipients
 
 
+# How long a job may stay failed before the failure alert is re-sent.
+# Without this, a transition-only alert means a long outage goes quiet after
+# the first email (and a job already 'failed' never re-alerts until it
+# recovers and fails again).
+REALERT_INTERVAL_SECONDS = 24 * 60 * 60
+
+
+def _mark_alert_sent(conn, job_name: str) -> None:
+    if conn is None:
+        return
+    conn.execute(
+        "UPDATE scheduled_job_state SET last_alert_sent_at = datetime('now') "
+        "WHERE job_name = ?",
+        (job_name,),
+    )
+
+
+def _clear_alert_sent(conn, job_name: str) -> None:
+    if conn is None:
+        return
+    conn.execute(
+        "UPDATE scheduled_job_state SET last_alert_sent_at = NULL "
+        "WHERE job_name = ?",
+        (job_name,),
+    )
+
+
+def _is_realert_due(previous_state: dict | None) -> bool:
+    """True when a still-failing job has not been alerted in the interval."""
+    last = (previous_state or {}).get('last_alert_sent_at')
+    if not last:
+        # Never alerted (or column just added) — treat as due so a job that
+        # was already failing before this feature existed gets one alert.
+        return True
+    try:
+        sent = datetime.fromisoformat(str(last).replace('Z', '+00:00'))
+    except ValueError:
+        return True
+    if sent.tzinfo is None:
+        sent = sent.replace(tzinfo=timezone.utc)
+    age = (datetime.now(timezone.utc) - sent).total_seconds()
+    return age >= REALERT_INTERVAL_SECONDS
+
+
 def _maybe_send_alert(conn, *, previous_state: dict | None, job_name: str, command_text: str, status: str, exit_code: int | None, started_at: str, finished_at: str, duration_seconds: float, output_excerpt: str) -> None:
     previous_status = (previous_state or {}).get('last_status')
-    should_send_failure = status != 'ok' and previous_status != status
+    transition_to_failure = status != 'ok' and previous_status != status
     should_send_recovery = status == 'ok' and previous_status and previous_status != 'ok'
+    # Re-alert while a job stays failed and the last alert is stale.
+    still_failing = status != 'ok' and previous_status == status and previous_status != 'ok'
+    realert_due = still_failing and _is_realert_due(previous_state)
+    should_send_failure = transition_to_failure or realert_due
     if not (should_send_failure or should_send_recovery):
         return
 
@@ -226,7 +284,8 @@ def _maybe_send_alert(conn, *, previous_state: dict | None, job_name: str, comma
         return
 
     if should_send_failure:
-        subject = f"[Montana Blotter] Scheduled job failed: {job_name}"
+        reminder = " (reminder — still failing)" if realert_due else ""
+        subject = f"[Montana Blotter] Scheduled job failed: {job_name}{reminder}"
         body = (
             f"Job: {job_name}\n"
             f"Status: {status}\n"
@@ -237,7 +296,9 @@ def _maybe_send_alert(conn, *, previous_state: dict | None, job_name: str, comma
             f"Command: {command_text}\n\n"
             f"Recent output:\n{output_excerpt or '(no output captured)'}\n"
         )
-        if not send_plaintext_email(recipients, subject, body):
+        if send_plaintext_email(recipients, subject, body):
+            _mark_alert_sent(conn, job_name)
+        else:
             sys.stderr.write(
                 f"job_runner alert: FAILED to send failure email for {job_name} "
                 f"to {', '.join(recipients)} (see alert log)\n"
@@ -257,6 +318,7 @@ def _maybe_send_alert(conn, *, previous_state: dict | None, job_name: str, comma
         f"Recent output:\n{output_excerpt or '(no output captured)'}\n"
     )
     send_plaintext_email(recipients, subject, body)
+    _clear_alert_sent(conn, job_name)
 
 
 def _run_command(command: list[str], *, workdir: str | None, timeout: int | None, job_name: str | None = None) -> tuple[str, int | None, str]:
