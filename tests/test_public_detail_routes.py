@@ -354,6 +354,21 @@ class PublicDetailRouteTests(unittest.TestCase):
         self.assertIn(f'href="/blog/{slug}" class="public-card-link"', html)
         self.assertIn('Read more', html)
 
+    def test_blog_post_route_renders_without_primary_category_column(self) -> None:
+        slug = self._seed_blog_post(slug='montana-weekly-county-digest-detail')
+        self._seed_blog_post(
+            slug='montana-weekly-county-digest-related',
+            title='Related Montana Digest',
+        )
+
+        client = app_module.app.test_client()
+        response = client.get(f'/blog/{slug}')
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Montana Weekly County Digest', html)
+        self.assertIn('Related Montana Digest', html)
+
     def test_patterns_page_renders_block_link_for_latest_digest(self) -> None:
         slug = self._seed_blog_post(slug='montana-weekly-county-digest-patterns-link')
 

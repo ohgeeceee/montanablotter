@@ -14871,9 +14871,12 @@ def blog_post(slug):
     reading_time = max(1, round(word_count / 200))
 
     # Related posts: same primary_category first (excluding this one), then
-    # fall back to the most recent other published posts.
+    # fall back to the most recent other published posts. Older schemas still
+    # need a category key for the template when primary_category is absent.
     related = []
-    cat = post['primary_category']
+    has_category = 'primary_category' in post.keys()
+    category_column = 'primary_category' if has_category else 'NULL AS primary_category'
+    cat = post['primary_category'] if has_category else None
     if cat:
         related = conn.execute(
             """SELECT slug, title, excerpt, primary_category FROM blog_posts
@@ -14884,16 +14887,16 @@ def blog_post(slug):
         exclude_slugs = [r['slug'] for r in related]
         if exclude_slugs:
             extra = conn.execute(
-                """SELECT slug, title, excerpt, primary_category FROM blog_posts
-                   WHERE published=1 AND id!=? AND slug NOT IN (%s)
-                   ORDER BY created_at DESC LIMIT ?""" % (
+                f"""SELECT slug, title, excerpt, {category_column} FROM blog_posts
+                    WHERE published=1 AND id!=? AND slug NOT IN (%s)
+                    ORDER BY created_at DESC LIMIT ?""" % (
                     ','.join('?' * len(exclude_slugs))),
                 [int(post['id'])] + exclude_slugs + [3 - len(related)]).fetchall()
         else:
             extra = conn.execute(
-                """SELECT slug, title, excerpt, primary_category FROM blog_posts
-                   WHERE published=1 AND id!=?
-                   ORDER BY created_at DESC LIMIT ?""",
+                f"""SELECT slug, title, excerpt, {category_column} FROM blog_posts
+                    WHERE published=1 AND id!=?
+                    ORDER BY created_at DESC LIMIT ?""",
                 [int(post['id']), 3 - len(related)]).fetchall()
         related = list(related) + list(extra)
 
