@@ -136,7 +136,7 @@ class HavreEmailWorkerTests(unittest.TestCase):
         self.assertEqual(saved_path.parent, Path(self.tmpdir))
 
     @mock.patch("services.ingestion.fetchers.havre_inmate.ingest_havre_roster")
-    def test_forwarded_hill_county_docx_email_routes_to_roster_ingest(self, ingest_mock) -> None:
+    def test_forwarded_docx_email_routes_to_havre_ingest(self, ingest_mock) -> None:
         ingest_mock.return_value = mock.Mock(
             fetched_count=1,
             new_count=1,
@@ -156,6 +156,30 @@ class HavreEmailWorkerTests(unittest.TestCase):
         self.assertTrue(had_attachment)
         self.assertTrue(any_succeeded)
         ingest_mock.assert_called_once()
+
+    @mock.patch("services.ingestion.fetchers.havre_inmate.ingest_havre_roster")
+    def test_stale_roster_snapshot_is_skipped(self, ingest_mock) -> None:
+        """A roster older than the newest applied snapshot must not be ingested.
+
+        Applying it would mark everyone on the newer roster who is absent from
+        the older one as released — publishing people as out of custody while
+        they are still in the jail.
+        """
+        msg = self._build_message()
+        with mock.patch.object(
+            self.worker, "_newest_ingested_havre_roster_date", return_value="2026-12-10"
+        ):
+            had_attachment, any_succeeded = self.worker._process_attachments(
+                msg,
+                source_message_id="<stale-snapshot>",
+                sender=msg["From"],
+                subject=msg["Subject"],
+                received_at="Mon, 01 Jan 2026 10:00:00 +0000",
+            )
+
+        self.assertTrue(had_attachment)
+        self.assertTrue(any_succeeded, "the email should still be filed as handled")
+        ingest_mock.assert_not_called()
 
     @mock.patch("services.ingestion.fetchers.havre_inmate.ingest_havre_roster")
     def test_fetch_and_process_emails_processes_havre_docx_inbox(self, ingest_mock) -> None:

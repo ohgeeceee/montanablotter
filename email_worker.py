@@ -393,6 +393,31 @@ class EmailWorker:
 
         return True
 
+    @staticmethod
+    def _newest_ingested_havre_roster_date() -> str | None:
+        """Newest roster date already applied to the Hill roster.
+
+        Derived from the ``source_record_id`` prefix the adapter writes
+        (``havre-docx:<YYYY-MM-DD>:r<row>:<slug>``); no extra column needed.
+        Returns None when nothing has been ingested yet or the DB is
+        unreachable, in which case the caller proceeds.
+        """
+        try:
+            conn = sqlite3.connect(config.DB_PATH, timeout=15)
+        except Exception:
+            return None
+        try:
+            row = conn.execute(
+                "SELECT MAX(substr(source_record_id, 12, 10)) FROM jail_bookings "
+                "WHERE county_slug = 'hill' "
+                "AND source_record_id LIKE 'havre-docx:____-__-__:%'"
+            ).fetchone()
+            return (row[0] or None) if row else None
+        except Exception:
+            return None
+        finally:
+            conn.close()
+
     def _process_havre_roster_attachments(
         self, msg, *, source_message_id: str, sender: str, subject: str,
         received_at: str = "",
@@ -416,6 +441,20 @@ class EmailWorker:
             return True, False
 
         roster_date = _parse_email_date_to_iso(received_at) if received_at else None
+
+        # Backlogs arrive newest-first. If an older roster is applied after a
+        # newer one, every rider who is on today's list but not on that older
+        # list gets marked released — publishing people as out of custody when
+        # they are still locked up. Skip stale snapshots instead.
+        newest_applied = self._newest_ingested_havre_roster_date()
+        if roster_date and newest_applied and roster_date < newest_applied:
+            logging.warning(
+                "Havre roster dated %s is older than the newest ingested snapshot (%s); "
+                "skipping it so it cannot release riders who are still in custody.",
+                roster_date,
+                newest_applied,
+            )
+            return True, True
 
         had_attachment = False
         any_succeeded = False

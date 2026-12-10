@@ -187,6 +187,20 @@ def _normalize_booking_datetime(value: str | None) -> str | None:
             return datetime.strptime(raw, fmt).strftime("%Y-%m-%d %H:%M:%S")
         except ValueError:
             continue
+    # HCSO's "Date of Arrival" column is a compact numeric date (052425 =
+    # 05/24/25, occasionally 8 digits). Digit-only input has to be validated
+    # hard or bond amounts and case numbers would be read as dates.
+    if raw.isdigit() and len(raw) in (6, 8):
+        fmt = "%m%d%y" if len(raw) == 6 else "%m%d%Y"
+        try:
+            parsed = datetime.strptime(raw, fmt)
+        except ValueError:
+            return None
+        # %y maps 69-99 to 1969-1999; no rider in this roster is that old and
+        # a future-dated arrival is a parse artefact, not data.
+        if parsed.year < 2000 or parsed.year > datetime.now().year + 1:
+            return None
+        return parsed.strftime("%Y-%m-%d 00:00:00")
     return None
 
 
@@ -487,7 +501,15 @@ def _row_cells(tr_elem: ET.Element) -> list[str]:
     """Return one stripped string per ``<w:tc>`` cell in a table row."""
     cells = []
     for tc in tr_elem.findall(f"{W}tc"):
-        cells.append(_paragraph_text(tc).strip())
+        paragraphs = [p for p in (_paragraph_text(p).strip() for p in tc.findall(f"{W}p")) if p]
+        if len(paragraphs) > 1:
+            # A cell holding several paragraphs is a multi-entry cell — the
+            # HCSO roster puts one charge per paragraph. Joining them with a
+            # space runs a case number into the next charge
+            # ("...DC-21-2025-0040DOC PLACEMENT WARRANT...").
+            cells.append("; ".join(paragraphs).strip())
+        else:
+            cells.append((paragraphs[0] if paragraphs else "").strip())
     return cells
 
 

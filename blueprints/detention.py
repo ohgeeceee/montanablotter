@@ -145,6 +145,35 @@ def api_jail_bookings_county(county_slug):
     })
 
 
+def _roster_date_label(value) -> str:
+    """Label for a roster arrival date.
+
+    HCSO ships "Date of Arrival" as a bare date, which the adapter stores at
+    midnight UTC. Printing "12:00 AM" implies a precision the source does not
+    have, so date-only values render as a date.
+    """
+    if not value:
+        return ""
+    text = str(value)
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return text[:10]
+    if (parsed.hour, parsed.minute, parsed.second) == (0, 0, 0):
+        return parsed.strftime("%b %-d, %Y")
+    from app import _display_jail_booking_datetime
+    return _display_jail_booking_datetime(text)
+
+
+def _decorate_roster_rows(rows) -> list[dict]:
+    decorated = []
+    for row in rows:
+        item = dict(row)
+        item["booking_at_label"] = _roster_date_label(item.get("booking_at"))
+        decorated.append(item)
+    return decorated
+
+
 def _havre_roster_context(conn) -> dict:
     """Build the context dict the ``havre_daily_roster.html`` template
     expects. The function is read-only: it does not mutate any row.
@@ -219,8 +248,8 @@ def _havre_roster_context(conn) -> dict:
         "hpd_source": source,
         "hpd_public_url": source["roster_url"] or "https://www.havremt.gov/police",
         "hpd_phone": source["phone"] or "406-265-4397",
-        "currently_booked": [dict(r) for r in currently_booked],
-        "recent_new_entries": [dict(r) for r in recent_new_entries],
+        "currently_booked": _decorate_roster_rows(currently_booked),
+        "recent_new_entries": _decorate_roster_rows(recent_new_entries),
         "daily_diff": daily_diff,
         "freshness_label": freshness_label,
         "freshness_state": freshness_state,

@@ -31,6 +31,7 @@ from services.ingestion.fetchers.havre_inmate import (  # noqa: E402
     _normalize_charges,
     _normalize_person_name,
     _person_slug,
+    _row_cells,
     _row_to_record,
     fetch_havre_bookings,
 )
@@ -533,6 +534,49 @@ class ServeUploadDocxGuardTests(unittest.TestCase):
             resp.headers.get("Content-Type", "").split(";")[0].strip(),
             "application/pdf",
         )
+
+
+class HavreRealRosterShapeTests(unittest.TestCase):
+    """Shape of the DOCX HCSO/HPD actually emails (columns: #, Date of
+    Arrival, Inmate Name, S, Charges, Agency/Bond)."""
+
+    def test_compact_mmddYY_arrival_date(self) -> None:
+        self.assertEqual(_normalize_booking_datetime("052425"), "2025-05-24 00:00:00")
+        self.assertEqual(_normalize_booking_datetime("012326"), "2026-01-23 00:00:00")
+
+    def test_compact_date_rejects_implausible_numbers(self) -> None:
+        # Bond amounts, case numbers, and impossible month/day must not become dates.
+        for value in ("1000000", "999999", "133226", "12345", "DC-21-2025-0040"):
+            with self.subTest(value=value):
+                self.assertIsNone(_normalize_booking_datetime(value))
+
+    def test_row_maps_arrival_date_and_charges(self) -> None:
+        rec = _row_to_record(
+            ["", "052425", "CHAPMAN, DASHAWN", "M",
+             "DELIBERATE HOMICIDE (F)  (GPS)  DC-21-2025-0029", "SO/ $1,000,000"],
+            source_path=Path("/tmp/JAILROSTER.docx"),
+            row_idx=1,
+            roster_date="2026-12-07",
+        )
+        self.assertIsNotNone(rec)
+        self.assertEqual(rec.booking_at, "2025-05-24 00:00:00")
+        self.assertIn("DELIBERATE HOMICIDE", rec.charges_summary)
+
+    def test_multi_paragraph_cell_does_not_run_charges_together(self) -> None:
+        xml = (
+            '<w:tr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            '<w:tc><w:p><w:r><w:t>NAME, TEST</w:t></w:r></w:p></w:tc>'
+            '<w:tc>'
+            '<w:p><w:r><w:t>DISTRICT COURT WARRANT-FTA DC-21-2025-0040</w:t></w:r></w:p>'
+            '<w:p><w:r><w:t>DOC PLACEMENT WARRANT DC-21-2025-0041</w:t></w:r></w:p>'
+            '</w:tc></w:tr>'
+        )
+        import xml.etree.ElementTree as ET
+        row = ET.fromstring(xml)
+        cells = _row_cells(row)
+        self.assertEqual(cells[0], "NAME, TEST")
+        self.assertIn("; DOC PLACEMENT", cells[1])
+        self.assertNotIn("DOCUMENTPLACEMENT", cells[1])
 
 
 if __name__ == "__main__":
