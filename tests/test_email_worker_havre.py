@@ -193,6 +193,23 @@ class HavreEmailWorkerTests(unittest.TestCase):
                 self.store_calls.append((num, action, flag))
                 return ("OK", [b""])
 
+            def uid(self, command, *args):
+                # The worker addresses mail by UID (SEARCH/FETCH/COPY/STORE);
+                # delegate to the sequence-number stubs below.
+                cmd = str(command).upper()
+                if cmd == "SEARCH":
+                    return self.search(*args)
+                if cmd == "FETCH":
+                    return self.fetch(*args)
+                if cmd == "COPY":
+                    return self.copy(*args)
+                if cmd == "STORE":
+                    return self.store(*args)
+                raise AssertionError(f"unexpected uid command: {command}")
+
+            def create(self, folder):
+                return ("OK", [b""])
+
             def expunge(self):
                 return ("OK", [b""])
 
@@ -292,6 +309,23 @@ class HavreEmailWorkerTests(unittest.TestCase):
 
             def store(self, num, action, flag):
                 self.store_calls.append((num, action, flag))
+                return ("OK", [b""])
+
+            def uid(self, command, *args):
+                # The worker addresses mail by UID (SEARCH/FETCH/COPY/STORE);
+                # delegate to the sequence-number stubs below.
+                cmd = str(command).upper()
+                if cmd == "SEARCH":
+                    return self.search(*args)
+                if cmd == "FETCH":
+                    return self.fetch(*args)
+                if cmd == "COPY":
+                    return self.copy(*args)
+                if cmd == "STORE":
+                    return self.store(*args)
+                raise AssertionError(f"unexpected uid command: {command}")
+
+            def create(self, folder):
                 return ("OK", [b""])
 
             def expunge(self):
