@@ -29,6 +29,31 @@ def test_parse_li_warrant_list_extracts_names():
     assert records[0].source_record_id == "lewis-clark-jc-warrant:alexandra-nicole-abbott"
 
 
+def test_parse_li_warrant_list_extracts_names_from_paragraph_markup():
+    """Lewis and Clark switched to <p> items under letter headings (Dec 2026)."""
+    html = """
+    <h2 id="section-1">A</h2>
+    <p>Abrahamson, Keith Colin</p>
+    <p>Acevedo, Hugo Ivan Cruz</p>
+    <p>Home</p>
+    <h2 id="section-2">B</h2>
+    <p><a href="/warrant/1">Baker, John Paul</a></p>
+    <p>Contact Us</p>
+    """
+    records = parse_li_warrant_list(
+        html,
+        county="Lewis and Clark",
+        source_url="https://example.test/warrants",
+        source_prefix="lewis-clark-jc-warrant",
+        issued_by="Lewis and Clark County Justice Court",
+    )
+    assert [r.person_name for r in records] == [
+        "Keith Colin Abrahamson",
+        "Hugo Ivan Cruz Acevedo",
+        "John Paul Baker",
+    ]
+
+
 def test_fetch_lewis_clark_warrants_parses_live_page():
     from services.ingestion.http_client import make_ingest_session, public_dns_fallback
 
