@@ -2,23 +2,39 @@
 """
 wheatland_inmate.py
 ===================
-Fetches Wheatland County (MT) inmate roster via Zuercher portal.
+Wheatland County (MT) "Inmate Roster" PDF.
 
-The portal at https://wheatland-so-mt.zuercherportal.com/#/inmates returns a
-404 on ``/api/public/inmate/criteria``.  This fetcher reads the portal's JS to
-discover the real endpoint.
+The sheriff page (https://wheatlandcomt.gov/departments/sheriffs-office/) links
+a dated PDF such as
+``/wp-content/uploads/2026/12/Inmate-Roster-2026-1207.pdf``. Document layout:
+
+    Wheatland County Jail Inmate Roster
+    12-08-26
+    •  Clark, Zane Zacharay - Bonding Date: 12/07/2026 - Agency: P&P
+    o  61-8-1002(1)(a)[1st] - Driving Under The Influence ... - 1st Offense
+    ▪  Bond - Cash Only, $885.00
+    o  P&P Hold warrant
+    •  Gonzalez, Pablo - Bonding Date: 11/01/2026 - Agency: Meagher County SO
+
+Bullets mark inmates, "o" marks a charge, the small-square glyph marks a bond
+line. pdfminer keeps that structure one-line-per-item; pdfplumber merges rows.
+
+The previously registered Zuercher portal does not exist (every /api/portal path
+404s), so the PDF is the real source.
 """
 from __future__ import annotations
 
-import json
+import io
 import logging
+import os
 import re
 import sys
+from datetime import datetime
 from urllib.parse import urljoin
 
 import requests
+from pdfminer.high_level import extract_text
 
-import os
 _APP_ROOT = os.path.dirname(os.path.abspath(__file__))
 while not os.path.isfile(os.path.join(_APP_ROOT, "config.py")):
     _parent = os.path.dirname(_APP_ROOT)
@@ -31,102 +47,138 @@ from services.ingestion.models import JailBookingRecord
 
 logger = logging.getLogger(__name__)
 
-BASE_URL = "https://wheatland-so-mt.zuercherportal.com"
-DEFAULT_SOURCE_URL = f"{BASE_URL}/#/inmates"
-
-_CRITERIA_RE = re.compile(
-    r'"/api/public/inmate/criteria"\s*:\s*(\{[^}]+\})',
-    re.DOTALL,
+LANDING_PAGE = "https://wheatlandcomt.gov/departments/sheriffs-office/"
+DEFAULT_SOURCE_URL = LANDING_PAGE
+UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
+_PDF_HREF_RE = re.compile(r'href=["\']([^"\']*Inmate[-_ ]?Roster[^"\']*)["\']', re.I)
+_NAME_LINE_RE = re.compile(
+    r"[•\u2022]\s*(?P<name>[^•\-\u2013]+?)\s*[-\u2013]\s*(?:Book|Bond)ing Date\s*:?\s*"
+    r"(?P<date>\d{1,2}/\d{1,2}/\d{4})\s*[-\u2013]?\s*Agency\s*:\s*(?P<agency>.*)$",
+    re.I,
+)
+_CHARGE_RE = re.compile(r"^\s*(?:o|O)\s+(?P<charge>.+)$")
+_BOND_RE = re.compile(r"^\s*[\u25aa\u00b7\u2022]\s*Bond\s*[-\u2013]?\s*(?P<bond>.+)$")
 
-def _discover_criteria_url(session: requests.Session) -> str:
+
+def _session() -> requests.Session:
+    session = requests.Session()
+    session.headers.update({"User-Agent": UA})
+    return session
+
+
+def _discover_pdf_url(session: requests.Session, page_url: str) -> str | None:
     try:
-        resp = session.get(BASE_URL, timeout=30)
+        resp = session.get(page_url, timeout=45)
         resp.raise_for_status()
-    except Exception as exc:
-        logger.warning("Wheatland portal fetch failed: %s", exc)
-        return urljoin(BASE_URL, "/api/public/inmate/criteria")
-
-    match = _CRITERIA_RE.search(resp.text)
-    if match:
-        try:
-            payload = json.loads(match.group(1))
-            api_root = payload.get("apiRoot") or payload.get("api_root") or BASE_URL
-            return urljoin(api_root, "/api/public/inmate/criteria")
-        except (json.JSONDecodeError, AttributeError):
-            pass
-    return urljoin(BASE_URL, "/api/public/inmate/criteria")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Wheatland sheriff page fetch failed: %s", exc)
+        return None
+    links = [urljoin(page_url, h) for h in _PDF_HREF_RE.findall(resp.text)]
+    if not links:
+        logger.warning("No Inmate Roster PDF link on %s", page_url)
+        return None
+    # Filenames carry YYYY-MMDD; newest sorts last.
+    links.sort(key=lambda u: re.sub(r"\D", "", u.rsplit("/", 1)[-1])[-8:] or "0")
+    logger.info("Wheatland newest roster PDF: %s", links[-1])
+    return links[-1]
 
 
-def _parse_payload(payload: dict | list) -> list[JailBookingRecord]:
-    inmates: list[dict] = []
-    if isinstance(payload, list):
-        inmates = payload
-    elif isinstance(payload, dict):
-        inmates = payload.get("inmates") or payload.get("data") or payload.get("records") or []
-    if not inmates:
-        return []
+def _iso_date(value: str) -> str | None:
+    m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", value or "")
+    if not m:
+        return None
+    try:
+        return datetime(int(m.group(3)), int(m.group(1)), int(m.group(2))).strftime(
+            "%Y-%m-%d 00:00:00"
+        )
+    except ValueError:
+        return None
 
+
+def _parse_pdf(pdf_bytes: bytes, source_url: str) -> list[JailBookingRecord]:
+    text = extract_text(io.BytesIO(pdf_bytes)) or ""
     records: list[JailBookingRecord] = []
     seen: set[str] = set()
-    for inmate in inmates:
-        inmate_id = str(inmate.get("inmateId") or inmate.get("id") or "")
-        first = str(inmate.get("firstName") or "").strip()
-        last = str(inmate.get("lastName") or "").strip()
-        if not (inmate_id and (first or last)):
-            continue
-        person_name = f"{last}, {first}".strip(", ") if first else last
-        booking_raw = inmate.get("bookingDate") or inmate.get("bookDate") or ""
-        booking_at = booking_raw[:19] if len(booking_raw) >= 19 else booking_raw
-        charges_raw = inmate.get("charges") or inmate.get("chargeList") or inmate.get("chargesList") or []
-        if isinstance(charges_raw, str):
-            charges_summary = charges_raw
-        elif isinstance(charges_raw, list):
-            charges_summary = "; ".join(
-                str(c.get("description", c.get("charge", c))) for c in charges_raw if c
-            ) or "Charge details available on the official Wheatland County portal."
-        else:
-            charges_summary = "Charge details available on the official Wheatland County portal."
+    current: dict | None = None
 
-        source_record_id = f"wheatland:{person_name.lower().replace(' ', '-')}:{inmate_id}"
-        if source_record_id in seen:
+    def flush() -> None:
+        if not current or not current["charges"]:
+            return
+        key = f"wheatland:{current['name'].upper()}:{current['booked'] or ''}"
+        if key in seen:
+            return
+        seen.add(key)
+        summary = "; ".join(dict.fromkeys(current["charges"]))
+        if current["bond"]:
+            summary = f"{summary} [bond {current['bond']}]"
+        if current["agency"]:
+            summary = f"{summary} [agency {current['agency']}]"
+        records.append(
+            JailBookingRecord(
+                source_record_id=key,
+                person_name=current["name"],
+                age=None,
+                booking_number="",
+                booking_at=current["booked"],
+                charges_summary=summary[:2000],
+                source_url=source_url,
+            )
+        )
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
             continue
-        seen.add(source_record_id)
-        records.append(JailBookingRecord(
-            source_record_id=source_record_id,
-            person_name=person_name,
-            age=None,
-            booking_number=inmate_id,
-            booking_at=booking_at or None,
-            charges_summary=charges_summary,
-            source_url=DEFAULT_SOURCE_URL,
-        ))
-    logger.info("Wheatland: parsed %d records", len(records))
+        m = _NAME_LINE_RE.search(line)
+        if m:
+            flush()
+            current = {
+                "name": re.sub(r"\s+", " ", m.group("name")).strip(" ,-–"),
+                "booked": _iso_date(m.group("date")),
+                "agency": re.sub(r"\s+", " ", m.group("agency")).strip(),
+                "charges": [],
+                "bond": "",
+            }
+            continue
+        if current is None:
+            continue
+        bond = _BOND_RE.match(line)
+        if bond:
+            current["bond"] = (current["bond"] + "; " + bond.group("bond").strip()).strip("; ")
+            continue
+        charge = _CHARGE_RE.match(line)
+        if charge:
+            value = re.sub(r"\s+", " ", charge.group("charge")).strip()
+            if value and value not in {"o"}:
+                current["charges"].append(value)
+    flush()
+
+    logger.info("Parsed %d Wheatland records from %s", len(records), source_url)
     return records
 
 
 def fetch_wheatland_bookings(source_url: str | None = None) -> list[JailBookingRecord]:
-    session = requests.Session()
-    session.headers.update({
-        "User-Agent": "Mozilla/5.0 (compatible; MontanaBlotter/1.0; +https://mtblotter.com)",
-        "Accept": "application/json, text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    })
-    criteria_url = _discover_criteria_url(session)
-    logger.info("Wheatland criteria URL: %s", criteria_url)
-    try:
-        resp = session.get(criteria_url, timeout=30)
-        resp.raise_for_status()
-        payload = resp.json()
-    except Exception as exc:
-        logger.warning("Wheatland criteria fetch failed: %s", exc)
+    session = _session()
+    page = source_url or DEFAULT_SOURCE_URL
+    pdf_url = page if page.lower().endswith(".pdf") else _discover_pdf_url(session, page)
+    if not pdf_url:
         return []
-    return _parse_payload(payload)
+    try:
+        resp = session.get(pdf_url, timeout=90)
+        resp.raise_for_status()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Wheatland PDF download failed: %s", exc)
+        return []
+    return _parse_pdf(resp.content, pdf_url)
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    recs = fetch_wheatland_bookings()
-    print(f"Fetched {len(recs)} records")
-    for r in recs[:5]:
-        print(r)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    recs = fetch_wheatland_bookings(sys.argv[1] if len(sys.argv) > 1 else None)
+    print(f"{len(recs)} records")
+    for r in recs[:10]:
+        print(f"  {r.person_name:<34} booked={r.booking_at} {r.charges_summary[:80]}")

@@ -97,7 +97,10 @@ SKIPPED_SOURCES = {
 
 ZUERCHER_COUNTIES = frozenset({
     "jefferson", "ravalli", "madison", "carbon",
-    "stillwater", "meagher", "wheatland", "roosevelt",
+    # wheatland/rosebud were listed here but have no Zuercher portal: every
+    # /api/portal path 404s. They publish dated PDFs and use dedicated adapters,
+    # so leaving them in this set silently routes them to the 404 fetch.
+    "stillwater", "meagher", "roosevelt",
     "gallatin",
 })
 TRACKED_SOURCES = {
@@ -202,7 +205,7 @@ TRACKED_SOURCES = {
     "rosebud": {
         "county_name": "Rosebud",
         "facility_name": "Rosebud County Detention Center",
-        "roster_url": "https://www.rosebudcountymt.gov/sheriff",
+        "roster_url": "https://rosebudcountymt.gov/departments/sheriff/",
         "phone": None,
         "coverage_tier": "standard",
         "is_featured": 0,
@@ -242,7 +245,7 @@ TRACKED_SOURCES = {
     "wheatland": {
         "county_name": "Wheatland",
         "facility_name": "Wheatland County Detention Center",
-        "roster_url": "https://wheatland-so-mt.zuercherportal.com/#/inmates",
+        "roster_url": "https://wheatlandcomt.gov/departments/sheriffs-office/",
         "phone": None,
         "coverage_tier": "standard",
         "is_featured": 0,
@@ -274,7 +277,7 @@ TRACKED_SOURCES = {
     "lincoln": {
         "county_name": "Lincoln",
         "facility_name": "Lincoln County Detention Center",
-        "roster_url": "https://lincolncountymt.us/sheriff-home/detention/",
+        "roster_url": "https://portal-mt-lincoln-so.centralsquarecloud.com/inmates",
         "phone": "406-283-2447",
         "coverage_tier": "standard",
         "is_featured": 0,
@@ -421,8 +424,8 @@ TRACKED_SOURCES = {
         "roster_url": "https://www.adlc.us/169/Law-Enforcement",
         "coverage_tier": "standard",
         "is_featured": 0,
-        "is_enabled": 0,
-        "notes": "DISABLED 2026-12: adlc.us/169/Law-Enforcement is a directory page with no inmate roster. The generic parser harvested a street address ('Main Street Anaconda, Mt') as an inmate; that row has been purged. No online roster published.",
+        "is_enabled": 1,
+        "notes": "Landing page links a stable DocumentCenter id (View/248) whose filename carries the publish date, e.g. Jail-Roster-12102026-PDF. Parsed by fetchers/deer_lodge_inmate.py. The old generic parser harvested a street address as an inmate — never route this county through generic.",
     },
     "garfield": {
         "county_name": "Garfield",
@@ -1818,7 +1821,25 @@ def _fetch_records_for_source(source: sqlite3.Row, roster_url: str) -> list[Jail
         return fetch_lake_bookings(roster_url)
     if county_slug == "lewis_clark":
         return fetch_lewis_clark_bookings(roster_url)
+    if county_slug == "deer-lodge":
+        from services.ingestion.fetchers.deer_lodge_inmate import fetch_deer_lodge_bookings
+        return fetch_deer_lodge_bookings(roster_url)
     if county_slug == "lincoln":
+        # CentralSquare portal is the live jail system (age + charges + arrest
+        # date). The sheriff's uploaded PDF is a months-old snapshot, so keep it
+        # only as a fallback for when the portal is unavailable.
+        from services.ingestion.fetchers.central_square_inmate import (
+            fetch_centralsquare_bookings,
+        )
+
+        if "centralsquarecloud.com" in (roster_url or "") or "zuercherportal.com" in (roster_url or ""):
+            try:
+                records = fetch_centralsquare_bookings(roster_url)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Lincoln CentralSquare fetch failed (%s); falling back to PDF", exc)
+                records = []
+            if records:
+                return records
         return fetch_lincoln_bookings(roster_url)
     if county_slug == "silver_bow":
         return fetch_silver_bow_bookings(roster_url)
