@@ -130,6 +130,96 @@ def _test_imap_login(server: str, port: str, user: str, password: str) -> tuple[
         return False, f"{type(exc).__name__}: {str(exc)[:120]}"
 
 
+def _organize_inbound_mail(*, dry_run: bool):
+    """Re-file consumed mail into outcome folders (shared with the CLI)."""
+    from email_worker import EmailWorker
+    import mailbox_organizer
+
+    worker = EmailWorker()
+    if not worker.accounts:
+        raise RuntimeError("no inbound IMAP account is configured")
+    return mailbox_organizer.organize_mailbox(worker, dry_run=dry_run)
+
+
+_OVERVIEW_CACHE: dict = {"at": 0.0, "data": None}
+_OVERVIEW_TTL_SECONDS = 60
+
+
+def _mailbox_overview() -> dict:
+    """Folder census + queue health for the inbound mailbox.
+
+    Cached for a minute: an admin page refresh should not re-scan the whole
+    mailbox, and the worker only runs every 15 minutes anyway.
+    """
+    import time
+
+    from core import mail_routing
+
+    now = time.time()
+    if _OVERVIEW_CACHE["data"] and now - _OVERVIEW_CACHE["at"] < _OVERVIEW_TTL_SECONDS:
+        return _OVERVIEW_CACHE["data"]
+
+    overview = {
+        "error": None,
+        "account": "",
+        "folders": [],
+        "queue_depth": None,
+        "queue_workers": None,
+        "pipeline_mode": (os.getenv("MB_PIPELINE_MODE") or "queue").strip().lower(),
+    }
+    counts: dict = {}
+    try:
+        from email_worker import EmailWorker
+        import mailbox_organizer
+
+        worker = EmailWorker()
+        if not worker.accounts:
+            overview["error"] = "No inbound IMAP account configured (MB_EMAIL_USER / MB_EMAIL_PASSWORD)."
+        else:
+            account = worker.accounts[0]
+            overview["account"] = f"{account.user} @ {account.server}"
+            mail = worker._connect_imap(account)
+            try:
+                counts = {
+                    row["folder"]: row["count"]
+                    for row in mailbox_organizer.folder_census(mail)
+                }
+            finally:
+                try:
+                    mail.close()
+                except Exception:
+                    pass
+                try:
+                    mail.logout()
+                except Exception:
+                    pass
+    except Exception as exc:
+        overview["error"] = f"{type(exc).__name__}: {exc}"
+
+    for kind, folder in mail_routing.folder_names().items():
+        overview["folders"].append(
+            {
+                "kind": kind,
+                "label": mail_routing.label(kind),
+                "folder": folder,
+                "count": counts.get(folder),
+            }
+        )
+
+    try:
+        from rq import Worker
+        from core.queue_config import ingestion_q
+
+        overview["queue_depth"] = len(ingestion_q)
+        overview["queue_workers"] = len(Worker.all(queue=ingestion_q))
+    except Exception:
+        pass
+
+    _OVERVIEW_CACHE["at"] = now
+    _OVERVIEW_CACHE["data"] = overview
+    return overview
+
+
 @admin_bp.route("/system/mail", methods=["GET", "POST"])
 @login_required
 @require_role(*ADMIN_MANAGEMENT_ROLES)
@@ -138,6 +228,33 @@ def admin_mail_settings():
 
     if request.method == "POST":
         action = (request.form.get("action") or "").strip()
+
+        if action in ("organize_mail_dry_run", "organize_mail_apply"):
+            apply = action == "organize_mail_apply"
+            try:
+                results = _organize_inbound_mail(dry_run=not apply)
+            except Exception as exc:  # keep the page usable on IMAP failure
+                flash(f"Could not organize the mailbox: {type(exc).__name__}: {exc}", "error")
+                return redirect(url_for("admin.admin_mail_settings"))
+            lines = []
+            for result in results:
+                moved = sum(result["moved"].values())
+                verb = "moved" if apply else "would move"
+                lines.append(
+                    f"{result.get('account', '?')}:{result['folder']} — "
+                    f"{result['scanned']} scanned, {verb} {moved}, kept {result['kept']}"
+                )
+            detail = "; ".join(lines) or "nothing to do"
+            _log_admin_action(
+                "mail.organize",
+                target_type="mailbox",
+                metadata={"dry_run": not apply, "results": results},
+            )
+            flash(
+                ("Mailbox organized. " if apply else "Preview only — nothing moved. ") + detail,
+                "success" if apply else "info",
+            )
+            return redirect(url_for("admin.admin_mail_settings"))
 
         if action == "test":
             ok, detail = _test_login(
@@ -222,6 +339,7 @@ def admin_mail_settings():
         "admin_mail_settings.html",
         fields=fields,
         env_path=str(ENV_PATH),
+        mailbox=_mailbox_overview(),
         page_title="Mail Settings",
         current_year=2026,
     )

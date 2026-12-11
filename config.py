@@ -255,6 +255,16 @@ LOG_FILE = _env('MB_LOG_FILE', '/root/montanablotter/logs/worker.log')
 PROCESSED_FOLDER = _env('MB_PROCESSED_FOLDER', 'INBOX.Processed')
 BLOTTER_SUBJECT_KEYWORD = _env('MB_BLOTTER_SUBJECT_KEYWORD', 'Blotter')
 
+# Outcome-based filing for consumed mail (see core/mail_routing.py).
+# Defaults keep every "left the inbox" message under PROCESSED_FOLDER, with
+# app notifications kept separate so they never mix with agency documents.
+MAIL_FOLDER_INGESTED = _env('MB_MAIL_FOLDER_INGESTED', PROCESSED_FOLDER)
+MAIL_FOLDER_QUEUED = _env('MB_MAIL_FOLDER_QUEUED', f'{PROCESSED_FOLDER}.Pending')
+MAIL_FOLDER_REVIEW = _env('MB_MAIL_FOLDER_REVIEW', f'{PROCESSED_FOLDER}.Review')
+MAIL_FOLDER_UNRELATED = _env('MB_MAIL_FOLDER_UNRELATED', f'{PROCESSED_FOLDER}.Unrelated')
+MAIL_FOLDER_BOUNCED = _env('MB_MAIL_FOLDER_BOUNCED', f'{PROCESSED_FOLDER}.Bounced')
+MAIL_FOLDER_NOTIFICATIONS = _env('MB_MAIL_FOLDER_NOTIFICATIONS', 'INBOX.Notifications')
+
 # Optional AI keys
 ANTHROPIC_API_KEY = _env('ANTHROPIC_API_KEY', _env('MB_ANTHROPIC_API_KEY'))
 OPENAI_API_KEY = _env('OPENAI_API_KEY', _env('MB_OPENAI_API_KEY'))

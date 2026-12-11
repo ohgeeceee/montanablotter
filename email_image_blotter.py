@@ -31,6 +31,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import config
 from db import get_db
 from email_worker import EmailWorker
+from core import mail_routing
 from services.blotter.processor import process_new_blotter
 from core.pipeline_state import (
     ensure_ingestion_job,
@@ -201,16 +202,8 @@ class ImageBlotterWorker(EmailWorker):
         return "\n\n".join(text_parts)
 
     def _move_to_folder(self, mail: imaplib.IMAP4_SSL, num: bytes, folder_name: str) -> None:
-        """Move an email to the named IMAP folder, creating it if needed."""
-        try:
-            mail.create(folder_name)
-        except Exception:
-            pass  # Already exists — ignore
-        try:
-            mail.uid('COPY', num, folder_name)
-            mail.uid('STORE', num, '+FLAGS', '\\Deleted')
-        except Exception as e:
-            print(f"[email_image_blotter] Failed to move email to {folder_name}/: {e}")
+        """Backwards-compatible alias for the inherited outcome-aware mover."""
+        super()._move_to_folder(mail, num, folder_name)
 
     def _get_message_retry_count(self, message_id: str) -> int:
         """Return how many times this message_id has been retried in ingestion_jobs."""
@@ -471,7 +464,7 @@ class ImageBlotterWorker(EmailWorker):
         try:
             mail.select("INBOX")
             with contextlib.suppress(Exception):
-                mail.create(self.processed_folder)
+                mail_routing.ensure_folders(mail)
             print(f"[email_image_blotter] Connected to IMAP successfully ({account.label})")
 
             status, messages = mail.uid('SEARCH', None, search_criteria)
@@ -501,7 +494,7 @@ class ImageBlotterWorker(EmailWorker):
                             # Published messages can leave the inbox; failed jobs
                             # remain eligible for the retry path below.
                             if self._already_processed(message_id):
-                                self._move_to_processed(mail, num)
+                                self._file_message(mail, num, msg, outcome="ingested")
                                 skipped_count += 1
                                 continue
 
@@ -509,6 +502,7 @@ class ImageBlotterWorker(EmailWorker):
 
                             if "mailer-daemon" in sender.lower() or "delivery" in subject.lower():
                                 print(f"[email_image_blotter] Skipping bounce email: {subject}")
+                                self._file_message(mail, num, msg, outcome="bounced")
                                 continue
 
                             # First try PDF attachments (existing behavior)
@@ -523,7 +517,7 @@ class ImageBlotterWorker(EmailWorker):
 
                             if had_pdf:
                                 if pdf_succeeded:
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="ingested")
                                     processed_count += 1
                                     print(f"[email_image_blotter] Processed PDF email: {subject}")
                                 else:
@@ -531,8 +525,8 @@ class ImageBlotterWorker(EmailWorker):
                                     print(f"[email_image_blotter] PDF failed: {subject}")
                                     retry_count = self._get_message_retry_count(message_id)
                                     if retry_count >= MAX_RETRIES:
-                                        print(f"[email_image_blotter] Max retries ({MAX_RETRIES}) reached, moving to Failed/: {subject}")
-                                        self._move_to_folder(mail, num, "Failed")
+                                        print(f"[email_image_blotter] Max retries ({MAX_RETRIES}) reached, moving to Review: {subject}")
+                                        self._file_message(mail, num, msg, outcome="failed")
                                 continue
 
                             # No PDF — try image attachments
@@ -542,7 +536,7 @@ class ImageBlotterWorker(EmailWorker):
 
                             if had_images:
                                 if images_succeeded:
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="ingested")
                                     processed_count += 1
                                     print(f"[email_image_blotter] Processed image email: {subject}")
                                 else:
@@ -550,8 +544,8 @@ class ImageBlotterWorker(EmailWorker):
                                     print(f"[email_image_blotter] Image processing failed: {subject}")
                                     retry_count = self._get_message_retry_count(message_id)
                                     if retry_count >= MAX_RETRIES:
-                                        print(f"[email_image_blotter] Max retries ({MAX_RETRIES}) reached, moving to Failed/: {subject}")
-                                        self._move_to_folder(mail, num, "Failed")
+                                        print(f"[email_image_blotter] Max retries ({MAX_RETRIES}) reached, moving to Review: {subject}")
+                                        self._file_message(mail, num, msg, outcome="failed")
                                 continue
 
                             # No PDF or images — try plain-text body
@@ -559,7 +553,7 @@ class ImageBlotterWorker(EmailWorker):
                             if body and len(body.strip()) > 200:
                                 if not self._looks_like_blotter_email(subject, sender, body):
                                     print(f"[email_image_blotter] Skipping non-blotter: {subject}")
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="unrelated")
                                     continue
 
                                 from services.blotter.parser import parse_text_blotter
@@ -571,14 +565,14 @@ class ImageBlotterWorker(EmailWorker):
 
                                 if preview.get("total_count", 0) <= 0:
                                     print(f"[email_image_blotter] No incidents in text: {subject}")
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="unrelated")
                                     continue
 
                                 if not self._preview_is_plausible_text_blotter(
                                     preview, subject=subject, sender=sender, body=body
                                 ):
                                     print(f"[email_image_blotter] Weak blotter structure: {subject}")
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="unrelated")
                                     continue
 
                                 from core.pipeline_state import sha256_text, ensure_ingestion_job, get_ingestion_job_status
@@ -599,7 +593,7 @@ class ImageBlotterWorker(EmailWorker):
                                 ingestion_job_id = ensure_ingestion_job(str(source_document_id))
                                 existing_status = get_ingestion_job_status(str(source_document_id))
                                 if existing_status == "published":
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="ingested")
                                     processed_count += 1
                                     continue
 
@@ -612,7 +606,7 @@ class ImageBlotterWorker(EmailWorker):
                                         source_document_id=source_document_id,
                                         ingestion_job_id=ingestion_job_id,
                                     )
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="ingested")
                                     processed_count += 1
                                 except Exception as e:
                                     print(f"[email_image_blotter] Text blotter failed: {e}")

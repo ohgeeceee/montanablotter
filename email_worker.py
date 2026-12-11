@@ -23,6 +23,7 @@ from services.blotter.processor import process_new_blotter, process_text_blotter
 from services.blotter.parser import parse_text_blotter
 from core.queue_config import ingestion_q
 from core.queue_helpers import redis_lock
+from core import mail_routing
 from core.pipeline_state import (
     ensure_ingestion_job,
     ensure_source_document,
@@ -599,7 +600,7 @@ class EmailWorker:
                             logging.info(
                                 f"[{account.label}] Skipping duplicate Message-ID: {message_id}"
                             )
-                            self._move_to_processed(mail, num)
+                            self._file_message(mail, num, msg, outcome=None)
                             continue
                         if message_id:
                             seen_message_ids.add(message_id)
@@ -609,7 +610,7 @@ class EmailWorker:
                             logging.info(
                                 f"[{account.label}] Skipping bounce/delivery email: {subject}"
                             )
-                            self._move_to_processed(mail, num)
+                            self._file_message(mail, num, msg, outcome="bounced")
                             continue
 
                         msg_date = msg.get('Date', '')
@@ -623,7 +624,7 @@ class EmailWorker:
 
                         if had_pdf:
                             if pdf_succeeded:
-                                self._move_to_processed(mail, num)
+                                self._file_message(mail, num, msg, outcome="ingested")
                                 processed_count += 1
                                 logging.info(
                                     f"[{account.label}] Successfully processed email with attachment(s)"
@@ -640,7 +641,7 @@ class EmailWorker:
                                     logging.info(
                                         f"[{account.label}] Skipping non-blotter text email: {subject}"
                                     )
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="unrelated")
                                     continue
 
                                 try:
@@ -655,7 +656,7 @@ class EmailWorker:
                                     logging.info(
                                         f"[{account.label}] Skipping text email with no extractable incidents: {subject}"
                                     )
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="unrelated")
                                     continue
                                 if not self._preview_is_plausible_text_blotter(
                                     preview,
@@ -666,7 +667,7 @@ class EmailWorker:
                                     logging.info(
                                         f"[{account.label}] Skipping text email with weak blotter structure: {subject}"
                                     )
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="unrelated")
                                     continue
 
                                 body_hash = sha256_text(body)
@@ -686,7 +687,7 @@ class EmailWorker:
                                 ingestion_job_id = ensure_ingestion_job(source_document_id)
                                 existing_status = get_ingestion_job_status(source_document_id)
                                 if existing_status == 'published':
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="ingested")
                                     processed_count += 1
                                     logging.info(
                                         f"[{account.label}] Skipped already-published text source document"
@@ -707,7 +708,7 @@ class EmailWorker:
                                         source_document_id=source_document_id,
                                         ingestion_job_id=ingestion_job_id,
                                     )
-                                    self._move_to_processed(mail, num)
+                                    self._file_message(mail, num, msg, outcome="ingested")
                                     processed_count += 1
                                     logging.info(
                                         f"[{account.label}] Processed text-body blotter from email"
@@ -923,7 +924,7 @@ class EmailWorker:
         try:
             mail.select("INBOX")
             with contextlib.suppress(Exception):
-                mail.create(self.processed_folder)
+                mail_routing.ensure_folders(mail)
             from datetime import datetime, timedelta
             since_date = (datetime.now() - timedelta(days=14)).strftime("%d-%b-%Y")
             search_criteria = f'(SINCE "{since_date}")'
@@ -973,7 +974,7 @@ class EmailWorker:
                             logging.info(
                                 f"[{account.label}] Queue scan skipping duplicate Message-ID: {message_id}"
                             )
-                            self._move_to_processed(mail, num)
+                            self._file_message(mail, num, msg, outcome=None)
                             email_handled = True
                             continue
                         if message_id:
@@ -983,7 +984,7 @@ class EmailWorker:
                             logging.info(
                                 f"[{account.label}] Skipping bounce/delivery email in queue scan: {subject}"
                             )
-                            self._move_to_processed(mail, num)
+                            self._file_message(mail, num, msg, outcome="bounced")
                             email_handled = True
                             continue
 
@@ -1003,16 +1004,20 @@ class EmailWorker:
                                 received_at=msg.get("Date", ""),
                             )
                             if had_attach:
-                                self._move_to_processed(mail, num)
-                                if not any_succeeded:
-                                    logging.error(
-                                        f"[{account.label}] Havre roster attachments found but all failed: {subject}"
-                                    )
-                                else:
+                                if any_succeeded:
+                                    self._file_message(mail, num, msg, outcome="ingested")
                                     logging.info(
                                         f"[{account.label}] Havre roster published to jail_bookings: subject={subject!r}"
                                     )
                                     havre_roster_published += 1
+                                else:
+                                    # Attachments arrived but nothing landed in
+                                    # the DB: file it where a human will look
+                                    # instead of calling it processed.
+                                    self._file_message(mail, num, msg, outcome="failed")
+                                    logging.error(
+                                        f"[{account.label}] Havre roster attachments found but all failed: {subject}"
+                                    )
                             continue
 
                         if self._is_havre_police_blotter(sender):
@@ -1029,13 +1034,14 @@ class EmailWorker:
                                 force_inline=True,
                             )
                             if had_pdf and any_succeeded:
-                                self._move_to_processed(mail, num)
+                                self._file_message(mail, num, msg, outcome="ingested")
                                 logging.info(
                                     f"[{account.label}] Havre police blotter processed and stored: subject={subject!r}"
                                 )
                             elif had_pdf:
+                                self._file_message(mail, num, msg, outcome="failed")
                                 logging.error(
-                                    f"[{account.label}] Havre police blotter failed; leaving email for retry: subject={subject!r}"
+                                    f"[{account.label}] Havre police blotter failed; filed to review: subject={subject!r}"
                                 )
                             continue
 
@@ -1074,9 +1080,13 @@ class EmailWorker:
                             )
 
                         if found_pdf:
-                            self._move_to_processed(mail, num)
+                            # The attachment is only staged here; enqueue_mode
+                            # hands it to the RQ worker afterwards. File it as
+                            # pending, not as ingested, so an unconsumed queue
+                            # cannot masquerade as successful ingestion.
+                            self._file_message(mail, num, msg, outcome="queued")
                             logging.info(
-                                f"[{account.label}] Queue scan moved email to processed: {subject}"
+                                f"[{account.label}] Queue scan queued email attachment: {subject}"
                             )
                             email_handled = True
                         elif not email_handled:
@@ -1087,7 +1097,7 @@ class EmailWorker:
                             logging.warning(
                                 f"[{account.label}] Queue scan consumed email with no action: subject={subject!r} sender={sender!r} message_id={message_id!r} — no PDF attachment, no Havre roster match, no skip reason. Check whether a new handler is needed."
                             )
-                            self._move_to_processed(mail, num)
+                            self._file_message(mail, num, msg, outcome="unrelated")
                             email_handled = True
 
                 except Exception as e:
@@ -1310,18 +1320,60 @@ class EmailWorker:
             return html, 'email_html'
         return "", 'none'
     
-    def _move_to_processed(self, mail: imaplib.IMAP4_SSL, num: bytes) -> None:
-        """Copy email to Processed before marking the inbox copy deleted."""
+    def _move_to_folder(self, mail: imaplib.IMAP4_SSL, num: bytes, folder: str) -> bool:
+        """Copy a message into ``folder`` and delete the INBOX copy.
+
+        Returns True when the copy landed. On failure the message is only
+        marked seen so the next tick can retry it, and the caller keeps its
+        outcome accounting honest.
+        """
         try:
-            copy_status = mail.uid('COPY', num, self.processed_folder)
+            with contextlib.suppress(Exception):
+                mail.create(mail_routing.imap_name(folder))
+            copy_status = mail.uid('COPY', num, mail_routing.imap_name(folder))
             if copy_status[0] == 'OK':
                 mail.uid('STORE', num, '+FLAGS', '\\Deleted')
-            else:
-                mail.uid('STORE', num, '+FLAGS', '\\Seen')
+                return True
+            mail.uid('STORE', num, '+FLAGS', '\\Seen')
         except Exception as e:
-            logging.warning("Failed to move email to %s: %s", self.processed_folder, e)
+            logging.warning("Failed to move email to %s: %s", folder, e)
             with contextlib.suppress(Exception):
                 mail.uid('STORE', num, '+FLAGS', '\\Seen')
+        return False
+
+    def _file_message(
+        self,
+        mail: imaplib.IMAP4_SSL,
+        num: bytes,
+        msg,
+        *,
+        outcome: str | None,
+        db_status: str | None = None,
+    ) -> str:
+        """File a consumed email into its outcome folder.
+
+        ``outcome`` is what the pipeline did with it: ``ingested``, ``queued``,
+        ``failed``, ``unrelated``, ``bounced``, ``notification`` or ``None``
+        (unknown — the message shape decides). Returns the filing kind.
+        """
+        kind = mail_routing.classify(msg, outcome=outcome, db_status=db_status)
+        folder = mail_routing.folder_for(kind)
+        moved = self._move_to_folder(mail, num, folder)
+        subject = (msg.get('Subject') if msg is not None else '') or ''
+        if moved:
+            logging.info(
+                "Filed email as %s -> %s: subject=%r", kind, folder, subject
+            )
+        else:
+            logging.warning(
+                "Could not file email as %s -> %s (left in INBOX): subject=%r",
+                kind, folder, subject,
+            )
+        return kind
+
+    def _move_to_processed(self, mail: imaplib.IMAP4_SSL, num: bytes) -> None:
+        """Backwards-compatible shim: copy email to the processed folder."""
+        self._move_to_folder(mail, num, self.processed_folder)
     
     @staticmethod
     def _sanitize_header(value: str) -> str:

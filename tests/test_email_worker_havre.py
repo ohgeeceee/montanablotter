@@ -386,9 +386,11 @@ class HavreEmailWorkerTests(unittest.TestCase):
             any("consumed email with no action" in line for line in cm.output),
             f"Expected silent-consume WARNING, got: {cm.output}",
         )
-        # The email is still moved to processed (operator can find it in the
-        # Processed folder if they want to inspect / restore).
-        self.assertEqual(fake_mail.copy_calls, [(b"1", self.worker.processed_folder)])
+        # Non-records mail is filed to Unrelated, not into the Processed pile
+        # that agencies' documents live in.
+        self.assertEqual(
+            fake_mail.copy_calls, [(b"1", "INBOX.Processed.Unrelated")]
+        )
 
     @mock.patch("services.ingestion.fetchers.havre_inmate.ingest_havre_roster")
     def test_same_attachment_name_on_different_days_keeps_separate_files(

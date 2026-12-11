@@ -102,5 +102,67 @@
       <span class="text-xs text-slate-500">Tests use the values above as entered, including an unsaved password.</span>
     </div>
   </form>
+
+  <section class="mt-10 rounded-xl border border-slate-200 bg-white p-5">
+    <h2 class="text-sm font-bold uppercase tracking-wide text-slate-500">Inbound mailbox filing</h2>
+    <p class="mt-1 text-xs text-slate-500">
+      Every message the worker consumes is filed by what happened to it in
+      blotter.db — ingested agency documents stay apart from the site's own
+      alerts, bounce notices and unrelated mail. Counts are read live from
+      {{ mailbox.account or 'the configured mailbox' }}.
+    </p>
+
+    {% if mailbox.error %}
+      <div class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        {{ mailbox.error }}
+      </div>
+    {% else %}
+      <table class="mt-4 w-full text-sm">
+        <thead>
+          <tr class="text-left text-xs uppercase tracking-wide text-slate-400">
+            <th class="py-1">Folder</th>
+            <th class="py-1">What goes there</th>
+            <th class="py-1 text-right">Messages</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in mailbox.folders %}
+          <tr class="border-t border-slate-100">
+            <td class="py-2 font-mono text-xs text-slate-700">{{ row.folder }}</td>
+            <td class="py-2 text-slate-600">{{ row.label }}</td>
+            <td class="py-2 text-right font-semibold text-slate-800">
+              {% if row.count is none %}—{% else %}{{ row.count }}{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="mt-2 text-xs text-slate-400">INBOX itself is not listed; intake waits there until the worker consumes it.</p>
+    {% endif %}
+
+    {% if mailbox.queue_depth and not mailbox.queue_workers %}
+      <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <strong>{{ mailbox.queue_depth }}</strong> ingest job(s) are queued but no worker is
+        consuming the queue (pipeline mode: <code>{{ mailbox.pipeline_mode }}</code>).
+        Mail filed as “Queued for ingest” cannot reach the database until one runs —
+        set <code>MB_PIPELINE_MODE=inline</code> or start an RQ worker.
+      </div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('admin.admin_mail_settings') }}" class="mt-5 flex flex-wrap items-center gap-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" name="action" value="organize_mail_dry_run"
+              class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+        Preview re-filing
+      </button>
+      <button type="submit" name="action" value="organize_mail_apply"
+              class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
+        Organize mailbox now
+      </button>
+      <span class="text-xs text-slate-500">
+        Re-files mail already sitting in INBOX and Processed. Preview never moves anything.
+      </span>
+    </form>
+  </section>
 </div>
 {% endblock %}

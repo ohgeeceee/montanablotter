@@ -93,6 +93,23 @@ class _FakeImap:
         self.store_calls.append((num, action, flag))
         return ("OK", [b""])
 
+    def uid(self, command, *args):
+        # The worker addresses mail by UID; dispatch onto the sequence-number
+        # stubs so both call shapes exercise the same assertions.
+        cmd = str(command).upper()
+        if cmd == "SEARCH":
+            return self.search(*args)
+        if cmd == "FETCH":
+            return self.fetch(*args)
+        if cmd == "COPY":
+            return self.copy(*args)
+        if cmd == "STORE":
+            return self.store(*args)
+        raise AssertionError(f"unexpected uid command: {command}")
+
+    def create(self, folder):
+        return ("OK", [b""])
+
     def expunge(self):
         return ("OK", [b""])
 
@@ -196,7 +213,8 @@ class ImageBlotterLockDeferralTests(unittest.TestCase):
         self.assertEqual(skipped, 0)
         self.assertEqual(failed, 1)
         self.assertEqual(lock_deferred, 0)
-        # Failed attachments are left in the inbox; only max-retried emails move.
+        # A failed attachment is retried in place until MAX_RETRIES, then
+        # filed to Review so it stops cycling and a human sees it.
         self.assertEqual(fake_mail.copy_calls, [])
 
 
