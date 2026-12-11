@@ -7,11 +7,14 @@ watchdog entries and detect drift.
 """
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
+
+logger = logging.getLogger(__name__)
 
 # Repo root is the parent of this file's parent.
 DEFAULT_CRONTAB_PATH = "/root/montanablotter/crontab.txt"
@@ -108,7 +111,13 @@ def parse_crontab(path: str | None = None) -> list[CronJob]:
     """Parse a crontab file and return the enabled jobs."""
     out: list[CronJob] = []
     resolved = path if path is not None else DEFAULT_CRONTAB_PATH
-    text = Path(resolved).read_text() if Path(resolved).exists() else ""
+    try:
+        text = Path(resolved).read_text() if Path(resolved).exists() else ""
+    except OSError as exc:
+        # Unreadable default path (e.g. /root/... on a dev checkout or CI):
+        # treat as "no crontab here" rather than exploding the caller.
+        logger.debug("crontab %s unreadable: %s", resolved, exc)
+        text = ""
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):

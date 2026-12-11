@@ -210,7 +210,8 @@ class ReAlertThrottleTests(unittest.TestCase):
 
     def _alert(self, *, previous_alert_sent_at: str | None):
         prev = {'last_status': 'failed', 'last_alert_sent_at': previous_alert_sent_at}
-        with mock.patch('job_runner._fallback_recipients', return_value=['alerts@example.com']), \
+        with mock.patch('job_runner.collect_alert_recipients', return_value=['alerts@example.com']), \
+             mock.patch('job_runner._fallback_recipients', return_value=['alerts@example.com']), \
              mock.patch('job_runner.send_plaintext_email', return_value=True) as send:
             job_runner._maybe_send_alert(
                 conn=self.conn,
@@ -255,7 +256,8 @@ class ReAlertThrottleTests(unittest.TestCase):
         self.assertIsNotNone(row['last_alert_sent_at'])
 
     def test_recovery_clears_alert_timestamp(self) -> None:
-        with mock.patch('job_runner._fallback_recipients', return_value=['alerts@example.com']), \
+        with mock.patch('job_runner.collect_alert_recipients', return_value=['alerts@example.com']), \
+             mock.patch('job_runner._fallback_recipients', return_value=['alerts@example.com']), \
              mock.patch('job_runner.send_plaintext_email', return_value=True):
             job_runner._maybe_send_alert(
                 conn=self.conn,

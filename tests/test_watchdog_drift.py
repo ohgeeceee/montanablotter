@@ -30,6 +30,8 @@ def test_well_known_jobs_match_crontab():
     systemd service check on montanablotter.service.
     """
     crontab_names = {j.name for j in cron.parse_crontab()}
+    if not crontab_names:
+        pytest.skip("no readable crontab in this environment")
     known_names = set(cron.well_known_jobs().keys())
     # Silent-success jobs we deliberately do not watch.
     skipped = {"healthcheck_restart"}
@@ -45,6 +47,8 @@ def test_watchdog_includes_all_live_cron_jobs():
     retired jobs" failure mode from coming back.
     """
     crontab_names = {j.name for j in cron.parse_crontab()}
+    if not crontab_names:
+        pytest.skip("no readable crontab in this environment")
     known = cron.well_known_jobs()
     watchdog_names = {job.name for job in watchdog.JOBS}
 
