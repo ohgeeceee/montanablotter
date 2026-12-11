@@ -74,6 +74,24 @@ RECORDS_MARKERS = (
     "calls for service",
 )
 
+# Correspondence *about* the records: a member of the public asking for a
+# correction or a records request is mail a human must read — it is not spam,
+# even though it carries no attachment and comes from a personal address.
+CONCERN_MARKERS = (
+    "correction request",
+    "corrections request",
+    "removal request",
+    "record removal",
+    "records request",
+    "public records request",
+    "open records",
+    "foia",
+    "expunge",
+    "remove my",
+    "privacy request",
+    "data request",
+)
+
 BOUNCE_SUBJECT_MARKERS = (
     "delivery status notification",
     "undeliverable",
@@ -203,6 +221,8 @@ def looks_like_records_mail(msg=None, *, sender: str = "", subject: str = "") ->
     if domain and any(marker in domain for marker in _PUBLIC_SAFETY_DOMAIN_MARKERS):
         return True
     text = subject.lower()
+    if any(marker in text for marker in CONCERN_MARKERS):
+        return True
     return any(marker in text for marker in RECORDS_MARKERS)
 
 

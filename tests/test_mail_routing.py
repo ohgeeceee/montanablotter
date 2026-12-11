@@ -51,6 +51,12 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(mail_routing.classify(msg, outcome="unrelated"), "unrelated")
         self.assertEqual(mail_routing.folder_for("unrelated"), "INBOX.Processed.Unrelated")
 
+    def test_public_correction_request_needs_review(self):
+        # Not spam: a person asking for a correction must be read by a human.
+        msg = _msg("Corrections Request", '"Joshua H. Stevens" <ystevens2000@yahoo.com>')
+        self.assertEqual(mail_routing.classify(msg, outcome="unrelated"), "review")
+        self.assertEqual(mail_routing.classify(msg), "review")
+
     def test_ingested_and_queued_keep_their_own_folders(self):
         msg = _msg("JAILROSTER", "reichl@hillso.org")
         self.assertEqual(mail_routing.classify(msg, outcome="ingested"), "ingested")

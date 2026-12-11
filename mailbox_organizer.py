@@ -189,17 +189,19 @@ def organize_mailbox(worker, *, dry_run: bool = True, folders=None, limit=None,
     helper are reused so the CLI and the admin action share one code path.
     """
     results = []
-    sources = folders or default_source_folders()
+    explicit_sources = list(folders or [])
+    sources = explicit_sources or default_source_folders()
     destinations = _destinations()
     for account in worker.accounts:
         mail = worker._connect_imap(account)
         try:
             for folder in sources:
-                # Never treat a *destination* as a source (that would shuffle
-                # already-filed mail around forever); the old Processed pile
-                # is both, and is listed explicitly as a source.
+                # With default sources, never walk a *destination* (that shuffles
+                # already-filed mail forever); an explicit --folder is honoured
+                # so a misfiled message can be sent back through the policy.
                 is_destination = folder_key(folder) in {folder_key(d) for d in destinations}
-                if is_destination and folder_key(folder) != folder_key(config.PROCESSED_FOLDER):
+                if not explicit_sources and is_destination \
+                        and folder_key(folder) != folder_key(config.PROCESSED_FOLDER):
                     continue
                 result = organize_folder(
                     mail, folder, dry_run=dry_run, limit=limit, progress=progress
