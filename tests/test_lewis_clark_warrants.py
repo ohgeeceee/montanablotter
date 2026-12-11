@@ -1,5 +1,9 @@
 """Tests for Lewis and Clark Justice Court warrant list parsing."""
 
+import os
+
+import pytest
+
 from services.ingestion.warrants.lewis_clark import fetch_lewis_clark_warrants
 from services.ingestion.warrants.list_items import parse_li_warrant_list
 
@@ -54,6 +58,10 @@ def test_parse_li_warrant_list_extracts_names_from_paragraph_markup():
     ]
 
 
+@pytest.mark.skipif(
+    os.getenv("MB_LIVE_FETCH_TESTS") != "1",
+    reason="hits the live county site; set MB_LIVE_FETCH_TESTS=1 to run",
+)
 def test_fetch_lewis_clark_warrants_parses_live_page():
     from services.ingestion.http_client import make_ingest_session, public_dns_fallback
 
