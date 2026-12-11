@@ -20,3 +20,9 @@ regexes = [
 description = "Template descriptive text referencing tokens (not a real credential)"
 paths = ['''templates/data_api\.html$''']
 regexes = ['''curl \+ a token''']
+
+[[allowlists]]
+description = "Stripe publishable key (pk_live) in the Stripe Buy Button — public by design, served in page source to every visitor"
+paths = ['''templates/remove_my_name\.html$''']
+regexes = ['''pk_live_[A-Za-z0-9]{20,}''']
+
