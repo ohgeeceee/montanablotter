@@ -4,6 +4,8 @@ import re
 
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 
+from services.persons.sex_offender_map import fetch_map_features
+
 sex_offender_bp = Blueprint('sex_offender', __name__)
 _get_db = None
 
@@ -218,6 +220,33 @@ def api_sex_offenders_geojson():
         return jsonify({'type': 'FeatureCollection', 'features': features})
     finally:
         conn.close()
+
+
+@sex_offender_bp.route('/sex-offender-map')
+def sex_offender_map():
+    return render_template(
+        'sex_offender_map.html',
+        page_title='SVOR Map — Montana Sexual or Violent Offender Registry',
+        meta_description=(
+            'Map of registered sexual and violent offender locations in Montana, '
+            'with county and registry-type filters and a link to the official record.'
+        ),
+        current_year=__import__('datetime').datetime.now().year,
+    )
+
+
+@sex_offender_bp.route('/api/sex-offenders/map')
+def api_sex_offenders_map():
+    conn = _get_db()
+    try:
+        payload = fetch_map_features(
+            conn,
+            county=request.args.get('county', ''),
+            type_filter=request.args.get('type', 'all'),
+        )
+    finally:
+        conn.close()
+    return jsonify(payload)
 
 
 @sex_offender_bp.route('/sex-offender-alerts', methods=['GET', 'POST'])

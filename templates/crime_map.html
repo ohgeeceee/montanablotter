@@ -74,7 +74,12 @@
         <input type="checkbox" id="layerSexOffenders" style="margin-right:6px">
         <div class="dot" style="background:#a855f7"></div> Offender Density (Violent / Sexual)
       </label>
+      <label class="legend-item" style="cursor:pointer">
+        <input type="checkbox" id="layerSexOffenderPoints" style="margin-right:6px">
+        <div class="dot" style="background:#a855f7"></div> Offender Locations (points)
+      </label>
     </div>
+    <div id="soPointStats" style="margin-top:6px;font-size:11px;color:var(--muted);"></div>
 
     <div class="field" style="margin-top:12px;">
       <label>Near Me (Zip Code)</label>
@@ -127,6 +132,7 @@
   }).addTo(map);
   let heatLayer = null;
   let sexOffenderLayer = null;
+  let sexOffenderPointLayer = null;
   let nearMeCircle = null;
   let allIncidents = [];
   let timelineDates = [];
@@ -336,6 +342,63 @@
         .addTo(sexOffenderLayer);
     });
     sexOffenderLayer.addTo(map);
+  });
+
+  // Registrant point layer: registry address points, not incident locations.
+  // Unknown-address, jail, pre-release, and detention rows are excluded by the
+  // API so the map does not imply a neighborhood presence for custody/unknown rows.
+  async function loadSexOffenderPoints() {
+    const res = await fetch('/api/sex-offenders/map');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (sexOffenderPointLayer) map.removeLayer(sexOffenderPointLayer);
+    sexOffenderPointLayer = L.markerClusterGroup({
+      maxClusterRadius: 40,
+      spiderfyOnMaxZoom: true,
+      showCoverageOnHover: false,
+      zoomToBoundsOnClick: true,
+    });
+    const colors = {
+      'Sexual': '#dc2626',
+      'Violent': '#ea580c',
+      'Sexual/Violent': '#9333ea',
+      'Registered': '#475569'
+    };
+    (data.features || []).forEach(feature => {
+      const [lon, lat] = feature.geometry.coordinates;
+      const p = feature.properties;
+      const marker = L.circleMarker([lat, lon], {
+        radius: 6,
+        color: '#ffffff',
+        weight: 1,
+        fillColor: colors[p.type] || '#475569',
+        fillOpacity: 0.85
+      });
+      marker.bindPopup(`
+        <strong>${p.name}</strong><br>
+        ${p.type} · ${p.tier}<br>
+        ${p.city}, ${p.county} County<br>
+        <a href="${p.source_url}" target="_blank" rel="noopener" style="color:#38bdf8;font-weight:700;">Official SVOR record →</a>
+        <div class="mt-1 text-[11px] text-slate-500">Registered address point, not a crime location.</div>
+      `);
+      sexOffenderPointLayer.addLayer(marker);
+    });
+    sexOffenderPointLayer.addTo(map);
+    const stats = document.getElementById('soPointStats');
+    if (stats) {
+      stats.textContent = `${data.meta.shown || 0} locations shown · ${data.meta.excluded_non_residential || 0} non-residential records excluded`;
+    }
+  }
+
+  document.getElementById('layerSexOffenderPoints').addEventListener('change', async function() {
+    if (this.checked) {
+      await loadSexOffenderPoints();
+    } else if (sexOffenderPointLayer) {
+      map.removeLayer(sexOffenderPointLayer);
+      sexOffenderPointLayer = null;
+      const stats = document.getElementById('soPointStats');
+      if (stats) stats.textContent = '';
+    }
   });
 
   // Seed date defaults to last 30 days

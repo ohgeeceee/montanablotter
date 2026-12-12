@@ -1,0 +1,193 @@
+{% extends "public_page_base.html" %}
+
+{% block breadcrumb %}
+<span class="public-breadcrumb__sep">/</span>
+<a href="/sex-offender-updates">Violent / Sexual Offender Registry</a>
+<span class="public-breadcrumb__sep">/</span>
+<span class="text-slate-900 font-semibold">SVOR Map</span>
+{% endblock %}
+
+{% block content %}
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <div class="mb-5">
+        <p class="text-xs font-black uppercase tracking-[0.2em] text-purple-700">Public registry map</p>
+        <h1 class="mt-2 text-3xl sm:text-4xl font-black text-slate-900" style="font-family:'Playfair Display',Georgia,serif;">
+            Montana SVOR Map
+        </h1>
+        <p class="mt-2 max-w-4xl text-sm leading-6 text-slate-600">
+            Registered sexual and violent offender locations from the Montana Department of Justice.
+            Points are registered addresses, not crime locations. Some records with unknown, facility, or
+            transit addresses are omitted from the map.
+        </p>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <aside class="space-y-4">
+            <div class="rounded-xl border border-slate-200 bg-white p-4">
+                <label class="block text-xs font-black uppercase tracking-[0.16em] text-slate-500" for="svorCounty">County</label>
+                <select id="svorCounty" class="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <option value="">All counties</option>
+                </select>
+
+                <label class="mt-4 block text-xs font-black uppercase tracking-[0.16em] text-slate-500" for="svorType">Registry type</label>
+                <select id="svorType" class="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <option value="all">All</option>
+                    <option value="sexual">Sexual</option>
+                    <option value="violent">Violent</option>
+                    <option value="sexual/violent">Sexual/Violent</option>
+                </select>
+
+                <button id="svorReset" type="button" class="mt-4 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    Reset map
+                </button>
+            </div>
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                <p class="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Showing</p>
+                <p id="svorStats" class="mt-1 text-2xl font-black text-slate-900">—</p>
+                <p id="svorExcluded" class="mt-1 text-xs text-slate-600">—</p>
+            </div>
+
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-900">
+                <p class="font-black uppercase tracking-[0.16em]">Read before using</p>
+                <p class="mt-2">
+                    This is public registry data, not a threat assessment. Do not use it to harass,
+                    surveil, or locate any person. Victim-related registry flags are intentionally not displayed.
+                    Coordinates are the registered address; they may be outdated or shared by multiple registrants.
+                </p>
+            </div>
+        </aside>
+
+        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div id="svorMap" style="height: min(72vh, 760px); min-height: 520px;"></div>
+            <div class="flex flex-wrap items-center gap-4 border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
+                <span class="inline-flex items-center gap-2"><span class="h-3 w-3 rounded-full bg-red-600"></span> Sexual</span>
+                <span class="inline-flex items-center gap-2"><span class="h-3 w-3 rounded-full bg-orange-600"></span> Violent</span>
+                <span class="inline-flex items-center gap-2"><span class="h-3 w-3 rounded-full bg-purple-700"></span> Sexual/Violent</span>
+                <span class="ml-auto">Source: Montana DOJ SVOR · Updated dynamically from the registry feed</span>
+            </div>
+        </section>
+    </div>
+
+    <section class="mt-8 grid gap-4 md:grid-cols-2">
+        <div class="rounded-xl border border-slate-200 bg-white p-5">
+            <h2 class="text-lg font-black text-slate-900">What this layer is</h2>
+            <p class="mt-2 text-sm leading-6 text-slate-700">
+                The map uses the same active registry feed as the county pages. It includes only rows with a
+                mappable residential-style address; jail, pre-release, detention, and no-known-address rows
+                are excluded so the layer does not imply a neighborhood presence for someone in custody or
+                without a verified address.
+            </p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white p-5">
+            <h2 class="text-lg font-black text-slate-900">Official source and limits</h2>
+            <p class="mt-2 text-sm leading-6 text-slate-700">
+                Each popup links to the official DOJ record. Registry duties, classifications, and addresses
+                are maintained by the Department of Justice and local registration agencies. Data can be
+                stale between feed updates; verify before relying on it. This site is not liable for decisions
+                made from this map.
+            </p>
+        </div>
+    </section>
+</main>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+(function () {
+  const map = L.map('svorMap').setView([46.8797, -110.3626], 7);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+    maxZoom: 19
+  }).addTo(map);
+
+  const cluster = L.markerClusterGroup({
+    maxClusterRadius: 45,
+    spiderfyOnMaxZoom: true,
+    showCoverageOnHover: false,
+    zoomToBoundsOnClick: true
+  });
+  cluster.addTo(map);
+
+  const colors = {
+    'Sexual': '#dc2626',
+    'Violent': '#ea580c',
+    'Sexual/Violent': '#9333ea',
+    'Registered': '#475569'
+  };
+
+  const countySelect = document.getElementById('svorCounty');
+  const typeSelect = document.getElementById('svorType');
+  const statsEl = document.getElementById('svorStats');
+  const excludedEl = document.getElementById('svorExcluded');
+  let countiesPopulated = false;
+
+  function popupHtml(feature) {
+    const p = feature.properties;
+    return `<strong>${p.name}</strong><br>
+      ${p.type} · ${p.tier}<br>
+      ${p.city}, ${p.county} County<br>
+      <a href="${p.source_url}" target="_blank" rel="noopener" style="color:#1d4ed8;font-weight:700;">Official SVOR record →</a>
+      <div class="mt-2 text-[11px] text-slate-500">Registered address point, not a crime location.</div>`;
+  }
+
+  function render(data) {
+    cluster.clearLayers();
+    (data.features || []).forEach(feature => {
+      const [lon, lat] = feature.geometry.coordinates;
+      const p = feature.properties;
+      const marker = L.circleMarker([lat, lon], {
+        radius: 7,
+        color: '#ffffff',
+        weight: 1,
+        fillColor: colors[p.type] || '#475569',
+        fillOpacity: 0.85
+      });
+      marker.bindPopup(popupHtml(feature));
+      cluster.addLayer(marker);
+    });
+    statsEl.textContent = (data.meta.shown || 0).toLocaleString();
+    excludedEl.textContent = `${data.meta.excluded_non_residential || 0} non-residential records excluded from this view.`;
+  }
+
+  async function load() {
+    const params = new URLSearchParams();
+    const county = countySelect.value;
+    const type = typeSelect.value;
+    if (county) params.set('county', county);
+    if (type && type !== 'all') params.set('type', type);
+    try {
+      const res = await fetch(`/api/sex-offenders/map?${params.toString()}`);
+      if (!res.ok) throw new Error('map request failed');
+      const data = await res.json();
+      render(data);
+      if (!county && (type === 'all' || !type) && !countiesPopulated) {
+        (data.meta.counties || []).forEach(item => {
+          const option = document.createElement('option');
+          option.value = item.county;
+          option.textContent = item.county;
+          countySelect.appendChild(option);
+        });
+        countiesPopulated = true;
+      }
+    } catch (err) {
+      statsEl.textContent = 'Unavailable';
+      excludedEl.textContent = 'The registry map could not be loaded. Try again later.';
+    }
+  }
+
+  countySelect.addEventListener('change', load);
+  typeSelect.addEventListener('change', load);
+  document.getElementById('svorReset').addEventListener('click', () => {
+    countySelect.value = '';
+    typeSelect.value = 'all';
+    load();
+  });
+
+  load();
+})();
+</script>
+{% endblock %}
