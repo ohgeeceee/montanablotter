@@ -418,13 +418,21 @@ def ingest(start: int = DEFAULT_YEARS[0], end: int = DEFAULT_YEARS[1],
         # Replace the county rollup for the requested years so stale numbers
         # cannot survive a full re-run.  Partial runs (--limit) only update
         # the rows they fetch, so a smoke test cannot wipe a full dataset.
-        if limit == 0:
+        # A full run with any failed series also leaves the old rollup alone:
+        # deleting before every fetch completes would turn a transient CDE
+        # error into missing county data.
+        if limit == 0 and not failures:
             years = list(range(start, end + 1))
             conn.executemany(
                 "DELETE FROM crime_stats_county_year WHERE year = ? AND offense_class = ?",
                 [(y, cls) for y in years for cls in OFFENSES.values()],
             )
             conn.commit()
+        elif limit == 0:
+            logger.warning(
+                "%d series failed; keeping the existing county rollup for %d-%d",
+                len(failures), start, end,
+            )
 
         rolled = aggregate_county_years(all_rows)
         upsert_agency_month(conn, all_rows)
