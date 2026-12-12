@@ -253,6 +253,22 @@ def _queue_or_publish(
     if result.get("status") == "posted":
         return {"ok": True, "queue_id": queue_id, "status": "posted", "dedupe_key": dedupe_key}
 
+    # Keep a staged daily card in sync if late corrections change the numbers.
+    existing = conn.execute(
+        "SELECT status, custom_message, image_url FROM facebook_post_queue WHERE id = ?",
+        (queue_id,),
+    ).fetchone()
+    if (
+        existing
+        and existing["status"] == "queued"
+        and (existing["custom_message"] != caption or existing["image_url"] != image_url)
+    ):
+        conn.execute(
+            "UPDATE facebook_post_queue SET custom_message = ?, image_url = ?, updated_at = datetime('now') WHERE id = ?",
+            (caption, image_url, queue_id),
+        )
+        conn.commit()
+
     if not publish:
         return {"ok": True, "queue_id": queue_id, "status": "queued", "dedupe_key": dedupe_key}
 
