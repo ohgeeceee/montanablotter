@@ -1,0 +1,283 @@
+{
+ "codes": [
+  {
+   "code": "09A",
+   "crime_against": "Person",
+   "name": "Murder & nonnegligent manslaughter"
+  },
+  {
+   "code": "09B",
+   "crime_against": "Person",
+   "name": "Negligent manslaughter"
+  },
+  {
+   "code": "09C",
+   "crime_against": "Not a Crime",
+   "name": "Justifiable homicide"
+  },
+  {
+   "code": "100",
+   "crime_against": "Person",
+   "name": "Animal cruelty"
+  },
+  {
+   "code": "11A",
+   "crime_against": "Person",
+   "name": "Kidnapping/abduction"
+  },
+  {
+   "code": "11D",
+   "crime_against": "Person",
+   "name": "Sexual assault with an object"
+  },
+  {
+   "code": "120",
+   "crime_against": "Property",
+   "name": "Robbery"
+  },
+  {
+   "code": "13A",
+   "crime_against": "Person",
+   "name": "Aggravated assault"
+  },
+  {
+   "code": "13B",
+   "crime_against": "Person",
+   "name": "Simple assault"
+  },
+  {
+   "code": "13C",
+   "crime_against": "Person",
+   "name": "Intimidation"
+  },
+  {
+   "code": "200",
+   "crime_against": "Property",
+   "name": "Arson"
+  },
+  {
+   "code": "210",
+   "crime_against": "Property",
+   "name": "Extortion/blackmail"
+  },
+  {
+   "code": "220",
+   "crime_against": "Property",
+   "name": "Burglary/breaking & entering"
+  },
+  {
+   "code": "23A",
+   "crime_against": "Property",
+   "name": "Pocket-picking"
+  },
+  {
+   "code": "23B",
+   "crime_against": "Property",
+   "name": "Purse-snatching"
+  },
+  {
+   "code": "23C",
+   "crime_against": "Property",
+   "name": "Shoplifting"
+  },
+  {
+   "code": "23D",
+   "crime_against": "Property",
+   "name": "Theft from building"
+  },
+  {
+   "code": "23E",
+   "crime_against": "Property",
+   "name": "Theft from coin-operated machine"
+  },
+  {
+   "code": "23F",
+   "crime_against": "Property",
+   "name": "Theft from a building"
+  },
+  {
+   "code": "23G",
+   "crime_against": "Property",
+   "name": "Theft of motor vehicle parts or access"
+  },
+  {
+   "code": "23H",
+   "crime_against": "Property",
+   "name": "All other larceny"
+  },
+  {
+   "code": "240",
+   "crime_against": "Property",
+   "name": "Motor vehicle theft"
+  },
+  {
+   "code": "250",
+   "crime_against": "Property",
+   "name": "Other property offense"
+  },
+  {
+   "code": "26A",
+   "crime_against": "Property",
+   "name": "Fraud (all other)"
+  },
+  {
+   "code": "26B",
+   "crime_against": "Property",
+   "name": "Credit card/ATM fraud"
+  },
+  {
+   "code": "26C",
+   "crime_against": "Property",
+   "name": "Impersonation"
+  },
+  {
+   "code": "26D",
+   "crime_against": "Property",
+   "name": "Welfare fraud"
+  },
+  {
+   "code": "26E",
+   "crime_against": "Property",
+   "name": "Wire fraud"
+  },
+  {
+   "code": "26F",
+   "crime_against": "Property",
+   "name": "Identity theft"
+  },
+  {
+   "code": "26G",
+   "crime_against": "Property",
+   "name": "Fraud (all other)"
+  },
+  {
+   "code": "270",
+   "crime_against": "Property",
+   "name": "Embezzlement"
+  },
+  {
+   "code": "280",
+   "crime_against": "Property",
+   "name": "Stolen property offenses"
+  },
+  {
+   "code": "290",
+   "crime_against": "Property",
+   "name": "Destruction/damage/vandalism of property"
+  },
+  {
+   "code": "35A",
+   "crime_against": "Society",
+   "name": "Drug/narcotic violation"
+  },
+  {
+   "code": "35B",
+   "crime_against": "Society",
+   "name": "Drug equipment violations"
+  },
+  {
+   "code": "36A",
+   "crime_against": "Person",
+   "name": "Incest"
+  },
+  {
+   "code": "370",
+   "crime_against": "Society",
+   "name": "Prostitution"
+  },
+  {
+   "code": "39A",
+   "crime_against": "Society",
+   "name": "Gambling violation"
+  },
+  {
+   "code": "39B",
+   "crime_against": "Society",
+   "name": "Gambling equipment violation"
+  },
+  {
+   "code": "39C",
+   "crime_against": "Society",
+   "name": "Gambling equipment violation"
+  },
+  {
+   "code": "39D",
+   "crime_against": "Society",
+   "name": "Sports tampering"
+  },
+  {
+   "code": "40A",
+   "crime_against": "Society",
+   "name": "Assisting or promoting prostitution"
+  },
+  {
+   "code": "40C",
+   "crime_against": "Society",
+   "name": "Purchasing prostitution"
+  },
+  {
+   "code": "510",
+   "crime_against": "Society",
+   "name": "Pornography/obscene material"
+  },
+  {
+   "code": "520",
+   "crime_against": "Society",
+   "name": "Pornography/obscene material"
+  },
+  {
+   "code": "64A",
+   "crime_against": "Person",
+   "name": "Commercial sex acts"
+  },
+  {
+   "code": "64B",
+   "crime_against": "Person",
+   "name": "Commercial sex acts"
+  },
+  {
+   "code": "720",
+   "crime_against": "Society",
+   "name": "Curfew/loitering"
+  },
+  {
+   "code": "90B",
+   "crime_against": "Society",
+   "name": "Other offenses against the family"
+  },
+  {
+   "code": "90C",
+   "crime_against": "Society",
+   "name": "Disorderly conduct"
+  },
+  {
+   "code": "90D",
+   "crime_against": "Society",
+   "name": "Driving under the influence"
+  },
+  {
+   "code": "90F",
+   "crime_against": "Society",
+   "name": "Other offenses against the community"
+  },
+  {
+   "code": "90G",
+   "crime_against": "Society",
+   "name": "Other offenses against public order"
+  },
+  {
+   "code": "90J",
+   "crime_against": "Society",
+   "name": "Other offenses"
+  },
+  {
+   "code": "90Z",
+   "crime_against": "Various",
+   "name": "Other offenses"
+  }
+ ],
+ "meta": {
+  "codes": 55,
+  "source": "FBI NIBRS offense code list / MTIBRS v2026.2 crosswalk"
+ }
+}

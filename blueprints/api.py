@@ -1313,7 +1313,7 @@ def api_records():
 
     # Records
     cur.execute(
-        f"SELECT id, date, time, location, county, incident_type, incident, details, officer, charge_category, created_at FROM records WHERE {where_sql} ORDER BY id DESC LIMIT ? OFFSET ?",
+        f"SELECT id, date, time, location, county, incident_type, incident, details, officer, charge_category, agency_name, mca_section, mca_statute, nibrs_code, nibrs_category, normalization_status, created_at FROM records WHERE {where_sql} ORDER BY id DESC LIMIT ? OFFSET ?",
         params + [per_page, offset]
     )
     records = [dict(r) for r in cur.fetchall()]
@@ -1336,7 +1336,7 @@ def api_records_recent():
 
     # Get 50 most recent records
     cur.execute(
-        "SELECT id, date, time, location, county, incident_type, incident, details, officer, charge_category, created_at FROM records ORDER BY id DESC LIMIT 50"
+        "SELECT id, date, time, location, county, incident_type, incident, details, officer, charge_category, agency_name, mca_section, mca_statute, nibrs_code, nibrs_category, normalization_status, created_at FROM records ORDER BY id DESC LIMIT 50"
     )
     records = [dict(r) for r in cur.fetchall()]
     conn.close()

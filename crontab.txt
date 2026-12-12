@@ -82,6 +82,11 @@ BASH_ENV=/opt/montanablotter/.env
 6,36 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name source_health_probe --log /opt/montanablotter/logs/source_health_probe.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.ops.source_health
 7,37 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name source_health_alerts --log /opt/montanablotter/logs/source_health_alerts.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.alerts.source_health
 
+# MTIBRS/MCA normalization: pending rows every 5 minutes, hourly hash recheck
+# so edited charges and code changes are picked up without a full backfill.
+*/5 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name normalization_pending --log /opt/montanablotter/logs/normalization_pending.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.normalization.backfill all --pending
+0 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name normalization_recheck --log /opt/montanablotter/logs/normalization_recheck.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.normalization.backfill all --recheck
+
 # --- Re-enabled 2026-06-11 (was disabled on/after 2026-06-05) ---
 # All four entries below are wrapped in nice -n 19 ionice -c 3 to keep
 # them from competing with the web app for CPU/IO. They are offset on
@@ -293,3 +298,6 @@ BASH_ENV=/opt/montanablotter/.env
 # Ephemeral PDF poller — hash-check WordPress/DocumentCenter sources and ingest
 # new PDFs before they expire (Roosevelt roster snapshot; Whitefish 7-day logs).
 25 6 * * * /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python /opt/montanablotter/job_runner.py --name ephemeral_pdf_poller --log /opt/montanablotter/logs/ephemeral_pdf_poller.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python -m services.ingestion.ephemeral_poller --source all
+
+# MHP CAD historical incident log (30-day window, every 6 hours)
+27 */6 * * * /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python /opt/montanablotter/job_runner.py --name mhp_cad --log /opt/montanablotter/logs/mhp_cad.log --workdir /opt/montanablotter --timeout 300 -- /opt/montanablotter/venv/bin/python -m services.ingestion.fetchers.mhp_cad

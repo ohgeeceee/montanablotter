@@ -112,6 +112,43 @@
                 <div class="text-slate-700 leading-7 text-[1.02rem] space-y-4 public-panel-copy" style="white-space: pre-line;">
                     {{ record.details or 'No narrative was included in the source blotter.' }}
                 </div>
+
+                <div class="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                    <div class="flex flex-wrap items-baseline justify-between gap-2">
+                        <h3 class="text-[11px] uppercase tracking-[0.18em] font-black text-slate-500">MTIBRS / NIBRS normalization</h3>
+                        <span class="text-[11px] font-bold text-slate-500">
+                            {% if record.normalization_status == 'normalized' %}Normalized{% elif record.normalization_status == 'partial' %}Partial{% else %}Not mapped{% endif %}
+                            · {{ record.match_basis or 'unmapped' }}
+                        </span>
+                    </div>
+                    <div class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                        <div>
+                            <span class="text-[11px] uppercase tracking-[0.12em] font-black text-slate-400">MCA section</span>
+                            <p class="font-mono font-bold text-slate-900">{{ record.mca_section or '—' }}{% if record.mca_statute and record.mca_statute != record.mca_section %} <span class="font-normal text-slate-500">({{ record.mca_statute }})</span>{% endif %}</p>
+                        </div>
+                        <div>
+                            <span class="text-[11px] uppercase tracking-[0.12em] font-black text-slate-400">NIBRS category</span>
+                            <p class="font-bold text-slate-900">{{ record.nibrs_code or '—' }}{% if record.nibrs_category %} {{ record.nibrs_category }}{% endif %}</p>
+                        </div>
+                        <div>
+                            <span class="text-[11px] uppercase tracking-[0.12em] font-black text-slate-400">Agency</span>
+                            <p class="text-slate-800">{{ record.agency_name or 'Unknown agency' }}</p>
+                        </div>
+                        <div>
+                            <span class="text-[11px] uppercase tracking-[0.12em] font-black text-slate-400">Crosswalk</span>
+                            <p class="text-slate-800">{{ record.crosswalk_version or '—' }}</p>
+                        </div>
+                    </div>
+                    {% if record.normalized_charge and record.normalized_charge != record.details %}
+                    <div class="mt-3 border-t border-slate-200 pt-3">
+                        <span class="text-[11px] uppercase tracking-[0.12em] font-black text-slate-400">Normalized charge</span>
+                        <p class="mt-1 text-sm leading-6 text-slate-700">{{ record.normalized_charge }}</p>
+                    </div>
+                    {% endif %}
+                    {% if record.normalization_notes %}
+                    <p class="mt-2 text-[11px] leading-5 text-slate-500">{{ record.normalization_notes }}</p>
+                    {% endif %}
+                </div>
             </div>
         </div>
 

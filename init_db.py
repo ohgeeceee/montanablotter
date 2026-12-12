@@ -18,6 +18,7 @@ from services.persons.missing import ensure_missing_person_schema
 from services.meetings.public import ensure_public_meeting_schema
 from services.ingestion.warrants.models import ensure_warrant_schema
 from services.ops.county_inventory_persistence import ensure_county_inventory_schema
+from services.normalization.schema import ensure_normalization_schema
 
 def _safe_add_column(cursor: 'sqlite3.Cursor', table: str, col: str, definition: str) -> bool:
     """ALTER TABLE … ADD COLUMN, silencing only 'duplicate column' errors.
@@ -596,6 +597,7 @@ def init_database():
     ensure_email_campaign_schema(conn)
     ensure_missing_person_schema(conn)
     ensure_jail_booking_schema(conn)
+    ensure_normalization_schema(conn)
     ensure_warrant_schema(conn)
     ensure_bondsman_command_center_schema(conn)
     ensure_court_tracker_schema(conn)
@@ -1588,6 +1590,7 @@ def migrate():
     ensure_jail_roster_digest_schema(conn)
     ensure_email_campaign_schema(conn)
     ensure_jail_booking_schema(conn)
+    ensure_normalization_schema(conn)
     ensure_warrant_schema(conn)
     ensure_bondsman_command_center_schema(conn)
     ensure_court_tracker_schema(conn)
@@ -3596,6 +3599,13 @@ def ensure_crash_incident_schema(conn: sqlite3.Connection) -> None:
         ('cleared_at', 'TEXT'),
         ('source_url', 'TEXT'),
         ('raw_html', 'TEXT'),
+        ('district', 'TEXT'),
+        ('location', 'TEXT'),
+        ('cross_street', 'TEXT'),
+        ('dispatch_at', 'TEXT'),
+        ('arrived_at', 'TEXT'),
+        ('dui', 'INTEGER NOT NULL DEFAULT 0'),
+        ('cad_codes', 'TEXT'),
         ('first_seen_at', "TEXT DEFAULT (datetime('now'))"),
         ('last_updated_at', "TEXT DEFAULT (datetime('now'))"),
         ('created_at', "TEXT DEFAULT (datetime('now'))"),
@@ -3605,6 +3615,10 @@ def ensure_crash_incident_schema(conn: sqlite3.Connection) -> None:
             print(f'✅ Added crash_incidents.{col}')
         except sqlite3.OperationalError:
             pass
+    cursor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_crash_incidents_mhp_cad '
+        'ON crash_incidents(source, occurred_at)'
+    )
 
 
 @schema_bootstrap_once

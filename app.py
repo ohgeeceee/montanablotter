@@ -50,6 +50,7 @@ from blueprints.sex_offender import register_sex_offender_blueprint
 from blueprints.public_salaries import register_public_salaries_blueprint
 from blueprints.government_spending import register_government_spending_blueprint
 from blueprints.crime_trends import register_crime_trends_blueprint
+from blueprints.case_lifecycles import register_case_lifecycles_blueprint
 from blueprints.watchdog import register_watchdog_blueprint
 from blueprints.api_lea import register_api_lea
 from blueprints.lea_panel import register_lea_panel
@@ -1381,6 +1382,7 @@ _SIGNIN_WALL_EXEMPT_EXACT = {
     '/county-coverage',
     '/trends',
     '/dui',
+    '/crashes',
     '/leaderboard',
     '/wanted/subscribe',
     '/wanted/notify-when-cleared',
@@ -4670,6 +4672,10 @@ def _homepage_recent_records(
     # that all link to the same covering post. The dedupe in Python below
     # is the second layer of defense: two records from the same post can
     # still appear in the result set, so we collapse by post_id.
+    # Older/local schemas may predate the agency column; fall back to the
+    # blotter agency so the ticker query never 500s on a minimal schema.
+    record_columns = {row[1] for row in conn.execute("PRAGMA table_info(records)")}
+    record_agency_expr = "records.agency_name" if "agency_name" in record_columns else "''"
     sql = f"""
         SELECT
             records.id,
@@ -4679,9 +4685,15 @@ def _homepage_recent_records(
             COALESCE(NULLIF(records.incident_type, ''), NULLIF(records.incident, ''), 'Incident') AS incident_label,
             COALESCE(NULLIF(records.location, ''), '') AS location,
             COALESCE(records.details, '') AS details,
+            {record_agency_expr} AS record_agency_name,
+            records.mca_section,
+            records.mca_statute,
+            records.nibrs_code,
+            records.nibrs_category,
+            records.normalization_status,
             latest_post.id AS post_id,
             latest_post.title AS post_title,
-            COALESCE(NULLIF(latest_post.agency_name, ''), 'Unknown agency') AS agency_name,
+            COALESCE(NULLIF({record_agency_expr}, ''), NULLIF(latest_post.agency_name, ''), 'Unknown agency') AS agency_name,
             COALESCE(NULLIF(latest_post.city, ''), '') AS city,
             COALESCE(latest_post.case_status, 'pending') AS case_status
         FROM records
@@ -5768,6 +5780,7 @@ def inject_public_nav():
         {'id': 'courts', 'href': '/courts', 'label': 'Courts'},
         {'id': 'counties', 'href': '/counties', 'label': 'Counties'},
         {'id': 'sex_offender_updates', 'href': '/sex-offender-updates', 'label': 'Sexual & Violent Registry'},
+                {'id': 'sex_offender_map', 'href': '/sex-offender-map', 'label': 'SVOR Map'},
     ]
     public_more_nav_groups = [
         {
@@ -5784,7 +5797,9 @@ def inject_public_nav():
             'items': [
                 {'id': 'crime_atlas', 'href': '/crime-atlas', 'label': 'Crime Map'},
                 {'id': 'crime_data', 'href': '/crime-data', 'label': 'Crime Data'},
+                {'id': 'crashes', 'href': '/crashes', 'label': 'Highway Crashes'},
                 {'id': 'crime_trends', 'href': '/crime-trends', 'label': 'Crime Trends'},
+                {'id': 'case_lifecycles', 'href': '/case-lifecycles', 'label': 'Case Lifecycles'},
                 {'id': 'data_center', 'href': '/datacenter', 'label': 'Data Center'},
                 {'id': 'county-coverage', 'href': '/county-coverage', 'label': 'Coverage'},
                 {'id': 'leaderboard', 'href': '/leaderboard', 'label': 'Leaderboard'},
@@ -8911,6 +8926,11 @@ def crime_wire_json():
             'location': r.get('location') or '',
             'county': r.get('county') or '',
             'agency_name': r.get('agency_name') or '',
+            'mca_section': r.get('mca_section') or '',
+            'mca_statute': r.get('mca_statute') or '',
+            'nibrs_code': r.get('nibrs_code') or '',
+            'nibrs_category': r.get('nibrs_category') or '',
+            'normalization_status': r.get('normalization_status') or '',
             'case_status': r.get('case_status') or 'pending',
             'post_id': post_id,
             'record_id': record_id,
@@ -9687,6 +9707,94 @@ def arrests():
                            q=search_query,
                            attorneys=attorneys,
                            current_year=datetime.now().year)
+
+
+@app.route('/crashes')
+def crashes():
+    """MHP CAD crash/incident log, with DUI and county/type filters."""
+    conn = get_db()
+    county = request.args.get('county', '').strip()
+    incident_type = request.args.get('type', '').strip()
+    q = request.args.get('q', '').strip()
+    dui = request.args.get('dui', '') in ('1', 'true', 'yes')
+    page = max(1, request.args.get('page', 1, type=int))
+    per_page = 50
+    if incident_type not in ('crash', 'complaint'):
+        incident_type = ''
+
+    where = ["source = 'mhp_cad'"]
+    params: list[str] = []
+    if county:
+        where.append("county = ?")
+        params.append(county)
+    if incident_type:
+        where.append("incident_type = ?")
+        params.append(incident_type)
+    if dui:
+        where.append("dui = 1")
+    if q:
+        like = f"%{q}%"
+        where.append(
+            "(title LIKE ? OR description LIKE ? OR location LIKE ? OR highway LIKE ? OR county LIKE ?)"
+        )
+        params.extend([like] * 5)
+    where_sql = "WHERE " + " AND ".join(where)
+
+    total = conn.execute(
+        f"SELECT COUNT(*) FROM crash_incidents {where_sql}", params
+    ).fetchone()[0]
+    total_pages = max(1, (total + per_page - 1) // per_page)
+
+    rows = conn.execute(
+        f"SELECT * FROM crash_incidents {where_sql} "
+        "ORDER BY occurred_at DESC, id DESC LIMIT ? OFFSET ?",
+        params + [per_page, (page - 1) * per_page],
+    ).fetchall()
+
+    counties = [
+        r[0]
+        for r in conn.execute(
+            """
+            SELECT DISTINCT county FROM crash_incidents
+            WHERE source = 'mhp_cad' AND county IS NOT NULL AND county != ''
+            ORDER BY county
+            """
+        )
+    ]
+    types = [
+        r[0]
+        for r in conn.execute(
+            "SELECT DISTINCT incident_type FROM crash_incidents "
+            "WHERE source = 'mhp_cad' ORDER BY incident_type"
+        )
+    ]
+    stats_row = conn.execute(
+        """
+        SELECT COUNT(*) AS total,
+               COALESCE(SUM(dui), 0) AS dui,
+               COALESCE(SUM(severity IN ('fatal', 'serious')), 0) AS serious,
+               MAX(occurred_at) AS latest
+        FROM crash_incidents
+        WHERE source = 'mhp_cad'
+        """
+    ).fetchone()
+    conn.close()
+
+    return render_template(
+        'crashes.html',
+        records=[dict(r) for r in rows],
+        total=total,
+        total_pages=total_pages,
+        page=page,
+        per_page=per_page,
+        counties=counties,
+        types=types,
+        county=county,
+        incident_type=incident_type,
+        q=q,
+        dui=dui,
+        stats=dict(stats_row) if stats_row else None,
+    )
 
 
 @app.route('/fwp-violations')
@@ -13774,6 +13882,12 @@ def dui_leaderboard():
         LIMIT 12
         """
     ).fetchall()
+    try:
+        mhp_cad_dui = conn.execute(
+            "SELECT COUNT(*) FROM crash_incidents WHERE source = 'mhp_cad' AND dui = 1"
+        ).fetchone()[0]
+    except Exception:  # noqa: BLE001 - older DBs may not have crash_incidents
+        mhp_cad_dui = 0
     conn.close()
 
     county_counts = {}
@@ -13800,6 +13914,7 @@ def dui_leaderboard():
         leaderboard=leaderboard,
         recent_bookings=recent_bookings,
         total=total,
+        mhp_cad_dui=mhp_cad_dui,
         current_year=datetime.now().year,
         canonical_url=f'{BASE_URL}/dui',
         page_title='Montana DUI Leaderboard — County Rankings',
@@ -14954,6 +15069,7 @@ register_sex_offender_blueprint(app, get_db=get_db)
 register_public_salaries_blueprint(app, get_db=get_db)
 register_government_spending_blueprint(app, get_db=get_db)
 register_crime_trends_blueprint(app, get_db=get_db)
+register_case_lifecycles_blueprint(app, get_db=get_db)
 register_watchdog_blueprint(app)
 register_api_lea(app)
 register_lea_panel(app)

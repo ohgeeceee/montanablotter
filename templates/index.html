@@ -68,7 +68,7 @@
              {% if duplicate %}tabindex="-1"{% endif %}>
             <span class="mb-crime-ticker__time">{{ record.time or '—' }}</span>
             <span class="mb-crime-ticker__headline">{{ record.incident_label }}{% if record.location %} at {{ record.location }}{% endif %}</span>
-            <span class="mb-crime-ticker__meta">{{ record.county or 'Montana' }}{% if record.agency_name %} · {{ record.agency_name }}{% endif %}</span>
+            <span class="mb-crime-ticker__meta">{{ record.county or 'Montana' }}{% if record.agency_name %} · {{ record.agency_name }}{% endif %}{% if record.nibrs_code %} · {{ record.nibrs_code }}{% if record.nibrs_category %} ({{ record.nibrs_category }}){% endif %}{% endif %}</span>
           </a>
           {% endfor %}
         </div>
