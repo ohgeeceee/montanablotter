@@ -82,6 +82,128 @@ def _fetch_html(url: str, *, timeout: int = 45) -> str:
     return response.text
 
 
+def _flathead_extract_stat(entry_html: str, label: str) -> str:
+    match = re.search(
+        rf'<div class="inmate-stat">\s*(?:<h6>\s*{re.escape(label)}:\s*</h6>|<span class="stat-label">\s*{re.escape(label)}:\s*</span>)\s*<p>(.*?)</p>\s*</div>',
+        entry_html,
+        re.IGNORECASE | re.DOTALL,
+    )
+    return _text_from_html(match.group(1)) if match else ""
+
+
+def _flathead_clean_charge(fragment: str) -> str:
+    """Return the charge text, keeping the MCA code when the page supplies one."""
+    text = _text_from_html(fragment)
+    code_match = re.search(r"MCA charge code\s*([0-9][0-9-]*)", text, re.IGNORECASE)
+    charge = re.split(
+        r",?\s*MCA charge code\s*[0-9][0-9-]*", text, maxsplit=1, flags=re.IGNORECASE
+    )[0]
+    charge = charge.strip(" ,;")
+    if code_match and charge:
+        return f"{charge} (MCA {code_match.group(1)})"
+    if code_match:
+        return f"MCA {code_match.group(1)}"
+    return charge
+
+
+def _flathead_parse_dispositions(entry_html: str) -> list[str]:
+    """Parse Flathead's per-inmate disposition list into readable charge strings.
+
+    Each entry carries a severity tag, a court-status label, the charge text and
+    (usually) an MCA charge code.  The live markup uses ``li.disposition-entry``;
+    standalone ``span.disposition-description`` elements are also accepted so
+    minimal fixtures still parse.
+    """
+    entries = re.findall(
+        r'<li[^>]*class="[^"]*disposition-entry[^"]*"[^>]*>(.*?)</li>',
+        entry_html,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if not entries:
+        # Legacy Flathead markup used div.disposition-entry blocks with an
+        # <p class="disposition-description"> child.
+        entries = re.findall(
+            r'<div[^>]*class="[^"]*disposition-entry[^"]*"[^>]*>(.*?)</div>',
+            entry_html,
+            re.IGNORECASE | re.DOTALL,
+        )
+    if not entries:
+        entries = re.findall(
+            r'<span[^>]*class="[^"]*disposition-description[^"]*"[^>]*>(.*?)</span>',
+            entry_html,
+            re.IGNORECASE | re.DOTALL,
+        )
+
+    charges: list[str] = []
+    for entry in entries:
+        is_legacy = bool(
+            re.search(
+                r'<p[^>]*class="[^"]*disposition-description[^"]*"',
+                entry,
+                re.IGNORECASE,
+            )
+        )
+        if is_legacy:
+            status_match = re.search(
+                r'<h6[^>]*class="[^"]*disposition[^"]*"[^>]*>(.*?)</h6>',
+                entry,
+                re.IGNORECASE | re.DOTALL,
+            )
+            description_match = re.search(
+                r'<p[^>]*class="[^"]*disposition-description[^"]*"[^>]*>(.*?)</p>',
+                entry,
+                re.IGNORECASE | re.DOTALL,
+            )
+            severity_match = None
+            severity_class = re.search(r"severity-(f|m|other)\b", entry, re.IGNORECASE)
+            if severity_class:
+                severity = {
+                    "f": "Felony",
+                    "m": "Misdemeanor",
+                    "other": "Other",
+                }.get(severity_class.group(1).lower(), "")
+            else:
+                severity = ""
+        else:
+            status_match = re.search(
+                r'<span[^>]*class="[^"]*disposition-status[^"]*"[^>]*>(.*?)<span[^>]*class="[^"]*disposition-description',
+                entry,
+                re.IGNORECASE | re.DOTALL,
+            )
+            if not status_match:
+                status_match = re.search(
+                    r'<span[^>]*class="[^"]*disposition-status[^"]*"[^>]*>(.*?)</span>',
+                    entry,
+                    re.IGNORECASE | re.DOTALL,
+                )
+            description_match = re.search(
+                r'<span[^>]*class="[^"]*disposition-description[^"]*"[^>]*>(.*)</span>',
+                entry,
+                re.IGNORECASE | re.DOTALL,
+            )
+            severity_match = re.search(
+                r'<span[^>]*class="[^"]*severity-tag[^"]*"[^>]*>(.*?)</span>',
+                entry,
+                re.IGNORECASE | re.DOTALL,
+            )
+            severity = _text_from_html(severity_match.group(1)) if severity_match else ""
+
+        status = _text_from_html(status_match.group(1)) if status_match else ""
+        status = re.sub(r"^Court status:\s*", "", status, flags=re.IGNORECASE).strip()
+        status = re.sub(
+            r"^[\s\u00a0&#8679;]*", "", status
+        ).strip()
+        description = (
+            _flathead_clean_charge(description_match.group(1))
+            if description_match
+            else ""
+        )
+        parts = [part for part in (severity, status, description) if part]
+        if parts:
+            charges.append(" | ".join(parts))
+    return charges
+
+
 def _parse_flathead_roster(page_html: str, source_url: str) -> list[FlatheadBookingRecord]:
     records: list[FlatheadBookingRecord] = []
     entry_matches = re.findall(
@@ -90,14 +212,6 @@ def _parse_flathead_roster(page_html: str, source_url: str) -> list[FlatheadBook
         re.IGNORECASE | re.DOTALL,
     )
     entry_matches = [next((part for part in match if part), "") for match in entry_matches]
-
-    def extract_stat(entry_html: str, label: str) -> str:
-        match = re.search(
-            rf'<div class="inmate-stat">\s*(?:<h6>\s*{re.escape(label)}:\s*</h6>|<span class="stat-label">\s*{re.escape(label)}:\s*</span>)\s*<p>(.*?)</p>\s*</div>',
-            entry_html,
-            re.IGNORECASE | re.DOTALL,
-        )
-        return _text_from_html(match.group(1)) if match else ""
 
     for entry_html in entry_matches:
         name_match = re.search(
@@ -115,7 +229,7 @@ def _parse_flathead_roster(page_html: str, source_url: str) -> list[FlatheadBook
         else:
             person_name = raw_name.title()
 
-        age_value = extract_stat(entry_html, "Age")
+        age_value = _flathead_extract_stat(entry_html, "Age")
         age = int(age_value) if age_value.isdigit() else None
 
         mugshot_match = re.search(
@@ -127,19 +241,21 @@ def _parse_flathead_roster(page_html: str, source_url: str) -> list[FlatheadBook
         if mugshot_match:
             booking_number = re.sub(r"\.[A-Za-z0-9]+$", "", mugshot_match.group(1)).strip()
 
-        pin_value = extract_stat(entry_html, "PIN")
+        pin_value = _flathead_extract_stat(entry_html, "PIN")
         if not booking_number:
             booking_number = pin_value
 
-        charge_matches = re.findall(
-            r'<p[^>]*class="disposition-description[^"]*"[^>]*>(.*?)</p>',
-            entry_html,
-            re.IGNORECASE | re.DOTALL,
-        )
-        charges = [_text_from_html(match) for match in charge_matches if _text_from_html(match)]
+        charges = _flathead_parse_dispositions(entry_html)
+        meta: list[str] = []
+        bail = _flathead_extract_stat(entry_html, "Total Bail")
+        court_date = _flathead_extract_stat(entry_html, "Court Date")
+        if bail:
+            meta.append(f"Total Bail: {bail}")
+        if court_date:
+            meta.append(f"Court Date: {court_date}")
         charges_summary = (
-            "; ".join(charges[:5])
-            if charges
+            "; ".join(meta + charges[:5])
+            if (meta or charges)
             else "Charge details available on the official Flathead County inmate page."
         )
 

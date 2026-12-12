@@ -62,3 +62,36 @@ def test_flathead_current_article_markup():
     assert len(rows) == 1
     assert rows[0].age == 31
     assert rows[0].source_record_id == "123"
+
+
+def test_flathead_dispositions_include_severity_status_and_mca_code():
+    html = """
+    <article class="inmate-entry">
+      <div class="inmate-name"><h2>DOE<span>, JOHN</span></h2></div>
+      <div class="inmate-info">
+        <div class="img_mug" style="background-image: url('images/inmates/20261234.JPG');"></div>
+        <div class="inmate-stats">
+          <div class="inmate-stat"><span class="stat-label">Age:</span><p>35</p></div>
+          <div class="inmate-stat"><span class="stat-label">PIN:</span><p>4321</p></div>
+          <div class="inmate-stat"><span class="stat-label">Total Bail:</span><p>$25,000</p></div>
+          <div class="inmate-stat"><span class="stat-label">Court Date:</span><p>2027-01-15</p></div>
+        </div>
+      </div>
+      <div class="inmate-charges">
+        <ul class="inmate-disposition">
+          <li class="disposition-entry">
+            <i class="fa-solid fa-angle-right disposition-marker" aria-hidden="true"></i>
+            <span class="severity-tag severity-felony">Felony</span>
+            <span class="disposition-status"><span class="visually-hidden">Court status: </span>Continued</span>
+            <span class="disposition-description">THEFT FROM A PERSON <span class="charge-code"><span class="visually-hidden">, MCA charge code </span>45-6-102</span></span>
+          </li>
+        </ul>
+      </div>
+    </article>
+    """
+    rows = _parse_flathead_roster(html, "https://flathead.test/")
+    assert len(rows) == 1
+    summary = rows[0].charges_summary
+    assert "Total Bail: $25,000" in summary
+    assert "Court Date: 2027-01-15" in summary
+    assert "Felony | Continued | THEFT FROM A PERSON (MCA 45-6-102)" in summary

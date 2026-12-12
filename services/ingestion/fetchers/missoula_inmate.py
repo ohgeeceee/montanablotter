@@ -12,7 +12,10 @@ Parses inmate names, booking dates, charges, and bail amounts.
 from __future__ import annotations
 
 import logging
+import os
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta
 
@@ -29,7 +32,8 @@ from services.ingestion.jail_bookings import (
 
 logger = logging.getLogger(__name__)
 
-MISSOULA_CHARGE_LOOKBACK_DAYS = 30
+MISSOULA_CHARGE_LOOKBACK_DAYS = 0  # 0 = enrich every booking on the roster
+MISSOULA_MAX_WORKERS = max(1, int(os.getenv("MB_MISSOULA_MAX_WORKERS", "6")))
 DEFAULT_SOURCE_URL = "https://webapps.missoulacounty.us/jailroster/Inmates"
 
 
@@ -172,12 +176,54 @@ def _parse_missoula_charges(page_html: str) -> str:
 def _should_fetch_missoula_charge_detail(record: JailBookingRecord) -> bool:
     if not record.booking_at:
         return True
+    if MISSOULA_CHARGE_LOOKBACK_DAYS <= 0:
+        # Enrich every roster row; the county keeps charge pages for current
+        # bookings regardless of how old the booking is.
+        return True
     try:
         booked_at = datetime.strptime(record.booking_at, "%Y-%m-%d %H:%M:%S")
     except ValueError:
         return True
     cutoff = datetime.now() - timedelta(days=MISSOULA_CHARGE_LOOKBACK_DAYS)
     return booked_at >= cutoff
+
+
+def _fetch_missoula_charge_detail(
+    session: requests.Session,
+    source_url: str,
+    base_payload: dict,
+    target: str,
+    record: JailBookingRecord,
+) -> JailBookingRecord:
+    payload = dict(base_payload)
+    payload.update(
+        {
+            "__EVENTTARGET": target,
+            "__EVENTARGUMENT": "",
+            "__LASTFOCUS": "",
+        }
+    )
+    for attempt in range(2):
+        try:
+            detail_response = session.post(source_url, data=payload, timeout=45)
+            detail_response.raise_for_status()
+            summary = _parse_missoula_charges(detail_response.text)
+            if "official Missoula County inmate portal" not in summary:
+                return replace(
+                    record,
+                    charges_summary=summary,
+                    source_url=detail_response.url or source_url,
+                )
+        except requests.RequestException as exc:
+            logger.warning(
+                "Missoula charge lookup failed for %s (attempt %d): %s",
+                record.booking_number,
+                attempt + 1,
+                exc,
+            )
+        time.sleep(0.5 * (attempt + 1))
+    logger.warning("Missoula charge detail unavailable for %s", record.booking_number)
+    return record
 
 
 def fetch_missoula_bookings(source_url: str = DEFAULT_SOURCE_URL) -> list[JailBookingRecord]:
@@ -202,42 +248,41 @@ def fetch_missoula_bookings(source_url: str = DEFAULT_SOURCE_URL) -> list[JailBo
                 "__LASTFOCUS": "",
             }
         )
-        all_response = session.post(source_url, data=payload, timeout=45)
-        all_response.raise_for_status()
-        all_html = all_response.text
+        all_html = None
+        for attempt in range(2):
+            try:
+                all_response = session.post(source_url, data=payload, timeout=45)
+                all_response.raise_for_status()
+                all_html = all_response.text
+                break
+            except requests.RequestException as exc:
+                logger.warning(
+                    "Missoula roster refresh failed (attempt %d): %s",
+                    attempt + 1,
+                    exc,
+                )
+                time.sleep(2 * (attempt + 1))
+        if all_html is None:
+            raise requests.RequestException("Missoula roster refresh failed after retries")
         all_lines = _extract_text_lines(all_html)
         records = _parse_missoula_lines(all_lines, source_url)
         if records:
             charge_targets = _extract_missoula_charge_targets(all_html)
             if len(charge_targets) == len(records):
                 detail_payload = _extract_hidden_form_fields(all_html)
-                enriched_records: list[JailBookingRecord] = []
-                for record, target in zip(records, charge_targets):
+                pairs = list(zip(records, charge_targets))
+
+                def enrich(pair):
+                    record, target = pair
                     if not _should_fetch_missoula_charge_detail(record):
-                        enriched_records.append(record)
-                        continue
-                    per_record_payload = dict(detail_payload)
-                    per_record_payload.update(
-                        {
-                            "__EVENTTARGET": target,
-                            "__EVENTARGUMENT": "",
-                            "__LASTFOCUS": "",
-                        }
+                        return record
+                    return _fetch_missoula_charge_detail(
+                        session, source_url, detail_payload, target, record
                     )
-                    try:
-                        detail_response = session.post(source_url, data=per_record_payload, timeout=45)
-                        detail_response.raise_for_status()
-                        enriched_records.append(
-                            replace(
-                                record,
-                                charges_summary=_parse_missoula_charges(detail_response.text),
-                                source_url=detail_response.url or source_url,
-                            )
-                        )
-                    except requests.RequestException:
-                        logger.warning("Missoula charge lookup failed for %s", record.booking_number)
-                        enriched_records.append(record)
-                return enriched_records
+
+                workers = min(MISSOULA_MAX_WORKERS, len(pairs))
+                with ThreadPoolExecutor(max_workers=workers) as executor:
+                    return list(executor.map(enrich, pairs))
             return records
 
     lines = _extract_text_lines(page_html)

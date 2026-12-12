@@ -9,11 +9,13 @@ sys.path.insert(0, "/root/montanablotter")
 
 from services.ingestion.fetchers.yellowstone_inmate import (
     YELLOWSTONE_CHARGE_LOOKBACK_DAYS,
+    _extract_csrf_token,
     _parse_charges,
     _parse_full_roster,
     _parse_search_result,
     _should_fetch_yellowstone_charge_detail,
     _solve_prompt,
+    _yellowstone_search_name,
     fetch_bookings,
 )
 
@@ -34,6 +36,22 @@ class YellowstonePromptSolverTests(unittest.TestCase):
     def test_solve_prompt_missing_label(self) -> None:
         with self.assertRaises(RuntimeError):
             _solve_prompt("<html><body>No prompt here</body></html>")
+
+    def test_extract_csrf_token_from_injected_script(self) -> None:
+        token = "a095464754e7552364e43f2ea89c7004462f99f136f5477b2744e0c093b3a31f"
+        html = (
+            "<script>document.querySelectorAll('form').forEach(function (f) {"
+            f"var i = document.createElement('input'); i.name = 'csrfToken';"
+            f" i.value = '{token}'; f.appendChild(i); "
+            + "});</script>"
+        )
+        self.assertEqual(_extract_csrf_token(html), token)
+
+    def test_yellowstone_search_name_drops_middle_name(self) -> None:
+        self.assertEqual(
+            _yellowstone_search_name("Abad, Markus Augustine"), "ABAD, MARKUS"
+        )
+        self.assertEqual(_yellowstone_search_name("Plain Name"), "PLAIN NAME")
 
 
 class YellowstoneRecencyGateTests(unittest.TestCase):
@@ -299,7 +317,7 @@ class YellowstoneFetcherTests(unittest.TestCase):
         self.assertIn("Criminal Endangerment", records[0].charges_summary)
         self.assertEqual(records[0].source_url, "https://example.com/inmatedet.asp?Booknum=12345")
 
-    def test_fetch_bookings_old_booking_skips_charge_lookup(self) -> None:
+    def test_fetch_bookings_enriches_old_bookings(self) -> None:
         old_date = (datetime.now() - timedelta(days=30)).strftime("%m/%d/%Y")
         prompt_html = '<label for="Answer">1 + One = </label>'
         roster_html = (
@@ -311,6 +329,24 @@ class YellowstoneFetcherTests(unittest.TestCase):
             "</tr>"
             "</table>"
         )
+        search_html = (
+            '<table class="table table-striped table-sm caption-top data-table">'
+            "<tr>"
+            '<td><a href="inmatedet.asp?Booknum=12345">DOE, JOHN ALAN</a></td>'
+            "<td>12345</td><td>Bkg-HC01</td><td>M</td>"
+            "<td>$500.00</td><td>05/20/2026</td><td>01/15/1990</td>"
+            "</tr>"
+            "</table>"
+        )
+        charge_html = (
+            '<table class="table table-striped text-center data-table">'
+            "<tr>"
+            "<td>1</td><td>County</td><td>Felony</td>"
+            "<td>Criminal Endangerment</td><td>$100,000.00</td>"
+            "</tr>"
+            "</table>"
+        )
+
         with mock.patch(
             "services.ingestion.fetchers.yellowstone_inmate.requests.Session"
         ) as MockSession:
@@ -318,13 +354,30 @@ class YellowstoneFetcherTests(unittest.TestCase):
             mock_get.text = prompt_html
             mock_get.raise_for_status = mock.Mock()
 
-            mock_post = mock.Mock()
-            mock_post.text = roster_html
-            mock_post.raise_for_status = mock.Mock()
+            mock_post_roster = mock.Mock()
+            mock_post_roster.text = roster_html
+            mock_post_roster.raise_for_status = mock.Mock()
+
+            mock_post_search = mock.Mock()
+            mock_post_search.text = search_html
+            mock_post_search.raise_for_status = mock.Mock()
+
+            mock_get_detail = mock.Mock()
+            mock_get_detail.text = charge_html
+            mock_get_detail.raise_for_status = mock.Mock()
+            mock_get_detail.url = "https://example.com/inmatedet.asp?Booknum=12345"
 
             session = MockSession.return_value
-            session.get.return_value = mock_get
-            session.post.return_value = mock_post
+
+            def _get(url, **kwargs):
+                if "JailRoster.csv" in url:
+                    return mock.Mock(status_code=404)
+                if "inmatedet" in url:
+                    return mock_get_detail
+                return mock_get
+
+            session.get.side_effect = _get
+            session.post.side_effect = [mock_post_roster, mock_post_search]
 
             records = fetch_bookings(
                 "https://example.com/roster",
@@ -333,12 +386,9 @@ class YellowstoneFetcherTests(unittest.TestCase):
             )
 
         self.assertEqual(len(records), 1)
-        self.assertEqual(
-            records[0].charges_summary,
-            "Charge details available on the official Yellowstone County inmate page.",
-        )
-        # Ensure no search POST was made for charge lookup
-        self.assertEqual(session.post.call_count, 1)  # Only the roster POST
+        self.assertIn("Criminal Endangerment", records[0].charges_summary)
+        # Roster POST plus one name-search POST; the detail page is a GET.
+        self.assertEqual(session.post.call_count, 2)
 
 
 if __name__ == "__main__":

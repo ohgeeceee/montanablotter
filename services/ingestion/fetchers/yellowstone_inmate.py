@@ -13,13 +13,17 @@ import html
 import logging
 import os
 import re
+import threading
 import time
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Iterable
-from urllib.parse import urljoin
+from urllib.parse import unquote, urljoin
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +36,7 @@ _BROWSER_UA = (
 SHERIFF_URL = "https://www.yellowstonecountymt.gov/sheriff/"
 DEFAULT_ROSTER_URL = "https://www.yellowstonecountymt.gov/Sheriff/Detention/dcsearch.asp"
 YELLOWSTONE_CHARGE_LOOKBACK_DAYS = 7
+YELLOWSTONE_MAX_WORKERS = max(1, int(os.getenv("MB_YELLOWSTONE_MAX_WORKERS", "4")))
 
 _WORDS = {
     "zero": 0,
@@ -110,7 +115,12 @@ def _fetch_via_browser(roster_url: str) -> list[YellowstoneRecord]:
     """
     from playwright.sync_api import sync_playwright
 
-    chrome = os.getenv("MB_PLAYWRIGHT_EXECUTABLE_PATH", "/usr/bin/google-chrome")
+    chrome = os.getenv("MB_PLAYWRIGHT_EXECUTABLE_PATH") or "/usr/bin/google-chrome"
+    if not os.path.exists(chrome):
+        for candidate in ("/usr/bin/google-chrome", "/snap/bin/chromium"):
+            if os.path.exists(candidate):
+                chrome = candidate
+                break
     launch_kwargs: dict = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage"]}
     if chrome and os.path.exists(chrome):
         launch_kwargs["executable_path"] = chrome
@@ -253,7 +263,8 @@ def _parse_roster_csv(csv_text: str, source_url: str) -> list[YellowstoneRecord]
 
 def _fetch_yellowstone_roster_csv(source_url: str) -> list[YellowstoneRecord]:
     """Fetch the county-published roster CSV. Returns [] when unavailable."""
-    base = (source_url or "").split("/sheriff/")[0].rstrip("/")
+    match = re.split(r"/sheriff/", source_url, maxsplit=1, flags=re.IGNORECASE)
+    base = match[0].rstrip("/") if match else (source_url or "").rstrip("/")
     candidates = [
         f"{base}/sheriff/detention/JailRoster/JailRoster.csv",
         f"{base}/Sheriff/Detention/JailRoster/JailRoster.csv",
@@ -426,6 +437,240 @@ def discover_roster_url(sheriff_url: str = SHERIFF_URL) -> str | None:
     return None
 
 
+def _yellowstone_record_from_row(row: dict, roster_url: str) -> YellowstoneRecord:
+    last_name = (row.get("last_name") or "").strip()
+    first_name = (row.get("first_name") or "").strip()
+    middle_name = (row.get("middle_name") or "").strip()
+    person_name = ", ".join(
+        [
+            last_name.title(),
+            " ".join(
+                part.title() for part in [first_name, middle_name] if part
+            ),
+        ]
+    )
+    booking_number = (row.get("jacket_number") or "").strip()
+    booking_at = _normalize_datetime(f"{row.get('booking_date') or ''} 12:00 AM")
+    return YellowstoneRecord(
+        source_record_id=(
+            f"yellowstone:{booking_number}:{booking_at or ''}"
+            if booking_number
+            else f"yellowstone:{person_name.lower().replace(' ', '-')}"
+        ),
+        person_name=person_name.strip(),
+        booking_number=booking_number,
+        booking_at=booking_at,
+        charges_summary=(
+            "Charge details available on the official Yellowstone County inmate page."
+        ),
+        source_url=roster_url,
+    )
+
+
+def _yellowstone_build_session(roster_url: str) -> requests.Session:
+    session = requests.Session()
+    adapter = HTTPAdapter(
+        max_retries=Retry(
+            total=2,
+            backoff_factor=0.5,
+            status_forcelist=(502, 503, 504),
+            allowed_methods=None,
+        )
+    )
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    session.headers.update(
+        {
+            "User-Agent": (
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            ),
+            "Accept-Language": "en-US,en;q=0.9",
+            "Referer": roster_url,
+        }
+    )
+    return session
+
+
+def _fetch_yellowstone_roster_html(roster_url: str) -> list[YellowstoneRecord] | None:
+    """Fetch the full-roster table through the ASP form, solving its math prompt.
+
+    Returns None when the page cannot be read (browser-only challenge), in which
+    case the caller falls back to the headless-browser path.
+    """
+    session = _yellowstone_build_session(roster_url)
+    try:
+        page_html = session.get(roster_url, timeout=45).text
+        answer = _solve_prompt(page_html)
+        token = _extract_csrf_token(page_html)
+    except Exception:
+        return None
+
+    post_data = {"ViewFullRoster": "True", "Answer": answer, "action": "Search"}
+    if token:
+        post_data["csrfToken"] = token
+    try:
+        response = session.post(roster_url, data=post_data, timeout=45)
+        response.raise_for_status()
+        roster_rows = _parse_full_roster(response.text)
+    except requests.RequestException:
+        return None
+    if not roster_rows:
+        logger.warning("No Yellowstone roster rows found")
+        return []
+    return [_yellowstone_record_from_row(row, roster_url) for row in roster_rows]
+
+
+def _extract_csrf_token(page_html: str) -> str:
+    """Read the csrfToken the county's page injects into its form via JS."""
+    match = re.search(r"i\.value\s*=\s*'([0-9a-f]{64})'", page_html)
+    if match:
+        return match.group(1)
+    match = re.search(
+        r'name="csrfToken"[^>]*value="([^"]+)"', page_html, re.IGNORECASE
+    )
+    return match.group(1) if match else ""
+
+
+def _yellowstone_credentials(session: requests.Session, roster_url: str) -> tuple[str, str]:
+    last_exc: Exception | None = None
+    for attempt in range(2):
+        try:
+            page_html = session.get(roster_url, timeout=45).text
+            return _solve_prompt(page_html), _extract_csrf_token(page_html)
+        except Exception as exc:
+            last_exc = exc
+            time.sleep(1.0 * (attempt + 1))
+    raise RuntimeError(f"Yellowstone credentials fetch failed: {last_exc}")
+
+
+def _yellowstone_search_name(person_name: str) -> str:
+    """Build the uppercase 'LAST, First' value the ASP search expects."""
+    if "," in person_name:
+        last, rest = person_name.split(",", 1)
+        parts = rest.split()
+        first = parts[0] if parts else ""
+        return f"{last.strip().upper()}, {first.strip().upper()}"
+    return person_name.strip().upper()
+
+
+_YELLOWSTONE_THREAD_LOCAL = threading.local()
+
+
+def _yellowstone_worker_session(roster_url: str) -> requests.Session:
+    session = getattr(_YELLOWSTONE_THREAD_LOCAL, "session", None)
+    if session is None:
+        session = _yellowstone_build_session(roster_url)
+        answer, token = _yellowstone_credentials(session, roster_url)
+        _YELLOWSTONE_THREAD_LOCAL.session = session
+        _YELLOWSTONE_THREAD_LOCAL.answer = answer
+        _YELLOWSTONE_THREAD_LOCAL.token = token
+    return session
+
+
+def _yellowstone_enrich_record(
+    record: YellowstoneRecord,
+    roster_url: str,
+    directory: str,
+) -> YellowstoneRecord:
+    try:
+        return _yellowstone_enrich_record_impl(record, roster_url, directory)
+    except Exception as exc:
+        logger.warning(
+            "Yellowstone charge enrichment failed for %s: %s",
+            record.person_name,
+            exc,
+        )
+        # Drop the worker's session so the next record starts from a clean
+        # form instead of reusing a session the county has already expired.
+        _YELLOWSTONE_THREAD_LOCAL.session = None
+        return record
+
+
+def _yellowstone_enrich_record_impl(
+    record: YellowstoneRecord,
+    roster_url: str,
+    directory: str,
+) -> YellowstoneRecord:
+    session = _yellowstone_worker_session(roster_url)
+    answer = _YELLOWSTONE_THREAD_LOCAL.answer
+    token = _YELLOWSTONE_THREAD_LOCAL.token
+    search_name = _yellowstone_search_name(record.person_name)
+    detail_url: str | None = None
+
+    for _ in range(2):
+        try:
+            response = session.post(
+                roster_url,
+                data={
+                    "InmateName": search_name,
+                    "BookingDate": "",
+                    "Answer": answer,
+                    "action": "Search",
+                    "csrfToken": token,
+                },
+                timeout=45,
+            )
+            rows = _parse_search_result(response.text, directory)
+        except requests.RequestException as exc:
+            logger.warning("Yellowstone charge search failed for %s: %s", record.person_name, exc)
+            rows = []
+        if rows:
+            detail_url = rows[0].get("detail_url")
+            break
+        answer, token = _yellowstone_credentials(session, roster_url)
+        _YELLOWSTONE_THREAD_LOCAL.answer = answer
+        _YELLOWSTONE_THREAD_LOCAL.token = token
+
+    if not detail_url:
+        return record
+
+    try:
+        detail = session.get(detail_url, timeout=45, headers={"Referer": directory})
+        detail.raise_for_status()
+        charges = _parse_charges(detail.text)
+        if "official Yellowstone" not in charges:
+            booking_number = record.booking_number
+            booknum_match = re.search(r"Booknum=([^&]+)", detail_url)
+            if booknum_match:
+                booking_number = unquote(booknum_match.group(1))
+            return replace(
+                record,
+                charges_summary=charges,
+                source_url=detail_url,
+                booking_number=booking_number,
+            )
+    except requests.RequestException as exc:
+        logger.warning("Yellowstone charge detail failed for %s: %s", record.person_name, exc)
+    return record
+
+
+def _enrich_yellowstone_charges(
+    records: list[YellowstoneRecord],
+    roster_url: str,
+    *,
+    max_charge_lookups: int,
+    request_delay_seconds: float,
+) -> list[YellowstoneRecord]:
+    directory = roster_url[: roster_url.rfind("/") + 1]
+    pairs = list(enumerate(records))
+    if max_charge_lookups:
+        pairs = pairs[:max_charge_lookups]
+
+    def work(indexed: tuple[int, YellowstoneRecord]) -> tuple[int, YellowstoneRecord]:
+        index, record = indexed
+        enriched = _yellowstone_enrich_record(record, roster_url, directory)
+        if request_delay_seconds:
+            time.sleep(request_delay_seconds)
+        return index, enriched
+
+    workers = min(YELLOWSTONE_MAX_WORKERS, len(pairs))
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        results = list(executor.map(work, pairs))
+    results.sort(key=lambda item: item[0])
+    return [record for _, record in results]
+
+
 def fetch_bookings(
     source_url: str | None = None,
     *,
@@ -451,125 +696,23 @@ def fetch_bookings(
 
     # Primary: the county publishes the roster as CSV — stable, complete and
     # free of the WAF/bot-check that the HTML search form enforces.
-    csv_records = _fetch_yellowstone_roster_csv(roster_url)
-    if csv_records:
-        return csv_records
-
-    session = requests.Session()
-    # The county's WAF rejects non-browser user agents with 403; a real Chrome
-    # UA is required for both the roster page and the search POST.
-    session.headers.update(
-        {
-            "User-Agent": (
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-            ),
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.9",
-            "Referer": roster_url,
-        }
-    )
-
-    try:
-        page_html = session.get(roster_url, timeout=45).text
-        token_match = re.search(
-            r'<input[^>]*name="csrfToken"[^>]*value="([^"]+)"', page_html, re.IGNORECASE
-        )
-        if "csrfToken" in page_html and not token_match:
-            # The token is injected client-side by script; requests cannot see it.
-            raise _BrowserRequired("csrfToken injected by JavaScript")
-        answer = _solve_prompt(page_html)
-    except _BrowserRequired:
-        return _fetch_via_browser(roster_url)
-
-    post_data = {
-        "ViewFullRoster": "True",
-        "Answer": answer,
-        "action": "Search",
-    }
-    if token_match:
-        post_data["csrfToken"] = token_match.group(1)
-
-    response = session.post(roster_url, data=post_data, timeout=45)
-    response.raise_for_status()
-    roster_rows = _parse_full_roster(response.text)
-
-    if not roster_rows:
+    records = _fetch_yellowstone_roster_csv(roster_url)
+    if not records:
+        records = _fetch_yellowstone_roster_html(roster_url)
+        if records is None:
+            try:
+                return _fetch_via_browser(roster_url)
+            except Exception as exc:
+                logger.warning("Yellowstone browser fallback failed: %s", exc)
+                return []
+    if not records:
         logger.warning("No Yellowstone roster rows found")
         return []
-
-    records: list[YellowstoneRecord] = []
-    base_path = roster_url.rsplit("/", 1)[0]
-
-    for idx, row in enumerate(roster_rows):
-        last_name = (row.get("last_name") or "").strip()
-        first_name = (row.get("first_name") or "").strip()
-        middle_name = (row.get("middle_name") or "").strip()
-        person_name = ", ".join(
-            [
-                last_name.title(),
-                " ".join(
-                    part.title()
-                    for part in [first_name, middle_name]
-                    if part
-                ),
-            ]
-        )
-        booking_number = (row.get("jacket_number") or "").strip()
-        booking_at = _normalize_datetime(f"{row.get('booking_date') or ''} 12:00 AM")
-        detail_url: str | None = None
-        charge_summary = (
-            "Charge details available on the official Yellowstone County inmate page."
-        )
-
-        if fetch_charges and (max_charge_lookups == 0 or idx < max_charge_lookups):
-            if _should_fetch_yellowstone_charge_detail(booking_at):
-                try:
-                    search_name = f"{last_name}, {first_name}"
-                    if middle_name:
-                        search_name += f" {middle_name}"
-                    search_resp = session.post(
-                        roster_url,
-                        data={
-                            "ViewFullRoster": "",
-                            "InmateName": search_name,
-                            "BookingDate": "",
-                            "action": "Search",
-                        },
-                        timeout=45,
-                    )
-                    search_resp.raise_for_status()
-                    search_results = _parse_search_result(search_resp.text, base_path)
-                    if search_results:
-                        detail_url = search_results[0].get("detail_url")
-                        if detail_url:
-                            detail_resp = session.get(detail_url, timeout=45)
-                            detail_resp.raise_for_status()
-                            charge_summary = _parse_charges(detail_resp.text)
-                            booknum_match = re.search(r"Booknum=([^&]+)", detail_url)
-                            if booknum_match:
-                                booking_number = booknum_match.group(1)
-                except Exception as exc:
-                    logger.warning(
-                        "Charge lookup failed for %s: %s", person_name, exc
-                    )
-
-        records.append(
-            YellowstoneRecord(
-                source_record_id=(
-                    detail_url
-                    if detail_url
-                    else f"yellowstone:{booking_number or person_name.lower().replace(' ', '-')}"
-                ),
-                person_name=person_name.strip(),
-                booking_number=booking_number,
-                booking_at=booking_at,
-                charges_summary=charge_summary,
-                source_url=detail_url or roster_url,
-            )
-        )
-
-        if fetch_charges and (max_charge_lookups == 0 or idx < max_charge_lookups):
-            time.sleep(request_delay_seconds)
-
-    return records
+    if not fetch_charges:
+        return records
+    return _enrich_yellowstone_charges(
+        records,
+        roster_url,
+        max_charge_lookups=max_charge_lookups,
+        request_delay_seconds=request_delay_seconds,
+    )

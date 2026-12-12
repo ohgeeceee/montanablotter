@@ -125,7 +125,9 @@ class MissoulaInmateParserTests(unittest.TestCase):
         )
         self.assertTrue(_should_fetch_missoula_charge_detail(record))
 
-    def test_should_fetch_charge_detail_old(self) -> None:
+    def test_should_fetch_charge_detail_beyond_old_lookback(self) -> None:
+        # Missoula enrichment is no longer time-boxed: every roster row gets a
+        # charge lookup, including long-serving inmates.
         now = datetime.now()
         old = now - timedelta(days=90)
         record = JailBookingRecord(
@@ -136,7 +138,7 @@ class MissoulaInmateParserTests(unittest.TestCase):
             booking_at=old.strftime("%Y-%m-%d %H:%M:%S"),
             charges_summary="",
         )
-        self.assertFalse(_should_fetch_missoula_charge_detail(record))
+        self.assertTrue(_should_fetch_missoula_charge_detail(record))
 
     def test_should_fetch_charge_detail_no_date(self) -> None:
         record = JailBookingRecord(
