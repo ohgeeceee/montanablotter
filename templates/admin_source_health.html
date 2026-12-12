@@ -1,0 +1,213 @@
+{% extends "admin_base.html" %}
+
+{% macro pct(value) -%}
+{%- if value is none -%}&mdash;{%- else -%}{{ (value * 100)|round(0)|int }}%
+{%- endif -%}
+{%- endmacro %}
+
+{% macro status_badge(status) -%}
+  {%- set classes = {
+    'ok': 'bg-emerald-100 text-emerald-800',
+    'lagging': 'bg-sky-100 text-sky-800',
+    'incomplete': 'bg-amber-100 text-amber-900',
+    'degraded': 'bg-yellow-100 text-yellow-900',
+    'failing': 'bg-rose-100 text-rose-800',
+    'stale': 'bg-orange-100 text-orange-900',
+    'never_run': 'bg-slate-200 text-slate-800',
+    'no_data': 'bg-slate-100 text-slate-600',
+    'blocked': 'bg-purple-100 text-purple-900',
+    'disabled': 'bg-slate-100 text-slate-500',
+    'pending': 'bg-sky-100 text-sky-800'
+  } -%}
+  <span class="inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-black uppercase {{ classes.get(status, 'bg-slate-100 text-slate-700') }}">{{ status.replace('_', ' ') }}</span>
+{%- endmacro %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+            <p class="text-[11px] uppercase tracking-[0.18em] font-black text-blue-600">Operations</p>
+            <h1 class="text-3xl font-black text-slate-900 mt-2">Source Health &amp; Coverage</h1>
+            <p class="text-sm text-slate-500 mt-2">
+                Last new record per source, live HTTP status, and parsed-field completeness.
+                Alerts fire at 24h warning / 48h stale for county jail and blotter feeds,
+                and when completeness drops below its floor or falls sharply from its own baseline.
+            </p>
+        </div>
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+                <p class="text-[10px] uppercase tracking-[0.14em] font-black text-slate-500">Sources</p>
+                <p class="text-2xl font-black text-slate-900 mt-1">{{ dashboard.summary.source_count or 0 }}</p>
+            </div>
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                <p class="text-[10px] uppercase tracking-[0.14em] font-black text-emerald-700">Healthy</p>
+                <p class="text-2xl font-black text-emerald-950 mt-1">{{ dashboard.summary.ok or 0 }}</p>
+            </div>
+            <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                <p class="text-[10px] uppercase tracking-[0.14em] font-black text-amber-700">Attention</p>
+                <p class="text-2xl font-black text-amber-950 mt-1">{{ (dashboard.summary.stale or 0) + (dashboard.summary.incomplete or 0) + (dashboard.summary.failing or 0) + (dashboard.summary.never_run or 0) }}</p>
+            </div>
+            <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
+                <p class="text-[10px] uppercase tracking-[0.14em] font-black text-rose-700">Open Alerts</p>
+                <p class="text-2xl font-black text-rose-950 mt-1">{{ open_alerts|length }}</p>
+            </div>
+        </div>
+    </div>
+
+    {% if open_alerts %}
+    <section class="rounded-2xl border border-rose-200 bg-rose-50 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-rose-200 bg-rose-100/70">
+            <h2 class="text-lg font-black text-rose-900">Open Source-Health Alerts</h2>
+            <p class="text-sm text-rose-700 mt-1">
+                {{ open_alerts|length }} open alert{{ '' if open_alerts|length == 1 else 's' }}.
+                Reminders repeat every 24h until the source recovers.
+            </p>
+        </div>
+        <div class="divide-y divide-rose-200">
+            {% for alert in open_alerts %}
+            <div class="px-5 py-3">
+                <p class="text-sm font-black text-slate-900">{{ alert.source_key }} <span class="font-normal text-slate-500">· {{ alert.alert_kind.replace('_', ' ') }}</span></p>
+                <p class="text-xs text-slate-600 mt-1">{{ alert.summary }}</p>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    <form method="get" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_0.8fr_0.8fr_auto] items-end">
+            <div>
+                <label class="block text-[11px] uppercase tracking-[0.14em] font-black text-slate-500 mb-2">Search</label>
+                <input type="text" name="q" value="{{ q }}" placeholder="County, agency, source key, URL"
+                       class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-800">
+            </div>
+            <div>
+                <label class="block text-[11px] uppercase tracking-[0.14em] font-black text-slate-500 mb-2">Family</label>
+                <select name="family" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-800">
+                    <option value="all" {% if family_filter == 'all' %}selected{% endif %}>All families</option>
+                    {% for family in families %}
+                    <option value="{{ family }}" {% if family_filter == family %}selected{% endif %}>{{ family.replace('_', ' ') }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-[11px] uppercase tracking-[0.14em] font-black text-slate-500 mb-2">Status</label>
+                <select name="status" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-800">
+                    <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All statuses</option>
+                    {% for status in statuses %}
+                    <option value="{{ status }}" {% if status_filter == status %}selected{% endif %}>{{ status.replace('_', ' ') }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="flex items-center gap-3">
+                <button type="submit" class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white hover:bg-slate-800">Filter</button>
+                <a href="/admin/operations/source-health" class="text-sm font-bold text-slate-500 hover:text-slate-800">Reset</a>
+            </div>
+        </div>
+    </form>
+
+    {% if not dashboard.initialized %}
+    <section class="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+        <h2 class="text-lg font-black text-amber-900">No telemetry yet</h2>
+        <p class="text-sm text-amber-800 mt-1">
+            Run the collector once to populate per-source snapshots:
+            <code>venv/bin/python3 -m services.ops.source_health</code>
+        </p>
+    </section>
+    {% elif not entries %}
+    <section class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+        No sources match the current filters.
+    </section>
+    {% else %}
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-[0.12em] text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3 font-black">Source</th>
+                        <th class="px-4 py-3 font-black">Family</th>
+                        <th class="px-4 py-3 font-black">HTTP</th>
+                        <th class="px-4 py-3 font-black">Last new record</th>
+                        <th class="px-4 py-3 font-black">Rows</th>
+                        <th class="px-4 py-3 font-black">Completeness</th>
+                        <th class="px-4 py-3 font-black">Status</th>
+                        <th class="px-4 py-3 font-black">Alerts</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                {% for e in entries %}
+                    <tr class="hover:bg-slate-50/70 {{ 'bg-rose-50/40' if e.status in ['stale','failing','incomplete','never_run'] else '' }}">
+                        <td class="px-4 py-3 align-top">
+                            <p class="font-black text-slate-900">{{ e.name }}</p>
+                            <p class="text-xs text-slate-500">{{ e.county }}</p>
+                            <p class="text-[11px] text-slate-400 font-mono mt-1">{{ e.source_key }}</p>
+                        </td>
+                        <td class="px-4 py-3 align-top text-xs text-slate-600">{{ e.family.replace('_', ' ') }}</td>
+                        <td class="px-4 py-3 align-top">
+                            <span class="font-mono text-xs {{ 'text-rose-700' if e.http_status and e.http_status >= 500 else ('text-amber-700' if e.http_status and e.http_status >= 400 else 'text-emerald-700') }}">
+                                {{ e.http_status or '—' }}
+                            </span>
+                            {% if e.http_note %}<p class="text-[11px] text-slate-500 mt-1">{{ e.http_note }}</p>{% endif %}
+                        </td>
+                        <td class="px-4 py-3 align-top">
+                            <p class="font-mono text-xs">{{ e.last_new_record_at or 'never' }}</p>
+                            <p class="text-[11px] text-slate-500">
+                                {% if e.last_new_age_hours is not none %}{{ e.last_new_age_hours }}h ago{% else %}&mdash;{% endif %}
+                            </p>
+                        </td>
+                        <td class="px-4 py-3 align-top font-mono text-xs">
+                            {{ e.rows_total }}<span class="text-slate-400"> total</span>
+                            <br>
+                            {{ e.rows_recent }}<span class="text-slate-400"> recent</span>
+                        </td>
+                        <td class="px-4 py-3 align-top">
+                            {% if e.family == 'jail' %}
+                                <p class="text-xs text-slate-700">charges {{ pct(e.metrics.charges_known_rate | default(none)) }}</p>
+                                <p class="text-xs text-slate-700">names {{ pct(e.metrics.name_known_rate | default(none)) }}</p>
+                                <p class="text-[11px] text-slate-500">dates {{ pct(e.metrics.date_known_rate | default(none)) }} · agency {{ pct(e.metrics.agency_known_rate | default(none)) }}</p>
+                            {% elif e.family == 'blotter' %}
+                                <p class="text-xs text-slate-700">details {{ pct(e.metrics.details_known_rate | default(none)) }}</p>
+                                <p class="text-[11px] text-slate-500">incident type {{ pct(e.metrics.incident_type_known_rate | default(none)) }}</p>
+                            {% elif e.family == 'court' %}
+                                <p class="text-xs text-slate-700">charges {{ pct(e.metrics.charges_known_rate | default(none)) }}</p>
+                                <p class="text-xs text-slate-700">disposition {{ pct(e.metrics.disposition_known_rate | default(none)) }}</p>
+                                <p class="text-[11px] text-slate-500">defendant {{ pct(e.metrics.defendant_known_rate | default(none)) }}</p>
+                            {% else %}
+                                <p class="text-xs text-slate-500">No parsed rows yet</p>
+                            {% endif %}
+                            {% if e.issues %}
+                                <p class="text-[11px] font-bold text-amber-800 mt-1">{{ e.issues|join('; ') }}</p>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 align-top">{{ status_badge(e.status) }}</td>
+                        <td class="px-4 py-3 align-top">
+                            {% set alerts = alerts_by_source.get(e.source_key, []) %}
+                            {% if alerts %}
+                                <span class="inline-flex flex-wrap gap-1">
+                                    {% for kind in alerts %}
+                                        <span class="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-black text-rose-800 uppercase">{{ kind.replace('_', ' ') }}</span>
+                                    {% endfor %}
+                                </span>
+                            {% else %}
+                            <span class="text-xs text-slate-400">—</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-black text-slate-900">How thresholds work</h2>
+        <ul class="mt-2 space-y-1 text-xs text-slate-600">
+            <li><strong>Stale:</strong> no new row for 48h (24h warning/lagging). County jail and blotter feeds use this; court feeds use 72h; code/civil/license registries use 168h because they are not daily.</li>
+            <li><strong>Incomplete:</strong> a completeness floor is missed (e.g. &lt;20% non-stubbed jail charges, &lt;80% blotter details) or the metric fell more than 25 points below its own 90-day median. Publishers that legitimately omit a field are tolerated until their own baseline drops.</li>
+            <li><strong>Failing:</strong> HTTP 5xx or a network/timeout error. 401/403 is recorded as bot-blocked and is treated as an external block, not a parser failure.</li>
+            <li><strong>Never run:</strong> enabled with no successful fetch and no rows. Coverage gaps in the slower registries are summarised in email but tracked individually here.</li>
+        </ul>
+    </section>
+</div>
+{% endblock %}

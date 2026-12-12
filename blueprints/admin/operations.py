@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sqlite3
+
 from datetime import datetime, timezone
 
 from flask import current_app, flash, jsonify, redirect, render_template, request, url_for
@@ -1156,3 +1158,61 @@ def admin_emails():
 @login_required
 def get_email_template(template_type):
     return redirect(url_for('admin.admin_email_ops'), code=301)
+
+
+@admin_bp.route('/operations/source-health')
+@login_required
+@require_role(*ADMIN_ACCESS_ROLES)
+def admin_source_health():
+    """Per-source freshness, HTTP status, and parsed-field completeness."""
+    from services.ops.source_health import build_dashboard
+
+    family_filter = (request.args.get('family') or 'all').strip().lower() or 'all'
+    status_filter = (request.args.get('status') or 'all').strip().lower() or 'all'
+    q = (request.args.get('q') or '').strip()[:120]
+
+    conn = get_db()
+    try:
+        dashboard = build_dashboard(conn)
+        entries = dashboard['entries']
+        if family_filter != 'all':
+            entries = [e for e in entries if e['family'] == family_filter]
+        if status_filter != 'all':
+            entries = [e for e in entries if e['status'] == status_filter]
+        if q:
+            needle = q.lower()
+            entries = [
+                e for e in entries
+                if needle in ' '.join(
+                    str(e.get(k) or '') for k in ('name', 'county', 'family', 'source_key', 'status')
+                ).lower()
+            ]
+        try:
+            open_alerts = conn.execute(
+                """
+                SELECT source_key, alert_kind, state, summary, last_sent_at
+                FROM source_health_alerts
+                WHERE state = 'open'
+                ORDER BY source_key, alert_kind
+                """
+            ).fetchall()
+        except sqlite3.DatabaseError:
+            open_alerts = []
+        alerts_by_source: dict[str, list[str]] = {}
+        for alert in open_alerts:
+            alerts_by_source.setdefault(alert['source_key'], []).append(alert['alert_kind'])
+    finally:
+        conn.close()
+
+    return render_template(
+        'admin_source_health.html',
+        dashboard=dashboard,
+        entries=entries,
+        open_alerts=open_alerts,
+        alerts_by_source=alerts_by_source,
+        family_filter=family_filter,
+        status_filter=status_filter,
+        q=q,
+        families=['jail', 'blotter', 'court', 'code_violations', 'civil_filings', 'license_sanctions'],
+        statuses=['ok', 'lagging', 'incomplete', 'degraded', 'failing', 'stale', 'never_run', 'no_data', 'blocked', 'disabled', 'pending'],
+    )

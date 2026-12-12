@@ -75,6 +75,13 @@ BASH_ENV=/opt/montanablotter/.env
 # an hour at :05 and :35.
 5,35 * * * * /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name meeting_source_alerts --log /opt/montanablotter/logs/meeting_source_alerts.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.alerts.meetings
 
+# Source-health telemetry: snapshot per-source last-new-record, HTTP status and
+# parsed-field completeness every 6 hours. The collector throttles HTTP probes
+# per family (jail 6h, everything else 24h). The alert job evaluates the fresh
+# snapshot and opens/reminds/resolves source_health_alerts (email + admin page).
+6,36 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name source_health_probe --log /opt/montanablotter/logs/source_health_probe.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.ops.source_health
+7,37 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name source_health_alerts --log /opt/montanablotter/logs/source_health_alerts.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.alerts.source_health
+
 # --- Re-enabled 2026-06-11 (was disabled on/after 2026-06-05) ---
 # All four entries below are wrapped in nice -n 19 ionice -c 3 to keep
 # them from competing with the web app for CPU/IO. They are offset on
@@ -282,3 +289,7 @@ BASH_ENV=/opt/montanablotter/.env
 # prospects. Marks replied/bounced (terminal for both cadences), logs to
 # outreach_replies, and emails the deal inbox. Every 6h.
 0 */6 * * * cd /opt/montanablotter && ./venv/bin/python3 services/outreach/reply_check.py >> logs/outreach_reply_check.log 2>&1
+
+# Ephemeral PDF poller — hash-check WordPress/DocumentCenter sources and ingest
+# new PDFs before they expire (Roosevelt roster snapshot; Whitefish 7-day logs).
+25 6 * * * /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python /opt/montanablotter/job_runner.py --name ephemeral_pdf_poller --log /opt/montanablotter/logs/ephemeral_pdf_poller.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python -m services.ingestion.ephemeral_poller --source all

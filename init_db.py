@@ -1927,6 +1927,59 @@ def migrate():
         'ON ingestion_source_alerts(updated_at)'
     )
 
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS source_health_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_key TEXT NOT NULL,
+            family TEXT NOT NULL,
+            county TEXT NOT NULL,
+            name TEXT NOT NULL,
+            source_url TEXT,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL,
+            last_new_record_at TEXT,
+            last_fetch_at TEXT,
+            created_at TEXT,
+            last_error TEXT,
+            http_status INTEGER,
+            http_note TEXT,
+            rows_total INTEGER NOT NULL DEFAULT 0,
+            rows_recent INTEGER NOT NULL DEFAULT 0,
+            metrics_json TEXT NOT NULL DEFAULT '{}',
+            issues_json TEXT NOT NULL DEFAULT '[]',
+            checked_at TEXT NOT NULL
+        )
+    ''')
+    cursor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_source_health_snapshots_key '
+        'ON source_health_snapshots(source_key, id)'
+    )
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS source_health_alerts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_key TEXT NOT NULL,
+            alert_kind TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'open',
+            name TEXT NOT NULL DEFAULT '',
+            county TEXT NOT NULL DEFAULT '',
+            summary TEXT,
+            first_detected_at TEXT DEFAULT (datetime('now')),
+            last_detected_at TEXT DEFAULT (datetime('now')),
+            last_sent_at TEXT,
+            resolved_at TEXT,
+            created_at TEXT DEFAULT (datetime('now')),
+            updated_at TEXT DEFAULT (datetime('now'))
+        )
+    ''')
+    cursor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_source_health_alerts_open '
+        'ON source_health_alerts(source_key, alert_kind, state)'
+    )
+    cursor.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_source_health_alerts_open_unique '
+        "ON source_health_alerts(source_key, alert_kind) WHERE state = 'open'"
+    )
+
     try:
         cursor.execute('ALTER TABLE blotters ADD COLUMN source_document_id INTEGER')
         print('✅ Added source_document_id column to blotters')
