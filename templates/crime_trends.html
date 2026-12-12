@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MTIBRS Crime Trends &amp; Clearance Rates — MontanaBlotter.com</title>
+<meta name="description" content="Montana county violent- and property-crime counts and clearance rates from the FBI's MTIBRS/NIBRS data, 2016–2025.">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#0b0f19;--panel:#121827;--panel-2:#172033;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--good:#34d399;--warn:#fbbf24;--bad:#f87171;--border:#1e293b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+header{background:var(--panel);border-bottom:1px solid var(--border);padding:14px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:18px;font-weight:650}
+header h1 span{color:var(--accent)}
+header .nav-links{display:flex;gap:14px;margin-left:auto;font-size:13px;flex-wrap:wrap}
+.container{max-width:1180px;margin:0 auto;padding:24px 20px 48px;display:flex;flex-direction:column;gap:22px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px}
+.card h2{font-size:16px;margin-bottom:4px}
+.card .sub{font-size:13px;color:var(--muted);margin-bottom:16px}
+.note{font-size:12.5px;color:var(--muted)}
+.note strong{color:var(--text)}
+.note ul{margin:8px 0 0 18px}
+.note li{margin:4px 0}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+select,button{font:inherit}
+select{background:var(--panel-2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 10px;min-width:220px}
+.btn{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer}
+.btn.active{background:var(--accent);border-color:var(--accent);color:#06202e;font-weight:700}
+.btn:hover:not(.active){border-color:var(--accent);color:var(--text)}
+.grid{display:grid;grid-template-columns:2fr 1fr;gap:22px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.chart-box{position:relative;height:340px}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600;font-size:12px;position:sticky;top:0;background:var(--panel)}
+tbody tr:hover{background:var(--panel-2)}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;border:1px solid var(--border);color:var(--muted)}
+.pill.good{color:var(--good);border-color:#1f4b3d}
+.pill.warn{color:var(--warn);border-color:#4b3b1f}
+.pill.bad{color:var(--bad);border-color:#4b2323}
+.empty{color:var(--muted);padding:24px 0;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>MTIBRS <span>Crime Trends &amp; Clearance Rates</span></h1>
+  <div class="nav-links">
+    <a href="/crime-data">Blotter Crime Data</a>
+    <a href="/crime-atlas">Crime Atlas</a>
+    <a href="/">← Home</a>
+  </div>
+</header>
+
+<div class="container">
+
+  <div class="card">
+    <h2>County crime counts and clearance rates, 2016–2025</h2>
+    <p class="sub">Aggregated from the FBI Crime Data Explorer's publication of Montana's MTIBRS/NIBRS agency reports. Choose a county and a crime category.</p>
+    <div class="controls">
+      <label for="countySelect" class="small muted">County</label>
+      <select id="countySelect"><option value="">Loading counties…</option></select>
+      <span class="small muted" style="margin-left:8px">Category</span>
+      <button class="btn active" data-offense="all">Combined index crimes</button>
+      <button class="btn" data-offense="violent">Violent</button>
+      <button class="btn" data-offense="property">Property</button>
+    </div>
+    <div class="grid">
+      <div class="chart-box"><canvas id="trendChart"></canvas></div>
+      <div>
+        <h2 id="selectedTitle">Select a county</h2>
+        <p class="sub" id="selectedSub">Counts are offenses reported to law enforcement; clearances are offenses cleared.</p>
+        <div id="selectedSummary"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Selected county, year by year</h2>
+    <p class="sub">Clearance rate = clearances ÷ reported offenses. A rate above 100% means reported clearances exceeded reported offenses in that year; it is capped for display and flagged.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Year</th><th>Offenses</th><th>Clearances</th><th>Clearance rate</th><th>Agencies reporting</th></tr></thead>
+        <tbody id="selectedTable"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>All counties</h2>
+    <p class="sub">Latest year (<span id="latestYear">2025</span>) and the change from 2016, combined violent and property index crimes.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>County</th><th>2025 offenses</th><th>2025 clearances</th><th>2025 clearance rate</th><th>2016 offenses</th><th>Change 2016–2025</th></tr></thead>
+        <tbody id="countyTable"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card note">
+    <h2>Data notes and limitations</h2>
+    <ul>
+      <li><strong>Source:</strong> FBI Crime Data Explorer, summarized agency series for Montana (MTIBRS/NIBRS). Retrieved 2016–2025 monthly actuals and rolled up to county-year totals.</li>
+      <li><strong>Coverage:</strong> 114 NIBRS-reporting agencies in 56 Montana counties (plus an agency with no specified county). Counties are shown when at least one agency reported; a zero is not evidence of zero crime.</li>
+      <li><strong>What counts:</strong> offenses are unique UCR/NIBRS offense codes reported to an agency, not arrests or incident counts. Clearances are offenses cleared, which may include clearances by other agencies or exceptional clearances.</li>
+      <li><strong>Rates:</strong> this page reports clearance rates (clearances ÷ offenses), not per-capita rates. Population-normalized rates require a separate population series and are not shown here.</li>
+      <li><strong>Breaks:</strong> Montana's transition to NIBRS and agency reporting changes can create level shifts; treat year-over-year changes cautiously, especially for small counties.</li>
+      <li><strong>Use of force:</strong> MBCC's Use-of-Force Data Collection is an agency submission form (email to MBCCData@mt.gov). MBCC does not publish a public use-of-force dataset, so this page deliberately shows no use-of-force numbers rather than infer them.</li>
+      <li><strong>Criminal Justice Data Warehouse:</strong> the SB 11 project pages are planning/documentation material; no public warehouse extract is published.</li>
+      <li>Data is refreshed by <code>scripts/ingest_fbi_cde.py</code>. Questions or a data correction: see the MBCC Statistical Analysis Center (mbcc@mt.gov).</li>
+    </ul>
+  </div>
+
+</div>
+
+<script>
+const YEARS_MIN = {{ years_min }};
+const YEARS_MAX = {{ years_max }};
+const state = { counties: [], selected: null, offense: "all", chart: null, countyTable: null };
+
+const fmt = (n) => Number.isFinite(n) ? n.toLocaleString("en-US") : "—";
+const pct = (n) => Number.isFinite(n) ? n.toFixed(1) + "%" : "—";
+
+function fillCountySelect(counties) {
+  const sel = document.getElementById("countySelect");
+  const params = new URLSearchParams(location.search);
+  const requested = (params.get("county") || "").toUpperCase();
+  sel.innerHTML = '<option value="">All counties / choose one</option>' +
+    counties.map(c => `<option value="${c.county}">${c.county}</option>`).join("");
+  if (requested && counties.some(c => c.county === requested)) {
+    sel.value = requested;
+  } else if (counties.length) {
+    sel.value = counties[0].county;
+  }
+  loadSelection(sel.value);
+}
+
+async function loadAll() {
+  const res = await fetch("/api/crime-trends");
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const data = await res.json();
+  state.counties = data.counties || [];
+  fillCountySelect(state.counties);
+  const latest = state.counties.length ? state.counties[0].latest_year : YEARS_MAX;
+  document.getElementById("latestYear").textContent = latest;
+  renderCountyTable(state.counties);
+}
+
+function renderCountyTable(counties) {
+  const tb = document.getElementById("countyTable");
+  if (!counties.length) {
+    tb.innerHTML = '<tr><td colspan="6" class="empty">No MTIBRS data has been ingested yet. Run scripts/ingest_fbi_cde.py to populate this page.</td></tr>';
+    return;
+  }
+  const sorted = [...counties].sort((a, b) => b.offenses - a.offenses);
+  tb.innerHTML = sorted.map(c => {
+    const change = c.change_10y == null ? "—" : (c.change_10y >= 0 ? "+" : "") + c.change_10y.toLocaleString("en-US");
+    const pill = c.clearance_rate_capped ? '<span class="pill warn">capped</span>' : "";
+    return `<tr>
+      <td>${c.county}</td>
+      <td>${fmt(c.offenses)}</td>
+      <td>${fmt(c.clearances)}</td>
+      <td>${pct(c.clearance_rate)} ${pill}</td>
+      <td>${fmt(c.first_year_offenses)}</td>
+      <td>${change}</td>
+    </tr>`;
+  }).join("");
+}
+
+function selectedSummary(selected) {
+  const el = document.getElementById("selectedSummary");
+  if (!selected) {
+    el.innerHTML = '<p class="empty">Choose a county to see its series.</p>';
+    return;
+  }
+  const series = selected.series;
+  const first = series[0], last = series[series.length - 1];
+  const totalOff = selected.total_offenses.toLocaleString("en-US");
+  const totalClr = selected.total_clearances.toLocaleString("en-US");
+  const overall = first && last ? (last.clearances / last.offenses * 100) : null;
+  el.innerHTML = `
+    <p class="small"><strong>${selected.county}</strong> · ${selected.offense === "all" ? "combined violent + property" : selected.offense}</p>
+    <p class="small muted">${first.year}–${last.year} total: ${fmt(totalOff)} offenses, ${fmt(totalClr)} clearances.</p>
+    <p class="small">Latest year (${last.year}): ${fmt(last.offenses)} offenses, ${fmt(last.clearances)} clearances, ${pct(last.clearance_rate)} clearance rate.</p>
+    <p class="small muted">Change ${first.year}–${last.year}: ${last.offenses - first.offenses >= 0 ? "+" : ""}${(last.offenses - first.offenses).toLocaleString("en-US")} offenses.</p>
+    ${first.clearance_rate_capped || last.clearance_rate_capped ? '<p class="small" style="color:var(--warn)">One or more years had more clearances than reported offenses; rates are capped at 100% for display.</p>' : ""}
+  `;
+}
+
+function renderSelected(selected) {
+  state.selected = selected;
+  document.getElementById("selectedTitle").textContent = selected ? selected.county : "Select a county";
+  document.getElementById("selectedSub").textContent = selected
+    ? `Counts are offenses reported to law enforcement; clearances are offenses cleared. Category: ${selected.offense === "all" ? "combined" : selected.offense}.`
+    : "Counts are offenses reported to law enforcement; clearances are offenses cleared.";
+  selectedSummary(selected);
+
+  const tb = document.getElementById("selectedTable");
+  if (!selected) {
+    tb.innerHTML = '<tr><td colspan="5" class="empty">Choose a county to see its series.</td></tr>';
+  } else {
+    tb.innerHTML = selected.series.map(s => `<tr>
+      <td>${s.year}</td>
+      <td>${fmt(s.offenses)}</td>
+      <td>${fmt(s.clearances)}</td>
+      <td>${pct(s.clearance_rate)} ${s.clearance_rate_capped ? '<span class="pill warn">capped</span>' : ""}</td>
+      <td>${s.agency_count}</td>
+    </tr>`).join("");
+  }
+
+  const canvas = document.getElementById("trendChart");
+  if (state.chart) { state.chart.destroy(); state.chart = null; }
+  if (!selected) {
+    const wrap = canvas.parentNode;
+    wrap.innerHTML = '<div class="empty">Choose a county to see its trend.</div>';
+    return;
+  }
+  wrap.innerHTML = '<canvas id="trendChart"></canvas>';
+  const ctx = document.getElementById("trendChart").getContext("2d");
+  const labels = selected.series.map(s => s.year);
+  state.chart = new Chart(ctx, {
+    data: {
+      labels,
+      datasets: [
+        {
+          type: "bar",
+          label: "Offenses",
+          data: selected.series.map(s => s.offenses),
+          backgroundColor: "rgba(56,189,248,0.55)",
+          borderColor: "rgba(56,189,248,1)",
+          borderWidth: 1,
+          yAxisID: "y",
+        },
+        {
+          type: "line",
+          label: "Clearance rate",
+          data: selected.series.map(s => s.clearance_rate),
+          borderColor: "#34d399",
+          backgroundColor: "#34d399",
+          tension: 0.25,
+          pointRadius: 3,
+          yAxisID: "y1",
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { labels: { color: "#94a3b8" } },
+        tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y ?? ctx.parsed.x}` } },
+      },
+      scales: {
+        x: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } },
+        y: { position: "left", ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" }, title: { display: true, text: "Offenses", color: "#94a3b8" } },
+        y1: { position: "right", beginAtZero: true, max: 100, ticks: { color: "#34d399", callback: (v) => v + "%" }, grid: { drawOnChartArea: false }, title: { display: true, text: "Clearance rate", color: "#34d399" } },
+      },
+    },
+  });
+}
+
+async function loadSelection(county) {
+  const params = new URLSearchParams();
+  if (county) params.set("county", county);
+  params.set("offense", state.offense);
+  const res = await fetch("/api/crime-trends?" + params.toString());
+  if (!res.ok) {
+    document.getElementById("selectedTable").innerHTML = '<tr><td colspan="5" class="empty">Failed to load data (HTTP ' + res.status + ').</td></tr>';
+    return;
+  }
+  const data = await res.json();
+  renderSelected(data.selected);
+}
+
+document.getElementById("countySelect").addEventListener("change", (e) => {
+  const county = e.target.value;
+  const url = new URL(location.href);
+  if (county) url.searchParams.set("county", county); else url.searchParams.delete("county");
+  history.replaceState({}, "", url);
+  loadSelection(county);
+});
+
+document.querySelectorAll("[data-offense]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-offense]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.offense = btn.dataset.offense;
+    loadSelection(document.getElementById("countySelect").value);
+  });
+});
+
+loadAll().catch(err => {
+  document.getElementById("countyTable").innerHTML = '<tr><td colspan="6" class="empty">Could not load crime data: ' + err.message + '</td></tr>';
+  document.getElementById("countySelect").innerHTML = '<option value="">Data unavailable</option>';
+});
+</script>
+</body>
+</html>

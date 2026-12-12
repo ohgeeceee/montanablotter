@@ -49,6 +49,7 @@ from blueprints.license_sanctions import register_license_sanctions_blueprint
 from blueprints.sex_offender import register_sex_offender_blueprint
 from blueprints.public_salaries import register_public_salaries_blueprint
 from blueprints.government_spending import register_government_spending_blueprint
+from blueprints.crime_trends import register_crime_trends_blueprint
 from blueprints.watchdog import register_watchdog_blueprint
 from blueprints.api_lea import register_api_lea
 from blueprints.lea_panel import register_lea_panel
@@ -1301,6 +1302,7 @@ _SIGNIN_WALL_EXEMPT_PREFIXES = (
     # Public index / search surface
     '/crime-map',
     '/safety-scorecards',
+    '/crime-trends',
     # Public humor feed, read-only + PII-scrubbed
     '/funniest',
     '/funniest.json',
@@ -5782,6 +5784,7 @@ def inject_public_nav():
             'items': [
                 {'id': 'crime_atlas', 'href': '/crime-atlas', 'label': 'Crime Map'},
                 {'id': 'crime_data', 'href': '/crime-data', 'label': 'Crime Data'},
+                {'id': 'crime_trends', 'href': '/crime-trends', 'label': 'Crime Trends'},
                 {'id': 'data_center', 'href': '/datacenter', 'label': 'Data Center'},
                 {'id': 'county-coverage', 'href': '/county-coverage', 'label': 'Coverage'},
                 {'id': 'leaderboard', 'href': '/leaderboard', 'label': 'Leaderboard'},
@@ -14950,6 +14953,7 @@ register_license_sanctions_blueprint(app, get_db=get_db)
 register_sex_offender_blueprint(app, get_db=get_db)
 register_public_salaries_blueprint(app, get_db=get_db)
 register_government_spending_blueprint(app, get_db=get_db)
+register_crime_trends_blueprint(app, get_db=get_db)
 register_watchdog_blueprint(app)
 register_api_lea(app)
 register_lea_panel(app)
