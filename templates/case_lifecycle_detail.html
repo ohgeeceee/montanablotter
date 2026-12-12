@@ -1,0 +1,127 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = case.defendant_name or case.case_number or "Case lifecycle" %}
+{% set meta_description = "Public case lifecycle for " ~ (case.case_number or "this case") ~ " with filing, disposition, and any verified arrest or DOC record." %}
+{% set canonical_url = "https://mtblotter.com/case-lifecycles/" ~ case.id %}
+{% set active_nav = "case_lifecycles" %}
+
+{% block breadcrumb %}
+<span class="mx-2">/</span>
+<a href="/case-lifecycles" class="text-slate-500 hover:text-slate-800">Case Lifecycles</a>
+<span class="mx-2">/</span>
+<span class="text-slate-900 font-semibold">{{ case.case_number }}</span>
+{% endblock %}
+
+{% block hero %}
+<section class="public-hero">
+    <div class="public-hero__frame">
+        <div class="max-w-4xl">
+            <p class="public-eyebrow">Case lifecycle</p>
+            <h1 class="public-title public-title--medium mt-3 max-w-4xl">{{ case.defendant_name or "Unnamed defendant" }}</h1>
+            <p class="public-copy max-w-3xl">
+                {{ case.case_number or 'Case number unavailable' }}
+                {% if case.original_court %} · {{ case.original_court }}{% endif %}
+                {% if case.original_case_number %} · original {{ case.original_case_number }}{% endif %}
+            </p>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<main class="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+    <div class="grid gap-4 md:grid-cols-2 mb-8">
+        <section class="public-card p-5">
+            <h2 class="text-lg font-black text-slate-900">Court record</h2>
+            <dl class="mt-3 space-y-2 text-sm">
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Filed</dt><dd class="text-right font-semibold text-slate-900">{{ case.filed_date or '—' }}</dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Disposition</dt><dd class="text-right font-semibold text-slate-900">{{ case.disposition or '—' }}</dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Sentence date</dt><dd class="text-right font-semibold text-slate-900">{{ case.sentence_date or '—' }}</dd></div>
+            </dl>
+            {% if case.charges_text %}
+            <p class="mt-3 text-sm leading-6 text-slate-700"><span class="font-black text-slate-900">Charges:</span> {{ case.charges_text }}</p>
+            {% endif %}
+            {% if case.sentence_text %}
+            <p class="mt-2 text-sm leading-6 text-slate-700"><span class="font-black text-slate-900">Sentence:</span> {{ case.sentence_text }}</p>
+            {% endif %}
+            {% if case.source_url %}
+            <a href="{{ case.source_url }}" target="_blank" rel="noopener" class="mt-3 inline-block text-sm font-bold text-blue-700 hover:underline">Open source record →</a>
+            {% endif %}
+        </section>
+
+        <section class="public-card p-5">
+            <h2 class="text-lg font-black text-slate-900">Link evidence</h2>
+            {% if links %}
+            <ul class="mt-3 space-y-3 text-sm">
+                {% for link in links %}
+                <li class="rounded-lg border border-slate-200 p-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <p class="font-black text-slate-900">
+                            {% if link.booking_person_name %}{{ link.booking_person_name }}{% elif link.doc_id %}DOC {{ link.doc_id }}{% else %}Linked record{% endif %}
+                        </p>
+                        <span class="rounded-full px-2 py-1 text-[10px] font-black uppercase tracking-[0.16em]
+                            {% if link.status == 'verified' %}bg-emerald-50 text-emerald-800{% else %}bg-amber-50 text-amber-800{% endif %}">
+                            {{ link.status }}
+                        </span>
+                    </div>
+                    <p class="mt-1 text-slate-600">
+                        {% if link.booking_id %}Booking #{{ link.booking_id }} · {{ link.booking_county or 'county' }} County · {{ link.booking_at or 'date unknown' }}{% endif %}
+                        {% if link.doc_id %}DOC {{ link.doc_id }}{% if link.offender_status %} · {{ link.offender_status }}{% endif %}{% endif %}
+                    </p>
+                    <p class="mt-1 text-slate-700">Score {{ link.score }}/100 · confidence {{ link.confidence }}. {{ link.reasons }}</p>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="mt-3 text-sm leading-6 text-slate-700">
+                No booking or DOC record is linked to this case. A shared name alone is not treated as identity.
+            </p>
+            {% endif %}
+        </section>
+    </div>
+
+    <section class="public-card p-5 mb-8">
+        <h2 class="text-lg font-black text-slate-900">Timeline</h2>
+        {% if events %}
+        <ol class="mt-3 space-y-3">
+            {% for event in events %}
+            <li class="border-l-2 border-slate-300 pl-4">
+                <p class="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{{ event.event_date or 'date unknown' }} · {{ event.event_type }}</p>
+                <p class="font-semibold text-slate-900">{{ event.event_title }}</p>
+                {% if event.details %}<p class="mt-1 text-sm leading-6 text-slate-700">{{ event.details }}</p>{% endif %}
+                <p class="mt-1 text-[11px] uppercase tracking-[0.14em] text-slate-400">{{ event.source_type }} · {{ event.confidence }}</p>
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}
+        <p class="mt-3 text-sm leading-6 text-slate-700">
+            No timeline events have been created because no high-confidence booking or DOC link was verified.
+            The court record above is still public information.
+        </p>
+        {% endif %}
+    </section>
+
+    <section class="grid gap-4 md:grid-cols-2">
+        <div class="public-card p-5">
+            <h2 class="text-lg font-black text-slate-900">How to read this page</h2>
+            <ul class="mt-2 list-disc pl-5 text-sm leading-6 text-slate-700">
+                <li>Charges and allegations are not convictions.</li>
+                <li>A review link is a candidate, not a confirmed identity.</li>
+                <li>Source dates may reflect filing, booking, or sentencing dates as reported by the source.</li>
+                <li>Corrections: contact support before a record is treated as final.</li>
+            </ul>
+        </div>
+        <div class="public-card p-5">
+            <h2 class="text-lg font-black text-slate-900">Sources</h2>
+            <ul class="mt-2 space-y-2 text-sm">
+                <li>Court record: Montana court filing/opinion data.</li>
+                <li>Booking: county jail booking/roster data.</li>
+                <li>DOC: Montana Department of Corrections ConWeb offender search.</li>
+            </ul>
+            <p class="mt-3 text-sm text-slate-600">
+                Data is provided as public records. mtblotter.com does not provide legal advice.
+            </p>
+        </div>
+    </section>
+</main>
+{% endblock %}

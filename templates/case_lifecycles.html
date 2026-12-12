@@ -1,0 +1,180 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = "Case Lifecycles" %}
+{% set meta_description = "Arrest-to-disposition timelines for Montana cases, with explicit identity evidence, review status, and source links." %}
+{% set canonical_url = "https://mtblotter.com/case-lifecycles" %}
+{% set og_title = "Case Lifecycles | Montana Blotter" %}
+{% set og_description = meta_description %}
+{% set active_nav = "case_lifecycles" %}
+
+{% block extra_head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "name": "Montana Blotter Case Lifecycles",
+  "description": {{ meta_description | tojson }},
+  "url": {{ canonical_url | tojson }}
+}
+</script>
+{% endblock %}
+
+{% block breadcrumb %}
+<span class="mx-2">/</span>
+<span class="text-slate-900 font-semibold">Case Lifecycles</span>
+{% endblock %}
+
+{% block hero %}
+<section class="public-hero">
+    <div class="public-hero__frame">
+        <div class="max-w-4xl">
+            <p class="public-eyebrow">What Happened Next</p>
+            <h1 class="public-title public-title--medium mt-3 max-w-3xl">Arrest, charges, disposition, and any DOC record — with the evidence that links them.</h1>
+            <p class="public-copy max-w-3xl">
+                A shared name is a candidate, not a link. Each public lifecycle shows the score, the reasons, and the source records behind every step.
+            </p>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<main class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+    <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+        <div class="public-card p-4">
+            <p class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">Criminal cases</p>
+            <p class="mt-1 text-2xl font-black text-slate-900">{{ coverage.criminal_cases }}</p>
+        </div>
+        <div class="public-card p-4">
+            <p class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">Jail bookings</p>
+            <p class="mt-1 text-2xl font-black text-slate-900">{{ coverage.bookings }}</p>
+        </div>
+        <div class="public-card p-4">
+            <p class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">Verified lifecycles</p>
+            <p class="mt-1 text-2xl font-black text-slate-900">{{ coverage.verified_links }}</p>
+        </div>
+        <div class="public-card p-4">
+            <p class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">In review</p>
+            <p class="mt-1 text-2xl font-black text-slate-900">{{ coverage.review_links }}</p>
+        </div>
+    </section>
+
+    {% if verified %}
+    <section class="mb-10">
+        <div class="flex items-end justify-between gap-4 mb-4">
+            <div>
+                <h2 class="text-2xl font-black text-slate-900" style="font-family:'Playfair Display',Georgia,serif;">Verified lifecycles</h2>
+                <p class="mt-1 text-sm text-slate-600">High-confidence links only. Medium and low candidates stay out of public view.</p>
+            </div>
+        </div>
+        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {% for row in verified %}
+            <article class="public-card p-5">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="public-card__eyebrow">{{ row.original_court or 'Court' }}</p>
+                        <h2 class="mt-1 text-lg font-black leading-tight text-slate-900" style="font-family:'Playfair Display',Georgia,serif;">
+                            <a href="/case-lifecycles/{{ row.case_id }}" style="text-decoration:none; color:inherit;">{{ row.defendant_name }}</a>
+                        </h2>
+                    </div>
+                    <span class="rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] bg-emerald-50 text-emerald-800">
+                        Verified
+                    </span>
+                </div>
+                <p class="mt-3 text-sm text-slate-700">
+                    {{ row.case_number }}{% if row.original_case_number %} · original {{ row.original_case_number }}{% endif %}
+                    {% if row.disposition %}<br>Disposition: {{ row.disposition }}{% endif %}
+                </p>
+                <p class="mt-2 text-sm text-slate-600">
+                    {% if row.booking_person_name %}
+                    Booking: {{ row.booking_person_name }} · {{ row.booking_county }} County · {{ row.booking_at or 'date unknown' }}
+                    {% else %}
+                    No jail booking linked.
+                    {% endif %}
+                    {% if row.doc_id %}
+                    <br>DOC: {{ row.doc_id }}{% if row.offender_status %} · {{ row.offender_status }}{% endif %}
+                    {% endif %}
+                </p>
+                <details class="mt-3 text-sm text-slate-600">
+                    <summary class="cursor-pointer font-semibold">Evidence</summary>
+                    <p class="mt-1">Score {{ row.score }}/100. {{ row.reasons }}</p>
+                </details>
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+    {% else %}
+    <section class="public-card p-8 mb-10">
+        <h2 class="text-2xl font-black text-slate-900" style="font-family:'Playfair Display',Georgia,serif;">No verified lifecycles yet.</h2>
+        <p class="mt-3 text-sm leading-6 text-slate-700">
+            The current corpus has criminal cases and jail bookings, but the booking feed is current/recent rather than a historical arrest archive, and there is not enough identity evidence to publish a booking-to-case link.
+            Name-only candidates are kept in the review queue and are not shown as the same person.
+        </p>
+        <p class="mt-3 text-sm leading-6 text-slate-700">
+            What would change that: dates of birth on either side, a matching case/booking number, or charge + county + date evidence that clears the high-confidence threshold.
+        </p>
+    </section>
+    {% endif %}
+
+    <section>
+        <div class="flex items-end justify-between gap-4 mb-4">
+            <div>
+                <h2 class="text-2xl font-black text-slate-900" style="font-family:'Playfair Display',Georgia,serif;">Appeal dispositions without a verified arrest link</h2>
+                <p class="mt-1 text-sm text-slate-600">These cases have a public appellate record. The arrest leg is not verified, so no booking is asserted.</p>
+            </div>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead>
+                    <tr class="border-b border-slate-200 text-left text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">
+                        <th class="py-2 pr-4">Case</th>
+                        <th class="py-2 pr-4">Defendant</th>
+                        <th class="py-2 pr-4">Original court / case</th>
+                        <th class="py-2 pr-4">Disposition</th>
+                        <th class="py-2 pr-4">Charges</th>
+                        <th class="py-2">Link</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in unlinked %}
+                    <tr class="border-b border-slate-100 align-top">
+                        <td class="py-3 pr-4 font-semibold text-slate-900">{{ row.case_number }}</td>
+                        <td class="py-3 pr-4 text-slate-800">{{ row.defendant_name }}</td>
+                        <td class="py-3 pr-4 text-slate-600">{{ row.original_court or '—' }}<br><span class="text-slate-500">{{ row.original_case_number or '—' }}</span></td>
+                        <td class="py-3 pr-4 text-slate-700">{{ row.disposition or '—' }}</td>
+                        <td class="py-3 pr-4 text-slate-600">{{ row.charges_text or '—' }}</td>
+                        <td class="py-3">
+                            <a href="/case-lifecycles/{{ row.id }}" class="public-btn public-btn--secondary">Open case</a>
+                            {% if row.has_review %}<span class="ml-2 text-[11px] font-black uppercase tracking-[0.16em] text-amber-700">Review</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="py-6 text-center text-slate-500">No unlinked criminal cases.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="mt-10 grid gap-4 md:grid-cols-2">
+        <div class="public-card p-5">
+            <h2 class="text-lg font-black text-slate-900">How a link is verified</h2>
+            <ul class="mt-2 list-disc pl-5 text-sm leading-6 text-slate-700">
+                <li>Full name compatibility, including middle initials and suffixes.</li>
+                <li>Date of birth, when present on both sides.</li>
+                <li>County, filing/booking timing, and MCA/charge overlap.</li>
+                <li>An exact case or booking number, which overrides softer signals.</li>
+            </ul>
+        </div>
+        <div class="public-card p-5">
+            <h2 class="text-lg font-black text-slate-900">Privacy and accuracy</h2>
+            <ul class="mt-2 list-disc pl-5 text-sm leading-6 text-slate-700">
+                <li>Only high-confidence links are published; name-only matches stay in review.</li>
+                <li>No mugshots or unverified photos are attached to lifecycles.</li>
+                <li>Charges and allegations are not convictions; dispositions are shown as reported.</li>
+                <li>Corrections: contact support before a record is treated as final.</li>
+            </ul>
+        </div>
+    </section>
+</main>
+{% endblock %}
