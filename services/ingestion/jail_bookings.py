@@ -592,12 +592,18 @@ TRACKED_SOURCES = {
 }
 
 
+# Below this overlap between a snapshot and the current roster, treat the
+# fetch as possibly partial and skip release inference instead of mass-releasing.
+MIN_SNAPSHOT_OVERLAP = 0.5
+
+
 @dataclass
 class SyncStats:
     fetched_count: int = 0
     new_count: int = 0
     updated_count: int = 0
     missing_count: int = 0
+    skipped_release_count: int = 0
     sanitized_date_count: int = 0
     alert_candidates: list[dict[str, object]] = field(default_factory=list)
 
@@ -1741,24 +1747,40 @@ def _sync_records(
             }
         )
 
-    for row in existing_rows:
-        if row["source_record_id"] in seen_ids or int(row["is_current"] or 0) == 0:
-            continue
-        stats.missing_count += 1
-        if dry_run:
-            continue
-        conn.execute(
-            '''
-            UPDATE jail_bookings
-            SET booking_status = 'released',
-                is_current = 0,
-                release_at = COALESCE(release_at, ?),
-                last_seen_at = ?,
-                updated_at = ?
-            WHERE id = ?
-            ''',
-            (now_sql, now_sql, now_sql, row["id"]),
+    missing_rows = [
+        row
+        for row in existing_rows
+        if row["source_record_id"] not in seen_ids
+        and int(row["is_current"] or 0) == 1
+    ]
+    if current_existing_count and len(payload) < int(
+        current_existing_count * MIN_SNAPSHOT_OVERLAP
+    ):
+        stats.skipped_release_count = len(missing_rows)
+        logger.warning(
+            "Skipping release inference for %s: snapshot has %d of %d current "
+            "bookings (possible partial fetch)",
+            source["county_slug"],
+            len(payload),
+            current_existing_count,
         )
+    else:
+        for row in missing_rows:
+            stats.missing_count += 1
+            if dry_run:
+                continue
+            conn.execute(
+                '''
+                UPDATE jail_bookings
+                SET booking_status = 'released',
+                    is_current = 0,
+                    release_at = COALESCE(release_at, ?),
+                    last_seen_at = ?,
+                    updated_at = ?
+                WHERE id = ?
+                ''',
+                (now_sql, now_sql, now_sql, row["id"]),
+            )
 
     return stats
 
@@ -1936,6 +1958,11 @@ def _run_source(
         alert_summary = dispatch_felony_booking_alerts(conn, stats.alert_candidates)
         telegram_summary = dispatch_telegram_booking_alerts(conn, stats.alert_candidates)
     note = f"Fetched {stats.fetched_count} records from {source['county_name']}."
+    if stats.skipped_release_count:
+        note += (
+            f" Skipped release inference for {stats.skipped_release_count} possible "
+            "release(s) (partial snapshot)."
+        )
     if stats.alert_candidates:
         note += (
             f" Bondsman SMS matched={alert_summary['matched']} sent={alert_summary['sent']} "
@@ -2187,7 +2214,8 @@ def main() -> None:
     for county_slug, stats in results.items():
         print(
             f"{county_slug}: fetched={stats.fetched_count} new={stats.new_count} "
-            f"updated={stats.updated_count} missing={stats.missing_count}"
+            f"updated={stats.updated_count} missing={stats.missing_count} "
+            f"skipped_releases={stats.skipped_release_count}"
         )
 
 

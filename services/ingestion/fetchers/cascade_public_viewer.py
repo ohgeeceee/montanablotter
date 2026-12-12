@@ -35,7 +35,7 @@ MIN_EXPECTED_RECORDS = 100
 MAX_EXPECTED_RECORDS = 1000
 # The SharePoint viewer intermittently fails to mount; one bad render would
 # otherwise drop the entire county from a sweep.
-CASCADE_FETCH_ATTEMPTS = 2
+CASCADE_FETCH_ATTEMPTS = 3
 
 _DATE_RE = re.compile(r"\d{2}/\d{2}/\d{2}")
 _TIME_RE = re.compile(r"\d{2}:\d{2}")
@@ -218,11 +218,40 @@ def _validate_printed_date(tokens: list[OcrToken]) -> datetime:
     return printed
 
 
+def _open_embed_controls(page) -> None:
+    """Open the viewer's Embed control, retrying while the menu mounts.
+
+    The OneUp/OneDrive toolbar renders the overflow menu lazily; a single
+    fixed wait can miss it and surface as "did not expose an Embed control".
+    """
+    overflow = page.locator("#oneupCommandBarOverflow")
+    embed = page.locator("#embedCommand")
+    last_exc: Exception | None = None
+    for _ in range(3):
+        if page.is_closed():
+            raise RuntimeError(
+                "Cascade viewer page closed before the Embed control was ready"
+            )
+        try:
+            embed.first.wait_for(state="visible", timeout=10_000)
+            embed.first.click()
+            return
+        except Exception as exc:
+            last_exc = exc
+        try:
+            overflow.first.wait_for(state="visible", timeout=10_000)
+            overflow.first.click()
+        except Exception as exc:
+            last_exc = exc
+        page.wait_for_timeout(3_000)
+    raise RuntimeError(
+        "Cascade public viewer did not expose an Embed control: "
+        f"{last_exc}"
+    )
+
+
 def _extract_embed_url(page) -> str:
-    more = page.locator("#oneupCommandBarOverflow")
-    more.wait_for(state="visible", timeout=30_000)
-    more.click()
-    page.locator("#embedCommand").click()
+    _open_embed_controls(page)
     field = page.locator('input[value*="<iframe"], textarea')
     field.first.wait_for(state="visible", timeout=15_000)
     embed_code = unescape(field.first.input_value())
@@ -253,7 +282,7 @@ def _fetch_cascade_once(source_url: str, launch_kwargs: dict) -> list[JailBookin
                 raise RuntimeError("Cascade County public roster link was empty.")
 
             page.goto(share_url, wait_until="domcontentloaded", timeout=60_000)
-            page.wait_for_timeout(10_000)
+            page.wait_for_timeout(15_000)
             embed_url = _extract_embed_url(page)
             page.goto(embed_url, wait_until="domcontentloaded", timeout=60_000)
             page.wait_for_timeout(5_000)

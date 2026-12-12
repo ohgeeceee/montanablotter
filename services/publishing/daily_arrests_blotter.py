@@ -37,6 +37,23 @@ def _fetch_new_bookings(conn, since_iso: str) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def _fetch_recent_releases(conn, since_iso: str) -> list[dict]:
+    rows = conn.execute(
+        """
+        SELECT county_name, person_name, booking_number, booking_at,
+               COALESCE(release_at, last_seen_at) AS released_at
+        FROM jail_bookings
+        WHERE booking_status = 'released'
+          AND is_current = 0
+          AND COALESCE(release_at, last_seen_at) >= ?
+        ORDER BY released_at DESC
+        LIMIT 60
+        """,
+        (since_iso,),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def _fetch_recent_incidents(conn, since_iso: str) -> list[dict]:
     rows = conn.execute(
         """
@@ -52,11 +69,24 @@ def _fetch_recent_incidents(conn, since_iso: str) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def _build_prompt(bookings: list[dict], incidents: list[dict], date_label: str) -> str:
+def _build_prompt(
+    bookings: list[dict],
+    incidents: list[dict],
+    releases: list[dict],
+    date_label: str,
+) -> str:
     booking_lines = []
     for b in bookings[:80]:
         charges = b["charges_summary"] or "charges not listed"
         booking_lines.append(f"  - {b['county_name']}: {b['person_name']} — {charges[:100]}")
+
+    release_lines = []
+    for r in releases[:40]:
+        release_lines.append(
+            f"  - {r['county_name']}: {r['person_name']} "
+            f"(released {r['released_at']})"
+        )
+    releases_block = "\n".join(release_lines) if release_lines else "  (none)"
 
     incident_lines = []
     for i in incidents[:40]:
@@ -74,13 +104,17 @@ Write a ~400-word daily summary post titled "What Happened in Montana Overnight 
 Structure:
 1. One-paragraph lede summarizing overall activity statewide.
 2. County-by-county breakdown of notable new jail bookings (group by county, mention names and charge types — no full SSNs, DOBs, or home addresses).
-3. Two or three notable blotter incidents worth flagging.
-4. One closing sentence pointing readers to /arrests for the full live feed.
+3. A short, clearly labeled note on notable inferred releases (people who dropped out of a snapshot roster), using the inferred-release list only.
+4. Two or three notable blotter incidents worth flagging.
+5. One closing sentence pointing readers to /arrests for the full live feed.
 
 Tone: factual, journalistic, neutral. Great Falls / north-central MT audience.
 
 NEW JAIL BOOKINGS (last 24 hours):
 {bookings_block}
+
+RECENT JAIL RELEASES (inferred from snapshot gaps — no separate release log):
+{releases_block}
 
 RECENT BLOTTER INCIDENTS:
 {incidents_block}
@@ -122,16 +156,20 @@ def run():
 
     since_iso = (now_utc - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
     bookings = _fetch_new_bookings(conn, since_iso)
+    releases = _fetch_recent_releases(conn, since_iso)
     incidents = _fetch_recent_incidents(conn, since_iso)
 
-    print(f"[daily_arrests_blotter] bookings={len(bookings)} incidents={len(incidents)}")
+    print(
+        f"[daily_arrests_blotter] bookings={len(bookings)} "
+        f"releases={len(releases)} incidents={len(incidents)}"
+    )
 
-    if not bookings and not incidents:
+    if not bookings and not releases and not incidents:
         print("[daily_arrests_blotter] No new data — skipping post.")
         conn.close()
         return
 
-    prompt = _build_prompt(bookings, incidents, date_label)
+    prompt = _build_prompt(bookings, incidents, releases, date_label)
     body = _generate_body(prompt)
 
     if body is None:
@@ -146,6 +184,10 @@ def run():
             f"{c}: {n} booking{'s' if n != 1 else ''}"
             for c, n in sorted(county_counts.items())
         ]
+        release_lines = [
+            f"{r['county_name']}: {r['person_name']} (released {r['released_at']})"
+            for r in releases[:5]
+        ]
 
         # Include up to 5 notable incidents (incidents list already fetched above)
         incident_lines = []
@@ -158,7 +200,9 @@ def run():
 
         parts = [f"Montana jail bookings — {date_label}\n\n"]
         parts.append("\n".join(booking_lines))
-        parts.append(f"\n\nTotal new bookings: {len(bookings)}.")
+        parts.append(f"\n\nTotal new bookings: {len(bookings)}; inferred releases: {len(releases)}.")
+        if release_lines:
+            parts.append("\n\nRecent inferred releases:\n" + "\n".join(release_lines))
         if incident_lines:
             parts.append("\n\nRecent incidents:\n" + "\n".join(incident_lines))
         parts.append("\n\nSee /arrests for the full live feed.")
