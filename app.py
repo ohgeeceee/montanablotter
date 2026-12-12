@@ -10967,10 +10967,23 @@ def _jail_booking_map_counties(conn):
     return sorted(counties, key=lambda item: item['name'])
 
 
-def _jail_booking_public_context(conn, county_filter='', status_filter='current', q='', county_page=False):
+def _jail_booking_public_context(
+    conn,
+    county_filter='',
+    status_filter='current',
+    q='',
+    county_page=False,
+    date_filter='',
+):
     _sync_jail_booking_sources(conn)
     county_filter = (county_filter or '').strip().lower()
     q = (q or '').strip()[:120]
+    date_filter = (date_filter or '').strip()
+    if date_filter:
+        try:
+            datetime.strptime(date_filter, '%Y-%m-%d')
+        except ValueError:
+            date_filter = ''
     status_filter = (status_filter or 'current').strip().lower()
     if status_filter not in {'current', 'recent', 'released', 'all'}:
         status_filter = 'current'
@@ -11046,6 +11059,11 @@ def _jail_booking_public_context(conn, county_filter='', status_filter='current'
             ')'
         )
         params.extend([like, like, like, like, like])
+    if date_filter:
+        where.append(
+            "substr(COALESCE(jb.booking_at, jb.first_seen_at, jb.created_at), 1, 10) = ?"
+        )
+        params.append(date_filter)
 
     rows = conn.execute(
         f'''
@@ -11148,6 +11166,7 @@ def _jail_booking_public_context(conn, county_filter='', status_filter='current'
         'county_locked': bool(county_page and selected_source),
         'county_filter': county_filter,
         'status_filter': status_filter,
+        'date_filter': date_filter,
         'q': q,
         'page_title': page_title,
         'meta_description': meta_description,

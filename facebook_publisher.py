@@ -307,37 +307,51 @@ def queue_post(
     enqueue_source: str = "manual",
     custom_message: Optional[str] = None,
     link_url: Optional[str] = None,
+    image_url: Optional[str] = None,
+    dedupe_key: Optional[str] = None,
     conn: Optional[sqlite3.Connection] = None,
 ) -> Dict[str, Any]:
     if content_type not in ("blotter", "blog", "custom"):
         content_type = "blotter"
+    if content_type == "custom" and not post_id:
+        post_id = 0
     owns_conn = conn is None
     if owns_conn:
         conn = _connect_db()
     assert conn is not None
 
+    # Image attachments are supported for custom (and blotter) posts. Add the
+    # column on first use so older databases keep working.
+    queue_columns = {row[1] for row in conn.execute("PRAGMA table_info(facebook_post_queue)")}
+    if "image_url" not in queue_columns:
+        conn.execute("ALTER TABLE facebook_post_queue ADD COLUMN image_url TEXT")
+        conn.commit()
+
     try:
-        if content_type == "blotter":
-            if not post_id:
-                return {"ok": False, "error": "post_id_required_for_blotter"}
-            post = _fetch_post(conn, post_id)
-            if not post:
-                return {"ok": False, "error": "post_not_found"}
-            dedupe_key = f"facebook:blotter:{post_id}"
-        elif content_type == "blog":
-            if not blog_post_id:
-                return {"ok": False, "error": "blog_post_id_required_for_blog"}
-            blog_post = conn.execute(
-                "SELECT id, title, excerpt, body, slug, published FROM blog_posts WHERE id = ?",
-                (blog_post_id,),
-            ).fetchone()
-            if not blog_post:
-                return {"ok": False, "error": "blog_post_not_found"}
-            if not blog_post["published"]:
-                return {"ok": False, "error": "blog_post_not_published"}
-            dedupe_key = f"facebook:blog:{blog_post_id}"
-        else:  # custom
-            dedupe_key = f"facebook:custom:{hash((custom_message or '') + (link_url or ''))}"
+        if dedupe_key is None:
+            if content_type == "blotter":
+                if not post_id:
+                    return {"ok": False, "error": "post_id_required_for_blotter"}
+                post = _fetch_post(conn, post_id)
+                if not post:
+                    return {"ok": False, "error": "post_not_found"}
+                dedupe_key = f"facebook:blotter:{post_id}"
+            elif content_type == "blog":
+                if not blog_post_id:
+                    return {"ok": False, "error": "blog_post_id_required_for_blog"}
+                blog_post = conn.execute(
+                    "SELECT id, title, excerpt, body, slug, published FROM blog_posts WHERE id = ?",
+                    (blog_post_id,),
+                ).fetchone()
+                if not blog_post:
+                    return {"ok": False, "error": "blog_post_not_found"}
+                if not blog_post["published"]:
+                    return {"ok": False, "error": "blog_post_not_published"}
+                dedupe_key = f"facebook:blog:{blog_post_id}"
+            else:  # custom
+                dedupe_key = f"facebook:custom:{hash((custom_message or '') + (link_url or ''))}"
+        else:
+            dedupe_key = str(dedupe_key)
 
         existing = conn.execute(
             "SELECT id, status FROM facebook_post_queue WHERE dedupe_key = ?",
@@ -353,9 +367,10 @@ def queue_post(
                         enqueue_source = ?,
                         custom_message = COALESCE(?, custom_message),
                         link_url = COALESCE(?, link_url),
+                        image_url = COALESCE(?, image_url),
                         updated_at = datetime('now')
                 """
-                params: list = [enqueue_source, custom_message, link_url]
+                params: list = [enqueue_source, custom_message, link_url, image_url]
                 if scheduled_for:
                     update_sql += ", scheduled_for = ?"
                     params.append(scheduled_for)
@@ -370,12 +385,12 @@ def queue_post(
         insert_sql = """
             INSERT INTO facebook_post_queue
                 (content_type, post_id, blog_post_id, dedupe_key, status, custom_message,
-                 link_url, enqueue_source, scheduled_for, created_by_user_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+                 link_url, image_url, enqueue_source, scheduled_for, created_by_user_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
         """
         cursor = conn.execute(
             insert_sql,
-            (content_type, post_id, blog_post_id, dedupe_key, custom_message, link_url, enqueue_source, scheduled_for, created_by_user_id),
+            (content_type, post_id, blog_post_id, dedupe_key, custom_message, link_url, image_url, enqueue_source, scheduled_for, created_by_user_id),
         )
         if owns_conn:
             conn.commit()
@@ -468,6 +483,9 @@ def publish_queue_item(queue_id: int) -> Dict[str, Any]:
             conn.commit()
             return {"ok": False, "error": "queue_row_missing"}
 
+        queue_keys = queue_row.keys()
+        queued_image_url = queue_row["image_url"] if "image_url" in queue_keys else None
+
         content_type = queue_row["content_type"] or "blotter"
         message = ""
         post_url = ""
@@ -528,10 +546,13 @@ def publish_queue_item(queue_id: int) -> Dict[str, Any]:
                 "sha256",
             ).hexdigest()
 
-        # Generate a branded text-card image for blotter posts
+        # Generate a branded text-card image for blotter posts, or use the
+        # image attached to a custom (e.g. daily summary) queue item.
         image_path_for_fb: Optional[str] = None
         image_url_for_fb: str = ""
-        if content_type == "blotter" and post_row:
+        if content_type == "custom" and queued_image_url:
+            image_url_for_fb = queued_image_url
+        elif content_type == "blotter" and post_row:
             from services.publishing.image_generator import generate as generate_image
             today_str = __import__("datetime").date.today().isoformat()
             image_info = generate_image(
@@ -551,9 +572,13 @@ def publish_queue_item(queue_id: int) -> Dict[str, Any]:
             base_payload["appsecret_proof"] = appsecret_proof
 
         if image_url_for_fb:
-            # Photo post — branded image card in the feed
+            # Photo post — branded image card in the feed.
             graph_url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{settings['page_id']}/photos"
-            payload = {**base_payload, "url": image_url_for_fb, "caption": message}
+            if content_type == "custom":
+                # Keep a single copy of the text for custom summary cards.
+                payload = {**base_payload, "url": image_url_for_fb}
+            else:
+                payload = {**base_payload, "url": image_url_for_fb, "caption": message}
         else:
             # Fallback: plain link post
             graph_url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{settings['page_id']}/feed"

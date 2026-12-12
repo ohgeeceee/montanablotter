@@ -39,7 +39,7 @@ def register_detention_blueprint(
     app.register_blueprint(detention_bp)
 
 
-def _load_booking_context(*, county_filter='', status_filter='current', q='', county_page=False, include_ads=False):
+def _load_booking_context(*, county_filter='', status_filter='current', q='', county_page=False, include_ads=False, date_filter=''):
     conn = _get_db()
     try:
         context = _booking_context_loader(
@@ -48,6 +48,7 @@ def _load_booking_context(*, county_filter='', status_filter='current', q='', co
             status_filter=status_filter,
             q=q,
             county_page=county_page,
+            date_filter=date_filter,
         )
         if include_ads:
             # Bail-bond sponsor units (banner / county sponsor / sidebar) ride
@@ -71,6 +72,7 @@ def jail_bookings():
         county_filter=request.args.get('county'),
         status_filter=request.args.get('status'),
         q=request.args.get('q'),
+        date_filter=request.args.get('date'),
         include_ads=True,
     )
     return render_template('jail_bookings.html', **context)
@@ -95,6 +97,7 @@ def jail_bookings_county(county_slug):
         county_filter=county_slug,
         status_filter=request.args.get('status'),
         q=request.args.get('q'),
+        date_filter=request.args.get('date'),
         county_page=True,
         include_ads=True,
     )
