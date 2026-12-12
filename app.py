@@ -1383,6 +1383,7 @@ _SIGNIN_WALL_EXEMPT_EXACT = {
     '/trends',
     '/dui',
     '/crashes',
+    '/mhp-records',
     '/leaderboard',
     '/wanted/subscribe',
     '/wanted/notify-when-cleared',
@@ -5798,6 +5799,7 @@ def inject_public_nav():
                 {'id': 'crime_atlas', 'href': '/crime-atlas', 'label': 'Crime Map'},
                 {'id': 'crime_data', 'href': '/crime-data', 'label': 'Crime Data'},
                 {'id': 'crashes', 'href': '/crashes', 'label': 'Highway Crashes'},
+                {'id': 'mhp_records', 'href': '/mhp-records', 'label': 'MHP Records'},
                 {'id': 'crime_trends', 'href': '/crime-trends', 'label': 'Crime Trends'},
                 {'id': 'case_lifecycles', 'href': '/case-lifecycles', 'label': 'Case Lifecycles'},
                 {'id': 'data_center', 'href': '/datacenter', 'label': 'Data Center'},
@@ -9795,6 +9797,85 @@ def crashes():
         dui=dui,
         stats=dict(stats_row) if stats_row else None,
     )
+
+
+def _mhp_records_payload(conn: sqlite3.Connection) -> dict:
+    """Aggregate CAD crash/incident data for the MHP records page.
+
+    The CAD historical view is a 30-day operational log, not a crash-report
+    archive.  This helper intentionally separates fatal/serious incident flags
+    from DUI disposition codes and returns an empty payload if the table or a
+    CAD column is missing, so the public page never 500s on an older DB.
+    """
+    empty = {
+        "available": False,
+        "total": 0,
+        "fatal": 0,
+        "serious": 0,
+        "dui": 0,
+        "latest": None,
+        "fatal_rows": [],
+        "dui_rows": [],
+    }
+    try:
+        base = "FROM crash_incidents WHERE source = 'mhp_cad'"
+        total = conn.execute(f"SELECT COUNT(*) {base}").fetchone()[0]
+        fatal = conn.execute(
+            f"SELECT COUNT(*) {base} AND severity = 'fatal'"
+        ).fetchone()[0]
+        serious = conn.execute(
+            f"SELECT COUNT(*) {base} AND severity = 'serious'"
+        ).fetchone()[0]
+        dui = conn.execute(
+            f"SELECT COUNT(*) {base} AND COALESCE(dui, 0) = 1"
+        ).fetchone()[0]
+        latest = conn.execute(
+            f"SELECT MAX(occurred_at) {base}"
+        ).fetchone()[0]
+        fatal_rows = [
+            dict(r) for r in conn.execute(
+                f"""
+                SELECT id, external_id, title, incident_type, severity, occurred_at,
+                       county, highway, mile_marker, location, cross_street, dui, cad_codes, source_url
+                {base} AND severity = 'fatal'
+                ORDER BY occurred_at DESC, id DESC LIMIT 50
+                """
+            )
+        ]
+        dui_rows = [
+            dict(r) for r in conn.execute(
+                f"""
+                SELECT id, external_id, title, incident_type, severity, occurred_at,
+                       county, highway, mile_marker, location, cross_street, dui, cad_codes, source_url
+                {base} AND COALESCE(dui, 0) = 1
+                ORDER BY occurred_at DESC, id DESC LIMIT 50
+                """
+            )
+        ]
+        return {
+            "available": True,
+            "total": total,
+            "fatal": fatal,
+            "serious": serious,
+            "dui": dui,
+            "latest": latest,
+            "fatal_rows": fatal_rows,
+            "dui_rows": dui_rows,
+        }
+    except sqlite3.OperationalError:
+        return empty
+
+
+@app.route('/mhp-records')
+def mhp_records():
+    """MHP crash/fatality records hub: CAD incidents, fatality flags, and the
+    official confidential crash-request process."""
+    conn = get_db()
+    try:
+        data = _mhp_records_payload(conn)
+    finally:
+        conn.close()
+    return render_template('mhp_records.html', mhp=data)
 
 
 @app.route('/fwp-violations')

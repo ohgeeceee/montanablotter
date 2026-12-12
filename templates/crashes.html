@@ -1,0 +1,313 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = "Highway Crashes" %}
+{% set meta_description = "Montana Highway Patrol crash and traffic-incident logs from the live CAD feed, with DUI-coded crashes filtered by county, type and keyword." %}
+{% set canonical_url = "https://mtblotter.com/crashes" %}
+{% set og_title = "Highway Crashes | Montana Blotter" %}
+{% set og_description = meta_description %}
+{% set active_nav = "crashes" %}
+
+{% block extra_head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "name": "Montana Highway Patrol Crash and Incident Log",
+  "description": "Montana Highway Patrol CAD crash and traffic-incident history, including DUI-coded crashes.",
+  "url": "https://mtblotter.com/crashes"
+}
+</script>
+{% endblock %}
+
+{% block body_class %}crashes-page{% endblock %}
+
+{% block breadcrumb %}
+<span class="mx-2">/</span>
+<span>Highway Crashes</span>
+{% endblock %}
+
+{% block hero %}
+<section class="public-hero">
+    <div class="public-hero__frame">
+        <div class="public-hero__grid">
+            <div>
+                <span class="public-eyebrow" style="color: var(--public-red);">MHP CAD Feed</span>
+                <h1 class="public-title public-title--medium">Highway Crashes</h1>
+                <p class="public-copy">
+                    Montana Highway Patrol crash and traffic-incident logs from the CAD historical feed. This includes crashes, traffic hazards, abandoned vehicles, stranded motorists and other highway complaints, with DUI-coded incidents flagged. The feed covers the latest 30-day window and refreshes automatically.
+                </p>
+            </div>
+            <aside class="public-card">
+                <div class="public-card__body">
+                    <p class="public-card__eyebrow">CAD Window</p>
+                    <div class="public-stat-grid">
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">Incidents</p>
+                            <p class="public-stat-value">{{ stats.total if stats else 0 }}</p>
+                        </div>
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">DUI-coded</p>
+                            <p class="public-stat-value">{{ stats.dui if stats else 0 }}</p>
+                        </div>
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">Fatal / Serious</p>
+                            <p class="public-stat-value">{{ stats.serious if stats else 0 }}</p>
+                        </div>
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">Latest</p>
+                            <p class="public-stat-value text-sm">{{ stats.latest[:10] if stats and stats.latest else '—' }}</p>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<div class="public-route-layout public-route-layout--wide">
+    <aside class="public-sidebar-stack lg:sticky top-24 hidden lg:block">
+        <div class="public-form-card">
+            <div class="public-form-card__body">
+                <h3 class="public-card__eyebrow mb-3">Filter</h3>
+                <form method="GET" action="/crashes" class="space-y-3" id="crashes-filter-form">
+                    <div>
+                        <label class="public-form-label">Search</label>
+                        <input type="text" name="q" value="{{ q }}"
+                               placeholder="incident, county, location..."
+                               class="public-form-input" id="crashes-search-input">
+                    </div>
+                    <div>
+                        <label class="public-form-label">County</label>
+                        <select name="county" class="public-form-select" id="crashes-county-select">
+                            <option value="">All Counties</option>
+                            {% for c in counties %}
+                            <option value="{{ c }}" {% if c == county %}selected{% endif %}>{{ c }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="public-form-label">Incident Type</label>
+                        <select name="type" class="public-form-select" id="crashes-type-select">
+                            <option value="">All Types</option>
+                            <option value="crash" {% if incident_type == 'crash' %}selected{% endif %}>Crashes</option>
+                            <option value="complaint" {% if incident_type == 'complaint' %}selected{% endif %}>Traffic Complaints</option>
+                        </select>
+                    </div>
+                    <label class="flex items-center gap-2 text-sm text-slate-600">
+                        <input type="checkbox" name="dui" value="1" {% if dui %}checked{% endif %} class="h-4 w-4 rounded border-slate-300 text-red-600 focus:ring-red-500">
+                        DUI-coded incidents only
+                    </label>
+                    <div class="flex items-center gap-2">
+                        <button type="submit" class="public-btn public-btn--primary flex-1">Filter</button>
+                        <a href="/crashes" class="public-btn public-btn--secondary inline-flex items-center justify-center" title="Clear filters">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="4" x2="10" y2="10"/><line x1="10" y1="4" x2="4" y2="10"/></svg>
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="public-sidebar-card mt-4">
+            <div class="public-sidebar-card__panel">
+                <p class="public-sidebar-card__eyebrow">DUI Filter</p>
+                <p class="public-sidebar-card__title">DUI-coded incidents</p>
+                <p class="public-sidebar-card__text mt-2 text-sm">
+                    CAD disposition codes that are explicit DUI or implied-consent codes. AD06 alone is not treated as DUI.
+                </p>
+                <a href="/crashes?dui=1" class="public-sidebar-card__text inline-flex items-center gap-1 mt-2 hover:text-steel-600 transition">
+                    View DUI-coded <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l4 4-4 4"/></svg>
+                </a>
+            </div>
+        </div>
+
+        <div class="public-sidebar-card mt-4">
+            <div class="public-sidebar-card__panel">
+                <p class="public-sidebar-card__eyebrow">MHP Records</p>
+                <p class="public-sidebar-card__title">Fatality &amp; DUI records hub</p>
+                <p class="public-sidebar-card__text mt-2 text-sm">
+                    Fatal CAD incidents, DUI-coded dispositions, official fatal reports, and the confidential crash-request process.
+                </p>
+                <a href="/mhp-records" class="public-sidebar-card__text inline-flex items-center gap-1 mt-2 hover:text-steel-600 transition">
+                    Open MHP Records
+                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l4 4-4 4"/></svg>
+                </a>
+            </div>
+        </div>
+
+        <div class="public-sidebar-card mt-4">
+            <div class="public-sidebar-card__panel">
+                <p class="public-sidebar-card__eyebrow">Source</p>
+                <p class="public-sidebar-card__text mt-2 text-sm">
+                    Montana Highway Patrol CAD historical view. MHP does not publish narrative remarks in this feed; the table stores the CAD fields and disposition codes.
+                </p>
+                <a href="https://app.doj.mt.gov/apps/SmartWebClient/CadView.aspx" target="_blank" rel="noopener" class="public-sidebar-card__text inline-flex items-center gap-1 mt-2 hover:text-steel-600 transition">
+                    Open MHP CAD <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l4 4-4 4"/></svg>
+                </a>
+            </div>
+        </div>
+
+        {% include "includes/attorney_referral.html" %}
+    </aside>
+
+    <dialog id="crashes-filter-drawer" class="public-mobile-drawer">
+        <div class="public-mobile-drawer__header">
+            <span class="public-mobile-drawer__label">Filter crashes</span>
+            <button onclick="document.getElementById('crashes-filter-drawer').close()" class="public-mobile-drawer__close" aria-label="Close filters">&#10005;</button>
+        </div>
+        <div class="public-mobile-drawer__body">
+            <form method="GET" action="/crashes" class="space-y-3" id="crashes-filter-form-mobile">
+                <div>
+                    <label class="public-form-label">Search</label>
+                    <input type="text" name="q" value="{{ q }}" placeholder="incident, county, location..."
+                           class="public-form-input" id="crashes-search-input-mobile">
+                </div>
+                <div>
+                    <label class="public-form-label">County</label>
+                    <select name="county" class="public-form-select" id="crashes-county-select-mobile">
+                        <option value="">All Counties</option>
+                        {% for c in counties %}
+                        <option value="{{ c }}" {% if c == county %}selected{% endif %}>{{ c }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="public-form-label">Incident Type</label>
+                    <select name="type" class="public-form-select" id="crashes-type-select-mobile">
+                        <option value="">All Types</option>
+                        <option value="crash" {% if incident_type == 'crash' %}selected{% endif %}>Crashes</option>
+                        <option value="complaint" {% if incident_type == 'complaint' %}selected{% endif %}>Traffic Complaints</option>
+                    </select>
+                </div>
+                <label class="flex items-center gap-2 text-sm text-slate-600">
+                    <input type="checkbox" name="dui" value="1" {% if dui %}checked{% endif %} class="h-4 w-4 rounded border-slate-300 text-red-600 focus:ring-red-500">
+                    DUI-coded incidents only
+                </label>
+                <div class="flex items-center gap-2">
+                    <button type="submit" class="public-btn public-btn--primary flex-1">Filter</button>
+                    <a href="/crashes" class="public-btn public-btn--secondary inline-flex items-center justify-center" title="Clear filters">Clear</a>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <div class="public-main-stack">
+        <div class="lg:hidden mb-4">
+            <button type="button" onclick="document.getElementById('crashes-filter-drawer').showModal()" class="public-btn public-btn--secondary w-full">
+                <i class="fas fa-sliders-h mr-2"></i> Filters
+            </button>
+        </div>
+
+        {% if county or incident_type or dui or q %}
+        <div class="flex flex-wrap items-center gap-2 text-xs mb-4">
+            <span class="text-slate-500 font-semibold">Filtered by:</span>
+            {% if county %}<span class="public-filter-pill active">{{ county }} County</span>{% endif %}
+            {% if incident_type == 'crash' %}<span class="public-filter-pill active">Crashes</span>{% elif incident_type == 'complaint' %}<span class="public-filter-pill active">Traffic Complaints</span>{% endif %}
+            {% if dui %}<span class="public-filter-pill active">DUI-coded</span>{% endif %}
+            {% if q %}<span class="public-filter-pill active">&ldquo;{{ q }}&rdquo;</span>{% endif %}
+            <a href="/crashes" class="ml-auto text-slate-400 hover:text-slate-600 transition">Clear all</a>
+        </div>
+        {% endif %}
+
+        {% if records %}
+        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50">
+                        <tr>
+                            <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Received</th>
+                            <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Incident</th>
+                            <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">County / Location</th>
+                            <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Highway / MM</th>
+                            <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Severity</th>
+                            <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Details</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                    {% for r in records %}
+                        <tr class="hover:bg-slate-50 align-top">
+                            <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
+                                {{ r.occurred_at[:10] }}<br>
+                                <span class="font-mono text-[10px]">{{ r.occurred_at[11:] if r.occurred_at else '—' }}</span>
+                            </td>
+                            <td class="px-4 py-3">
+                                <div class="font-bold text-slate-800">{{ r.title }}</div>
+                                <div class="text-[10px] font-mono text-slate-400">{{ r.external_id }}</div>
+                                <div class="text-[10px] text-slate-400">{{ r.incident_type }} · {{ r.road_status }}</div>
+                            </td>
+                            <td class="px-4 py-3 text-xs text-slate-600">
+                                <div>{{ r.county or '—' }}</div>
+                                <div class="text-slate-400">{{ r.location or '—' }}</div>
+                                {% if r.cross_street %}<div class="text-slate-400">× {{ r.cross_street }}</div>{% endif %}
+                            </td>
+                            <td class="px-4 py-3 text-xs whitespace-nowrap">
+                                {% if r.highway %}<span class="font-semibold text-slate-700">{{ r.highway }}</span>{% else %}<span class="text-slate-400">—</span>{% endif %}
+                                {% if r.mile_marker %}<span class="text-slate-500">MM{{ r.mile_marker }}</span>{% endif %}
+                            </td>
+                            <td class="px-4 py-3">
+                                <div class="flex flex-wrap items-center gap-1">
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase {% if r.severity == 'fatal' %}bg-red-100 text-red-700{% elif r.severity == 'serious' %}bg-orange-100 text-orange-700{% elif r.severity == 'minor' %}bg-blue-100 text-blue-700{% else %}bg-slate-100 text-slate-600{% endif %}">
+                                        {{ r.severity }}
+                                    </span>
+                                    {% if r.dui %}<span class="px-2 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px] font-black uppercase">DUI</span>{% endif %}
+                                </div>
+                            </td>
+                            <td class="px-4 py-3">
+                                <details class="text-xs">
+                                    <summary class="cursor-pointer text-slate-500 hover:text-slate-700">Details</summary>
+                                    <pre class="mt-2 whitespace-pre-wrap break-words rounded bg-slate-50 border border-slate-200 p-3 text-[11px] leading-relaxed">{{ r.description }}</pre>
+                                    {% if r.cad_codes %}<div class="mt-2 text-[10px] text-slate-500">Codes: {{ r.cad_codes }}</div>{% endif %}
+                                </details>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {% if total_pages > 1 %}
+        <nav class="flex items-center justify-between pt-6 pb-8">
+            <p class="text-sm text-slate-500">Page {{ page }} of {{ total_pages }} — {{ total }} incidents</p>
+            <div class="flex gap-2">
+                {% if page > 1 %}
+                <a href="{{ url_for('crashes', county=county, type=incident_type, dui=1 if dui else None, q=q, page=page-1) }}"
+                   class="public-btn public-btn--secondary">&larr; Prev</a>
+                {% endif %}
+                {% if page < total_pages %}
+                <a href="{{ url_for('crashes', county=county, type=incident_type, dui=1 if dui else None, q=q, page=page+1) }}"
+                   class="public-btn public-btn--secondary">Next &rarr;</a>
+                {% endif %}
+            </div>
+        </nav>
+        {% endif %}
+        {% else %}
+        <div class="public-card public-empty-state">
+            <i class="fas fa-road text-slate-200 text-5xl mb-4 block"></i>
+            <h3 class="text-xl font-black text-slate-700 mb-2">No incidents found</h3>
+            <p class="text-slate-400 text-sm">
+                {% if county or incident_type or dui or q %}Try adjusting your filters.{% else %}The MHP CAD log has not been ingested yet.{% endif %}
+            </p>
+            <a href="/crashes" class="public-btn public-btn--primary mt-4 inline-flex">Clear filters</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function() {
+    function wireForm(formId) {
+        var form = document.getElementById(formId);
+        if (!form) return;
+        form.querySelectorAll('select').forEach(function(sel) {
+            sel.addEventListener('change', function() { form.submit(); });
+        });
+    }
+    wireForm('crashes-filter-form');
+    wireForm('crashes-filter-form-mobile');
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,329 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = "MHP Crash & Fatality Records" %}
+{% set meta_description = "Montana Highway Patrol crash and fatality records: the 30-day CAD incident log with fatal/serious and DUI-coded flags, plus the official confidential crash-report request process." %}
+{% set canonical_url = "https://mtblotter.com/mhp-records" %}
+{% set og_title = "MHP Crash & Fatality Records | Montana Blotter" %}
+{% set og_description = meta_description %}
+{% set active_nav = "mhp_records" %}
+
+{% block extra_head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "name": "Montana Highway Patrol Crash and Fatality Records",
+  "description": "MHP CAD crash and traffic-incident history with fatal/serious and DUI-coded flags, linked to Montana's confidential crash-report request process and weekly fatal reports.",
+  "url": "https://mtblotter.com/mhp-records"
+}
+</script>
+{% endblock %}
+
+{% block body_class %}mhp-records-page{% endblock %}
+
+{% block breadcrumb %}
+<span class="mx-2">/</span>
+<span>MHP Records</span>
+{% endblock %}
+
+{% block hero %}
+<section class="public-hero">
+    <div class="public-hero__frame">
+        <div class="public-hero__grid">
+            <div>
+                <span class="public-eyebrow" style="color: var(--public-red);">MHP Records</span>
+                <h1 class="public-title public-title--medium">MHP Crash &amp; Fatality Records</h1>
+                <p class="public-copy">
+                    Montana Highway Patrol crash and traffic-incident data from the CAD historical log, with fatal/serious flags and DUI-coded incidents, alongside the official process for requesting a confidential crash report.
+                </p>
+            </div>
+            <aside class="public-card">
+                <div class="public-card__body">
+                    <p class="public-card__eyebrow">CAD Window &amp; Flags</p>
+                    <div class="public-stat-grid">
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">Incidents</p>
+                            <p class="public-stat-value">{{ mhp.total if mhp.available else 0 }}</p>
+                        </div>
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">Fatal</p>
+                            <p class="public-stat-value">{{ mhp.fatal if mhp.available else 0 }}</p>
+                        </div>
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">Serious</p>
+                            <p class="public-stat-value">{{ mhp.serious if mhp.available else 0 }}</p>
+                        </div>
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">DUI-coded</p>
+                            <p class="public-stat-value">{{ mhp.dui if mhp.available else 0 }}</p>
+                        </div>
+                    </div>
+                    <p class="mt-3 text-xs text-slate-500">
+                        Latest CAD incident:
+                        <span class="font-mono">{{ mhp.latest[:10] if mhp.latest else '—' }}</span>
+                        {% if mhp.latest and mhp.latest[11:] %}<span class="font-mono text-[10px]">{{ mhp.latest[11:] }}</span>{% endif %}
+                    </p>
+                </div>
+            </aside>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<div class="public-route-layout public-route-layout--wide">
+    <aside class="public-sidebar-stack lg:sticky top-24 hidden lg:block">
+        <div class="public-form-card">
+            <div class="public-form-card__body">
+                <h3 class="public-card__eyebrow mb-3">Official Sources</h3>
+                <a href="https://dojmt.gov/montana-highway-patrol/crash-records/" target="_blank" rel="noopener" class="public-sidebar-card__text block py-2 border-b border-slate-100 last:border-0 hover:text-steel-600 transition">
+                    MHP Crash Records request page
+                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" class="inline ml-1"><path d="M5 3l4 4-4 4"/></svg>
+                </a>
+                <a href="https://dojmt.gov/montana-highway-patrol/weekly-fatal-report/" target="_blank" rel="noopener" class="public-sidebar-card__text block py-2 border-b border-slate-100 last:border-0 hover:text-steel-600 transition">
+                    Weekly Fatal Report
+                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" class="inline ml-1"><path d="M5 3l4 4-4 4"/></svg>
+                </a>
+                <a href="https://dojmt.gov/wp-content/uploads/Crash-Release-Form-Fillable-1.pdf" target="_blank" rel="noopener" class="public-sidebar-card__text block py-2 border-b border-slate-100 last:border-0 hover:text-steel-600 transition">
+                    Crash Release Form (PDF)
+                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" class="inline ml-1"><path d="M5 3l4 4-4 4"/></svg>
+                </a>
+                <a href="https://app.doj.mt.gov/apps/SmartWebClient/CadView.aspx" target="_blank" rel="noopener" class="public-sidebar-card__text block py-2 hover:text-steel-600 transition">
+                    MHP CAD portal
+                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" class="inline ml-1"><path d="M5 3l4 4-4 4"/></svg>
+                </a>
+            </div>
+        </div>
+
+        <div class="public-sidebar-card mt-4">
+            <div class="public-sidebar-card__panel">
+                <p class="public-sidebar-card__eyebrow">Read This First</p>
+                <p class="public-sidebar-card__title">Most crash reports are confidential</p>
+                <p class="public-sidebar-card__text mt-2 text-sm">
+                    MHP releases crash records only to entitled parties, public safety officers, and agencies with an official need. Reports are requested by mail with the Crash Release Form and a $2 non-refundable fee (photos $10); they are not processed online.
+                </p>
+                <a href="mailto:MHPRecords@mt.gov" class="public-sidebar-card__text inline-flex items-center gap-1 mt-2 hover:text-steel-600 transition">
+                    MHPRecords@mt.gov
+                    <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l4 4-4 4"/></svg>
+                </a>
+            </div>
+        </div>
+
+        <div class="public-sidebar-card mt-4">
+            <div class="public-sidebar-card__panel">
+                <p class="public-sidebar-card__eyebrow">What This Feed Is</p>
+                <p class="public-sidebar-card__text mt-2 text-sm">
+                    A 30-day CAD operational log of crashes, traffic complaints, and incidents. It is not a historical crash-report archive, a fatality count, or a DUI stop/arrest log.
+                </p>
+            </div>
+        </div>
+
+        {% include "includes/attorney_referral.html" %}
+    </aside>
+
+    <dialog id="mhp-records-mobile-drawer" class="public-mobile-drawer">
+        <div class="public-mobile-drawer__header">
+            <span class="public-mobile-drawer__label">MHP Records</span>
+            <button onclick="document.getElementById('mhp-records-mobile-drawer').close()" class="public-mobile-drawer__close" aria-label="Close">&#10005;</button>
+        </div>
+        <div class="public-mobile-drawer__body">
+            <a href="https://dojmt.gov/montana-highway-patrol/crash-records/" target="_blank" rel="noopener" class="block py-2 border-b border-slate-100">MHP Crash Records request page</a>
+            <a href="https://dojmt.gov/montana-highway-patrol/weekly-fatal-report/" target="_blank" rel="noopener" class="block py-2 border-b border-slate-100">Weekly Fatal Report</a>
+            <a href="https://dojmt.gov/wp-content/uploads/Crash-Release-Form-Fillable-1.pdf" target="_blank" rel="noopener" class="block py-2 border-b border-slate-100">Crash Release Form (PDF)</a>
+            <a href="https://app.doj.mt.gov/apps/SmartWebClient/CadView.aspx" target="_blank" rel="noopener" class="block py-2">MHP CAD portal</a>
+        </div>
+    </dialog>
+
+    <div class="public-main-stack">
+        <div class="lg:hidden mb-4">
+            <button type="button" onclick="document.getElementById('mhp-records-mobile-drawer').showModal()" class="public-btn public-btn--secondary w-full">
+                <i class="fas fa-link mr-2"></i> Official Sources
+            </button>
+        </div>
+
+        {% if not mhp.available %}
+        <div class="public-card public-empty-state">
+            <i class="fas fa-triangle-exclamation text-slate-200 text-5xl mb-4 block"></i>
+            <h3 class="text-xl font-black text-slate-700 mb-2">CAD data is not available yet</h3>
+            <p class="text-slate-400 text-sm">
+                The MHP CAD incident feed has not been ingested into this database, or the database predates the CAD schema. Check back after the next scheduled ingest.
+            </p>
+            <a href="/crashes" class="public-btn public-btn--primary mt-4 inline-flex">Open the Highway Crashes page</a>
+        </div>
+        {% else %}
+
+        <div class="flex flex-wrap items-center gap-2 text-xs mb-4">
+            <span class="text-slate-500 font-semibold">Browse:</span>
+            <a href="/crashes" class="public-filter-pill">All CAD incidents</a>
+            <a href="/crashes?type=crash" class="public-filter-pill">Crashes only</a>
+            <a href="/crashes?dui=1" class="public-filter-pill">DUI-coded</a>
+            <a href="/crashes?type=crash&dui=1" class="public-filter-pill">Crashes &amp; DUI-coded</a>
+        </div>
+
+        <section class="public-card mb-6">
+            <div class="public-card__body">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                        <h2 class="text-xl font-black text-slate-900">Fatality records</h2>
+                        <p class="text-sm text-slate-500 mt-1">CAD incidents flagged fatal. These are operational crash flags, not a complete official fatality count.</p>
+                    </div>
+                    <span class="text-xs font-bold text-slate-500">{{ mhp.fatal }} fatal</span>
+                </div>
+
+                {% if mhp.fatal_rows %}
+                <div class="overflow-x-auto mt-4">
+                    <table class="min-w-full divide-y divide-slate-200 text-sm">
+                        <thead class="bg-slate-50">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Date</th>
+                                <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">County</th>
+                                <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Location / Highway</th>
+                                <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">DUI</th>
+                                <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Incident</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                        {% for r in mhp.fatal_rows %}
+                            <tr class="hover:bg-slate-50 align-top">
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    <div class="font-semibold text-slate-800">{{ r.occurred_at[:10] if r.occurred_at else '—' }}</div>
+                                    <div class="font-mono text-[10px] text-slate-400">{{ r.occurred_at[11:] if r.occurred_at else '' }}</div>
+                                </td>
+                                <td class="px-4 py-3 text-xs text-slate-600">{{ r.county or '—' }}</td>
+                                <td class="px-4 py-3 text-xs text-slate-600">
+                                    <div>{{ r.location or '—' }}</div>
+                                    <div class="text-slate-400">
+                                        {% if r.highway %}{{ r.highway }}{% else %}—{% endif %}
+                                        {% if r.mile_marker %} MM{{ r.mile_marker }}{% endif %}
+                                        {% if r.cross_street is defined and r.cross_street %} × {{ r.cross_street }}{% endif %}
+                                    </div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    {% if r.dui %}<span class="px-2 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px] font-black uppercase">DUI</span>{% else %}<span class="text-slate-300">—</span>{% endif %}
+                                </td>
+                                <td class="px-4 py-3 font-mono text-[11px] text-slate-500">{{ r.external_id }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-sm text-slate-400 mt-4">No fatal CAD incidents in the current 30-day window.</p>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="public-card mb-6">
+            <div class="public-card__body">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                        <h2 class="text-xl font-black text-slate-900">DUI-coded incidents</h2>
+                        <p class="text-sm text-slate-500 mt-1">
+                            CAD dispositions flagged with explicit DUI/implied-consent codes. This is not a DUI stop, arrest, or citation log.
+                        </p>
+                    </div>
+                    <span class="text-xs font-bold text-slate-500">{{ mhp.dui }} DUI-coded</span>
+                </div>
+
+                {% if mhp.dui_rows %}
+                <div class="overflow-x-auto mt-4">
+                    <table class="min-w-full divide-y divide-slate-200 text-sm">
+                        <thead class="bg-slate-50">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Date</th>
+                                <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">County</th>
+                                <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Incident / Severity</th>
+                                <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Highway</th>
+                                <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Incident</th>
+                                <th class="px-4 py-3 text-left text-[10px] font-black uppercase tracking-wide text-slate-500">Codes</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                        {% for r in mhp.dui_rows %}
+                            <tr class="hover:bg-slate-50 align-top">
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    <div class="font-semibold text-slate-800">{{ r.occurred_at[:10] if r.occurred_at else '—' }}</div>
+                                    <div class="font-mono text-[10px] text-slate-400">{{ r.occurred_at[11:] if r.occurred_at else '' }}</div>
+                                </td>
+                                <td class="px-4 py-3 text-xs text-slate-600">{{ r.county or '—' }}</td>
+                                <td class="px-4 py-3 text-xs text-slate-600">
+                                    <div>{{ r.title }}</div>
+                                    <div class="text-slate-400">{{ r.severity or 'unknown' }}</div>
+                                </td>
+                                <td class="px-4 py-3 text-xs whitespace-nowrap">
+                                    {{ r.highway or '—' }}{% if r.mile_marker %} MM{{ r.mile_marker }}{% endif %}
+                                </td>
+                                <td class="px-4 py-3 font-mono text-[11px] text-slate-500">{{ r.external_id }}</td>
+                                <td class="px-4 py-3 font-mono text-[10px] text-slate-500">{{ r.cad_codes or '—' }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <p class="mt-3 text-[11px] leading-5 text-slate-500">
+                    AD06 alone is not treated as DUI; only explicit DUI/implied-consent disposition codes trigger the flag. See the full table for the CAD records behind these counts.
+                </p>
+                {% else %}
+                <p class="text-sm text-slate-400 mt-4">No DUI-coded CAD incidents in the current 30-day window.</p>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="public-card mb-6">
+            <div class="public-card__body">
+                <h2 class="text-xl font-black text-slate-900">Request a confidential crash report</h2>
+                <p class="text-sm text-slate-600 mt-2 leading-6">
+                    MHP does not publish bulk crash reports. Most records are confidential and are released only to persons/businesses named on the report, people who suffered loss or injury, agents/legal guardians, public safety officers acting officially, and local/state/federal agencies using crash information officially.
+                </p>
+                <ul class="mt-3 space-y-2 text-sm text-slate-600">
+                    <li>• Crash report: <span class="font-semibold">$2.00</span> non-refundable search fee; photos: <span class="font-semibold">$10.00</span>.</li>
+                    <li>• Requests are not processed online. Mail the completed Crash Release Form with cash, check, or money order to MHP, P.O. Box 117, Boulder, MT 59632.</li>
+                    <li>• A crash number is not required, but provide as much date/time/location detail as possible.</li>
+                    <li>• Contact: <a href="mailto:MHPRecords@mt.gov" class="font-semibold text-steel-600">MHPRecords@mt.gov</a>.</li>
+                </ul>
+                <div class="flex flex-wrap gap-2 mt-4">
+                    <a href="https://dojmt.gov/montana-highway-patrol/crash-records/" target="_blank" rel="noopener" class="public-btn public-btn--primary">Crash Records page</a>
+                    <a href="https://dojmt.gov/wp-content/uploads/Crash-Release-Form-Fillable-1.pdf" target="_blank" rel="noopener" class="public-btn public-btn--secondary">Crash Release Form (PDF)</a>
+                </div>
+            </div>
+        </section>
+
+        <section class="public-card">
+            <div class="public-card__body">
+                <h2 class="text-xl font-black text-slate-900">Sources, coverage, and limits</h2>
+                <div class="mt-3 grid gap-4 text-sm text-slate-600 sm:grid-cols-2">
+                    <div>
+                        <h3 class="font-black text-slate-800">Data source</h3>
+                        <p class="mt-1 leading-6">
+                            MHP CAD historical view (30-day window), merged with the <code>grid.cpLocations</code> payload for coordinates and disposition codes. Upserts use the MHP incident number.
+                        </p>
+                    </div>
+                    <div>
+                        <h3 class="font-black text-slate-800">What is not included</h3>
+                        <p class="mt-1 leading-6">
+                            Narratives, crash report numbers, historical incidents older than the CAD window, DUI stops/arrests, and individual fatality counts. MHP's weekly fatal report is the official aggregate source.
+                        </p>
+                    </div>
+                    <div>
+                        <h3 class="font-black text-slate-800">DUI flagging</h3>
+                        <p class="mt-1 leading-6">
+                            Explicit AAMVA ACD DUI/implied-consent codes only (AD04, AD08, AD10-AD12, AD20-AD26, AD90, AD94, AD98, or literal DUI). AD06 alone is generic and is not flagged.
+                        </p>
+                    </div>
+                    <div>
+                        <h3 class="font-black text-slate-800">Fatality context</h3>
+                        <p class="mt-1 leading-6">
+                            Fatal/serious flags come from the CAD incident type. For official totals and alcohol/drug/speed factors, use the MHP Weekly Fatal Report.
+                        </p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2 mt-4">
+                    <a href="https://dojmt.gov/montana-highway-patrol/weekly-fatal-report/" target="_blank" rel="noopener" class="public-btn public-btn--secondary">Weekly Fatal Report</a>
+                    <a href="/crashes" class="public-btn public-btn--primary">Full incident table</a>
+                </div>
+            </div>
+        </section>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
