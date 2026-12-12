@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+import requests
 from datetime import datetime, timedelta
 from unittest import mock
 
@@ -9,6 +10,8 @@ sys.path.insert(0, "/root/montanablotter")
 
 from services.ingestion.fetchers.yellowstone_inmate import (
     YELLOWSTONE_CHARGE_LOOKBACK_DAYS,
+    YellowstoneRecord,
+    _enrich_yellowstone_charges,
     _extract_csrf_token,
     _parse_charges,
     _parse_full_roster,
@@ -389,6 +392,78 @@ class YellowstoneFetcherTests(unittest.TestCase):
         self.assertIn("Criminal Endangerment", records[0].charges_summary)
         # Roster POST plus one name-search POST; the detail page is a GET.
         self.assertEqual(session.post.call_count, 2)
+
+
+class YellowstoneEnrichmentFaultIsolationTests(unittest.TestCase):
+    def test_enrich_skips_records_that_already_have_charges(self) -> None:
+        records = [
+            YellowstoneRecord(
+                "1",
+                "A, One",
+                "1",
+                "2026-01-01 00:00:00",
+                "1 | County | Felony | Criminal Endangerment",
+            ),
+            YellowstoneRecord(
+                "2",
+                "B, Two",
+                "2",
+                "2026-01-02 00:00:00",
+                "Charge details available on the official Yellowstone County inmate page.",
+            ),
+        ]
+        calls: list[str] = []
+
+        def fake(record, roster_url, directory):
+            calls.append(record.person_name)
+            return record, None
+
+        with mock.patch(
+            "services.ingestion.fetchers.yellowstone_inmate._yellowstone_enrich_record",
+            side_effect=fake,
+        ):
+            out = _enrich_yellowstone_charges(
+                records,
+                "https://example.com/dcsearch.asp",
+                max_charge_lookups=0,
+                request_delay_seconds=0,
+            )
+
+        self.assertEqual(calls, ["A, One"])
+        self.assertIn("Criminal Endangerment", out[0].charges_summary)
+        self.assertIn("official Yellowstone", out[1].charges_summary)
+
+    def test_enrichment_aborts_after_portal_outage(self) -> None:
+        records = [
+            YellowstoneRecord(
+                str(i),
+                f"X, {i}",
+                str(i),
+                "2026-01-01 00:00:00",
+                "official Yellowstone stub",
+            )
+            for i in range(20)
+        ]
+
+        def failing(record, roster_url, directory):
+            return record, requests.exceptions.SSLError("blocked")
+
+        with mock.patch(
+            "services.ingestion.fetchers.yellowstone_inmate._yellowstone_enrich_record",
+            side_effect=failing,
+        ), mock.patch(
+            "services.ingestion.fetchers.yellowstone_inmate._YELLOWSTONE_UNAVAILABLE_THRESHOLD",
+            3,
+        ):
+            out = _enrich_yellowstone_charges(
+                records,
+                "https://example.com/dcsearch.asp",
+                max_charge_lookups=0,
+                request_delay_seconds=0,
+            )
+
+        self.assertEqual(len(out), 20)
+        self.assertTrue(all("official Yellowstone" in r.charges_summary for r in out))
 
 
 if __name__ == "__main__":

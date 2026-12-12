@@ -556,6 +556,24 @@ def _yellowstone_search_name(person_name: str) -> str:
 
 _YELLOWSTONE_THREAD_LOCAL = threading.local()
 
+_YELLOWSTONE_UNAVAILABLE_THRESHOLD = 12
+
+
+def _is_yellowstone_unavailable(exc: BaseException) -> bool:
+    """True when a failure looks like a portal-wide outage, not one bad record."""
+    text = f"{type(exc).__name__}: {exc}"
+    return any(
+        marker in text
+        for marker in (
+            "SSLError",
+            "Unexpected EOF",
+            "Max retries exceeded",
+            "ConnectionError",
+            "Connection reset",
+            "RemoteDisconnected",
+        )
+    )
+
 
 def _yellowstone_worker_session(roster_url: str) -> requests.Session:
     session = getattr(_YELLOWSTONE_THREAD_LOCAL, "session", None)
@@ -572,9 +590,9 @@ def _yellowstone_enrich_record(
     record: YellowstoneRecord,
     roster_url: str,
     directory: str,
-) -> YellowstoneRecord:
+) -> tuple[YellowstoneRecord, BaseException | None]:
     try:
-        return _yellowstone_enrich_record_impl(record, roster_url, directory)
+        return _yellowstone_enrich_record_impl(record, roster_url, directory), None
     except Exception as exc:
         logger.warning(
             "Yellowstone charge enrichment failed for %s: %s",
@@ -584,7 +602,7 @@ def _yellowstone_enrich_record(
         # Drop the worker's session so the next record starts from a clean
         # form instead of reusing a session the county has already expired.
         _YELLOWSTONE_THREAD_LOCAL.session = None
-        return record
+        return record, exc
 
 
 def _yellowstone_enrich_record_impl(
@@ -653,13 +671,35 @@ def _enrich_yellowstone_charges(
     request_delay_seconds: float,
 ) -> list[YellowstoneRecord]:
     directory = roster_url[: roster_url.rfind("/") + 1]
-    pairs = list(enumerate(records))
     if max_charge_lookups:
-        pairs = pairs[:max_charge_lookups]
+        pairs = list(enumerate(records))[:max_charge_lookups]
+    else:
+        # Skip records that already carry full charges so a later run converges
+        # instead of re-requesting every inmate.
+        pairs = [
+            (index, record)
+            for index, record in enumerate(records)
+            if "official Yellowstone" not in record.charges_summary
+        ]
+    if not pairs:
+        return records
+
+    lock = threading.Lock()
+    consecutive_unavailable = 0
+    aborted = threading.Event()
 
     def work(indexed: tuple[int, YellowstoneRecord]) -> tuple[int, YellowstoneRecord]:
         index, record = indexed
-        enriched = _yellowstone_enrich_record(record, roster_url, directory)
+        if aborted.is_set():
+            return index, record
+        enriched, error = _yellowstone_enrich_record(record, roster_url, directory)
+        if error is not None and _is_yellowstone_unavailable(error):
+            with lock:
+                consecutive_unavailable += 1
+                if consecutive_unavailable >= _YELLOWSTONE_UNAVAILABLE_THRESHOLD:
+                    aborted.set()
+        else:
+            consecutive_unavailable = 0
         if request_delay_seconds:
             time.sleep(request_delay_seconds)
         return index, enriched
@@ -668,7 +708,8 @@ def _enrich_yellowstone_charges(
     with ThreadPoolExecutor(max_workers=workers) as executor:
         results = list(executor.map(work, pairs))
     results.sort(key=lambda item: item[0])
-    return [record for _, record in results]
+    enriched_by_index = dict(results)
+    return [enriched_by_index.get(index, record) for index, record in enumerate(records)]
 
 
 def fetch_bookings(
