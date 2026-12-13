@@ -1307,6 +1307,7 @@ _SIGNIN_WALL_EXEMPT_PREFIXES = (
     # Public humor feed, read-only + PII-scrubbed
     '/funniest',
     '/funniest.json',
+    '/carousel',  # unlinked preview page, noindex
 )
 _SIGNIN_WALL_EXEMPT_EXACT = {
     '/',
@@ -16441,6 +16442,15 @@ app.add_url_rule('/api/v1/data/jail-bookings', view_func=_api_v1_jail_bookings, 
 app.add_url_rule('/api/v1/data/posts', view_func=_api_v1_posts, methods=['GET'])
 app.add_url_rule('/api/v1/data/summary', view_func=_api_v1_summary, methods=['GET'])
 app.add_url_rule('/api/v1/disposition/lookup', view_func=_api_v1_disposition_lookup, methods=['GET', 'POST'])
+
+
+@app.route('/carousel')
+def carousel_preview():
+    """Unlinked preview of the TikTok carousel slides. Not indexed, not linked."""
+    resp = app.make_response(render_template('carousel.html'))
+    resp.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
 
 @app.errorhandler(500)
