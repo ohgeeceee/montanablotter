@@ -195,3 +195,14 @@ All worker logs are in `logs/` (not the project root). Named by job: `logs/mail.
 Tests use a temporary SQLite DB, not the production `blotter.db`. Fixtures are in `tests/fixtures/`. Each test module patches `config.DB_PATH`, `init_db.DB_PATH`, and `app_module.config.DB_PATH` to point at the temp file, then calls `init_db.init_database()` and `init_db.migrate()` in `setUp`.
 
 Run targeted tests before the full suite when iterating on a specific area.
+
+## Self-improving skill system (added 2026-12-15)
+
+Skills live in `.claude/skills/<name>/SKILL.md`; each has a one-line "Use when" trigger, steps, output format, and common mistakes.
+- `county-source-onboarding` — adding a new Montana county source or wiring a new fetcher/parser.
+- `ingestion-debug` — a feed, PDF, or email intake is missing, stale, duplicated, or misparsed, or an alert fired.
+- `record-normalization` — charges/bookings/agency/case records need normalizing, deduping, or a schema/crosswalk change.
+
+Workflow: at session start, read `LEARNINGS.md` and load the relevant skill(s). After every task, append one dated line to `LEARNINGS.md` (what worked, what went wrong, what to do differently). If a lesson repeats 3+ times, update the matching skill and report the one-line change. Weekly, review skills: merge duplicates, delete unused ones only with approval, rewrite unclear steps.
+
+Safety: ask before deleting a skill or changing core rules in this file; back up a skill before changing it. Do not commit, push, stash, deploy, restart, or write production data without explicit approval; nothing touching money, passwords, live sites, or outbound messages without approval.
