@@ -202,6 +202,7 @@ Skills live in `.claude/skills/<name>/SKILL.md`; each has a one-line "Use when" 
 - `county-source-onboarding` — adding a new Montana county source or wiring a new fetcher/parser.
 - `ingestion-debug` — a feed, PDF, or email intake is missing, stale, duplicated, or misparsed, or an alert fired.
 - `record-normalization` — charges/bookings/agency/case records need normalizing, deduping, or a schema/crosswalk change.
+- `ops-health-check` — checking site, service, cron-job, source-freshness, disk, TLS, and backup health, and deciding what is safe to fix.
 
 Workflow: at session start, read `LEARNINGS.md` and load the relevant skill(s). After every task, append one dated line to `LEARNINGS.md` (what worked, what went wrong, what to do differently). If a lesson repeats 3+ times, update the matching skill and report the one-line change. Weekly, review skills: merge duplicates, delete unused ones only with approval, rewrite unclear steps.
 
