@@ -54,6 +54,14 @@ PATTERNS = [
 
 MIN_SCORE = 3
 
+# Entity nouns used to cluster near-identical calls (two dog reports, etc.)
+ENTITY = re.compile(
+    r"\b(deer|doe|buck|elk|moose|bear|dog|cat|horse|cow|calf|sheep|goat|chicken|"
+    r"eagle|hawk|owl|bird|alpaca|antler|coyote|fox|duck|pickup|boat|atv|utv|"
+    r"tractor|snowmobile|motorcycle|bicycle|trailer)\b",
+    re.I,
+)
+
 
 def parse_date(value):
     value = (value or "").strip()
@@ -108,6 +116,30 @@ def collect(conn, cutoff):
     return candidates, skipped_sensitive, skipped_boilerplate
 
 
+def theme_key(item):
+    text = f"{item['incident']} {item['details']}"
+    match = ENTITY.search(text)
+    if not match:
+        return None
+    tag = item["tags"][0] if item["tags"] else "other"
+    return (tag, match.group(1).lower())
+
+
+def dedupe(items):
+    """Keep the strongest entry per (signal, entity) so one story can't fill an issue."""
+    seen, kept = set(), []
+    for item in items:
+        key = theme_key(item)
+        if key is None:
+            kept.append(item)
+            continue
+        if key in seen:
+            continue
+        seen.add(key)
+        kept.append(item)
+    return kept
+
+
 def build_slides(picked):
     slides = [{
         "cls": "hook",
@@ -153,7 +185,8 @@ def main():
     candidates, skipped_sensitive, skipped_boilerplate = collect(conn, cutoff)
     conn.close()
 
-    picked = candidates[: max(args.top, 0)]
+    deduped = dedupe(candidates)
+    picked = deduped[: max(args.top, 0)]
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     today = date.today().isoformat()
@@ -174,7 +207,7 @@ def main():
         (out_dir / f"oddity-preview-{today}.html").write_text(html, encoding="utf-8")
 
     print(f"window: {cutoff} .. {today}")
-    print(f"candidates: {len(candidates)}  (skipped sensitive: {skipped_sensitive}, boilerplate: {skipped_boilerplate})")
+    print(f"candidates: {len(candidates)}  deduped: {len(deduped)}  (skipped sensitive: {skipped_sensitive}, boilerplate: {skipped_boilerplate})")
     for item in picked:
         print(f"  {item['score']:>2} pts {','.join(item['tags']):<28} {item['county']:<12} {item['date']}  {item['incident'][:45]}")
         print(f"       {(item['details'] or '')[:150]}")
