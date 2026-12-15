@@ -76,3 +76,6 @@ hill_roster_*
 reports/fbi_cde/
 # Local QA screenshots
 screenshots/
+
+# generated carousel exports
+carousel/export/
