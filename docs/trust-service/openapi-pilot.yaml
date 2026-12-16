@@ -1,0 +1,413 @@
+openapi: 3.1.0
+info:
+  title: Montana Blotter Pilot API
+  version: 0.1.0
+  description: |
+    Read-only pilot API for ten Montana counties. This is a draft contract for
+    implementation. Data is public-record data, is not an official record, and
+    may be incomplete. See the trust/scope and coverage audit documents.
+  contact:
+    name: Montana Blotter
+    url: https://mtblotter.com
+servers:
+  - url: https://mtblotter.com
+    description: Production
+security:
+  - bearerAuth: []
+tags:
+  - name: pilot
+    description: Read-only pilot datasets
+paths:
+  /api/v1/pilot/records:
+    get:
+      operationId: pilotRecords
+      summary: List incident records
+      tags: [pilot]
+      parameters:
+        - $ref: '#/components/parameters/County'
+        - $ref: '#/components/parameters/Since'
+        - $ref: '#/components/parameters/Until'
+        - name: type
+          in: query
+          description: Incident type filter
+          schema: {type: string, maxLength: 80}
+        - name: q
+          in: query
+          description: Free-text search over incident/location/charge category
+          schema: {type: string, maxLength: 120}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Page'
+      responses:
+        '200':
+          description: Page of records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordsPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/pilot/jail-bookings:
+    get:
+      operationId: pilotJailBookings
+      summary: List jail bookings
+      tags: [pilot]
+      parameters:
+        - $ref: '#/components/parameters/County'
+        - $ref: '#/components/parameters/Since'
+        - name: status
+          in: query
+          description: Booking status filter (for example current)
+          schema: {type: string, maxLength: 40}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Page'
+      responses:
+        '200':
+          description: Page of jail bookings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JailBookingsPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/pilot/warrants:
+    get:
+      operationId: pilotWarrants
+      summary: List warrants
+      tags: [pilot]
+      parameters:
+        - $ref: '#/components/parameters/County'
+        - name: status
+          in: query
+          description: Warrant status filter (default active)
+          schema: {type: string, maxLength: 40, default: active}
+        - name: warrant_type
+          in: query
+          description: Warrant type filter
+          schema: {type: string, maxLength: 80}
+        - name: q
+          in: query
+          description: Free-text search over name/charges/city/issuing agency
+          schema: {type: string, maxLength: 120}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Page'
+      responses:
+        '200':
+          description: Page of warrants
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarrantsPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/pilot/court/lookup:
+    get:
+      operationId: pilotCourtLookup
+      summary: Look up court cases by person name or case number
+      tags: [pilot]
+      description: |
+        Reuses the disposition lookup. Coverage is currently limited to three
+        Lewis and Clark courts (Montana Supreme Court, Water Court, Tax Appeal
+        Board); this is not a general county trial-court search.
+      parameters:
+        - name: name
+          in: query
+          description: Person name (any format)
+          schema: {type: string, maxLength: 160}
+        - $ref: '#/components/parameters/County'
+        - name: case_number
+          in: query
+          description: Exact or partial case number
+          schema: {type: string, maxLength: 80}
+        - name: include_bookings
+          in: query
+          description: Include related jail bookings
+          schema: {type: boolean, default: true}
+        - name: limit
+          in: query
+          description: Maximum matches
+          schema: {type: integer, minimum: 1, maximum: 50, default: 25}
+      responses:
+        '200':
+          description: Court matches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourtLookupResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v1/pilot/stats:
+    get:
+      operationId: pilotStats
+      summary: Dataset and county totals
+      tags: [pilot]
+      parameters:
+        - $ref: '#/components/parameters/County'
+      responses:
+        '200':
+          description: Pilot statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/pilot/sources:
+    get:
+      operationId: pilotSources
+      summary: Coverage and freshness by county/dataset
+      tags: [pilot]
+      parameters:
+        - $ref: '#/components/parameters/County'
+      responses:
+        '200':
+          description: Source and freshness report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourcesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Pilot API token. Anonymous demo access may be allowed separately with IP rate limits.
+  parameters:
+    County:
+      name: county
+      in: query
+      description: Pilot county display name or slug
+      schema:
+        type: string
+        enum:
+          - Lewis and Clark
+          - Flathead
+          - Yellowstone
+          - Missoula
+          - Gallatin
+          - Hill
+          - Cascade
+          - Rosebud
+          - Silver Bow
+          - Ravalli
+    Since:
+      name: since
+      in: query
+      description: Inclusive start date (YYYY-MM-DD)
+      schema: {type: string, format: date}
+    Until:
+      name: until
+      in: query
+      description: Inclusive end date (YYYY-MM-DD)
+      schema: {type: string, format: date}
+    Limit:
+      name: limit
+      in: query
+      description: Page size
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+    Page:
+      name: page
+      in: query
+      description: One-based page number
+      schema: {type: integer, minimum: 1, default: 1}
+  responses:
+    Unauthorized:
+      description: Missing or invalid token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema: {type: integer}
+        X-RateLimit-Limit:
+          schema: {type: integer}
+        X-RateLimit-Remaining:
+          schema: {type: integer}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error: {type: string}
+        message: {type: string}
+        details: {type: [object, string, null]}
+        data_as_of: {type: [string, null], format: date-time}
+    PageMeta:
+      type: object
+      required: [count, page, per_page, total, data_as_of]
+      properties:
+        count: {type: integer}
+        page: {type: integer}
+        per_page: {type: integer}
+        total: {type: integer}
+        data_as_of: {type: string, format: date-time}
+        sources:
+          type: array
+          items: { $ref: '#/components/schemas/SourceSummary' }
+    SourceSummary:
+      type: object
+      properties:
+        dataset: {type: string}
+        county: {type: string}
+        status: {type: string}
+        last_success_at: {type: [string, null], format: date-time}
+        last_fetch_at: {type: [string, null], format: date-time}
+        note: {type: [string, null]}
+    Record:
+      type: object
+      properties:
+        id: {type: integer}
+        date: {type: [string, null]}
+        time: {type: [string, null]}
+        county: {type: string}
+        incident_type: {type: [string, null]}
+        incident: {type: [string, null]}
+        location: {type: [string, null]}
+        charge_category: {type: [string, null]}
+        cfs_number: {type: [string, null]}
+        source_url: {type: [string, null]}
+        last_seen_at: {type: [string, null], format: date-time}
+    RecordsPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Record' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    JailBooking:
+      type: object
+      properties:
+        id: {type: integer}
+        person_name: {type: string}
+        age: {type: [integer, null]}
+        booking_number: {type: [string, null]}
+        booking_at: {type: [string, null]}
+        release_at: {type: [string, null]}
+        charges_summary: {type: [string, null]}
+        arresting_agency: {type: [string, null]}
+        county_name: {type: string}
+        facility_name: {type: [string, null]}
+        booking_status: {type: string}
+        is_current: {type: boolean}
+        source_url: {type: [string, null]}
+    JailBookingsPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/JailBooking' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    Warrant:
+      type: object
+      properties:
+        id: {type: integer}
+        person_name: {type: string}
+        county: {type: string}
+        city: {type: [string, null]}
+        warrant_type: {type: [string, null]}
+        charges_text: {type: [string, null]}
+        issued_by: {type: [string, null]}
+        issue_date: {type: [string, null]}
+        bond_amount: {type: [number, null]}
+        bond_type: {type: [string, null]}
+        status: {type: string}
+        source_url: {type: [string, null]}
+        first_seen_at: {type: [string, null], format: date-time}
+        updated_at: {type: [string, null], format: date-time}
+    WarrantsPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Warrant' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    CourtMatch:
+      type: object
+      properties:
+        case_number: {type: [string, null]}
+        caption: {type: [string, null]}
+        court: {type: [string, null]}
+        county: {type: [string, null]}
+        filed_date: {type: [string, null]}
+        case_type: {type: [string, null]}
+        status: {type: [string, null]}
+        disposition: {type: [string, null]}
+        charges_text: {type: [string, null]}
+        defendant_name: {type: [string, null]}
+        source_url: {type: [string, null]}
+        related_bookings:
+          type: array
+          items:
+            type: object
+            properties:
+              person_name: {type: string}
+              booking_number: {type: [string, null]}
+              booking_at: {type: [string, null]}
+    CourtLookupResponse:
+      type: object
+      required: [matches, meta]
+      properties:
+        matches:
+          type: array
+          items: { $ref: '#/components/schemas/CourtMatch' }
+        meta:
+          type: object
+          required: [data_as_of]
+          properties:
+            data_as_of: {type: string, format: date-time}
+            match_count: {type: integer}
+            warnings:
+              type: array
+              items: {type: string}
+    StatsResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          additionalProperties: true
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    SourceReport:
+      type: object
+      properties:
+        county: {type: string}
+        dataset: {type: string}
+        source: {type: string}
+        source_url: {type: [string, null]}
+        status: {type: string}
+        last_success_at: {type: [string, null], format: date-time}
+        last_fetch_at: {type: [string, null], format: date-time}
+        freshness_hours: {type: [number, null]}
+        note: {type: [string, null]}
+    SourcesResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/SourceReport' }
+        meta:
+          type: object
+          required: [data_as_of]
+          properties:
+            data_as_of: {type: string, format: date-time}
