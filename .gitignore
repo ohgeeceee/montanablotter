@@ -80,5 +80,8 @@ screenshots/
 # generated carousel exports
 carousel/export/
 
+# generated daily front page photo + attribution cache (cron-built)
+static/front-page/
+
 # generated oddity candidates
 carousel/oddity/

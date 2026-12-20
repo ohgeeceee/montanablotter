@@ -94,6 +94,7 @@ from services.publishing.morning_briefing import (
     get_posts_for_date as get_morning_briefing_posts,
     send_email as send_morning_briefing_email,
 )
+from services.publishing.front_page_photo import front_page_context
 from services.persons.missing import (
     get_missing_person_by_slug,
     missing_person_detail_context,
@@ -7759,6 +7760,7 @@ def index():
 
     homepage_sponsors = _homepage_sponsors_context(conn)
 
+    front_page_photo = front_page_context(conn)
     conn.close()
 
     _homepage_template = 'index.html'
@@ -7795,6 +7797,7 @@ def index():
                            hub_counts=hub_counts,
                            recent_alerts=recent_alerts,
                            homepage_sponsors=homepage_sponsors,
+                           front_page_photo=front_page_photo,
                            now_dt=datetime.utcnow().strftime('%A, %B %d, %Y').replace(' 0', ' '),
                            page_title='Real-Time Public Record Reporting',
                            meta_description='Real-time Montana public record reporting with recent incident cards, jurisdiction directories, and statewide trend visibility.',

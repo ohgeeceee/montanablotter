@@ -33,6 +33,7 @@
   !function(e){var t=e.document.createElement("script");t.async=!0,t.src="https://www.tiktok.com/i18n/pixel.js",e.document.head.appendChild(t)}(window);
 </script>
 <!-- End TikTok Pixel -->
+<link rel="stylesheet" href="{{ url_for('static', filename='front-page-photo.css') }}">
 {% endblock %}
 
 {% block content %}
@@ -80,6 +81,41 @@
     {% endif %}
     <a class="mb-crime-ticker__feed" href="/feed.xml" type="application/atom+xml" title="Subscribe to the Montana Blotter feed">RSS</a>
   </section>
+
+  {% if front_page_photo %}
+  <section class="mfp" aria-labelledby="mfp-title">
+    <figure class="mfp__figure">
+      <div class="mfp__frame">
+        {% if front_page_photo.photo_url %}
+        <img class="mfp__img"
+             src="{{ front_page_photo.photo_url }}"
+             alt="{{ front_page_photo.photo_alt }}"
+             loading="eager" fetchpriority="high">
+        <span class="mfp__tag">Front page photo</span>
+        {% else %}
+        <div class="mfp__placeholder" role="status">Photo pending</div>
+        {% endif %}
+      </div>
+      <figcaption class="mfp__caption">
+        {{ front_page_photo.photo_caption }}
+        {% if front_page_photo.photo_credit_url %}
+          <br><a href="{{ front_page_photo.photo_credit_url }}" rel="license noopener" target="_blank">{{ front_page_photo.photo_credit }}</a>
+        {% else %}
+          <br>{{ front_page_photo.photo_credit }}
+        {% endif %}
+      </figcaption>
+    </figure>
+    <div class="mfp__body">
+      <div class="mfp__kicker">{{ front_page_photo.kicker }}</div>
+      <h2 class="mfp__title" id="mfp-title">{{ front_page_photo.headline }}</h2>
+      <p class="mfp__deck">{{ front_page_photo.detail }}</p>
+      <div class="mfp__meta">
+        <span>{{ front_page_photo.edition }}</span>
+        <a class="mfp__link" href="{{ front_page_photo.link_url }}">{{ front_page_photo.link_text }} <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+  {% endif %}
 
   <div class="mb-layout-grid mb-layout-grid--2">
     <div>

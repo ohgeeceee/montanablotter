@@ -378,6 +378,11 @@ def well_known_jobs() -> dict[str, dict]:
             "max_age_hours": 8,
             "cadence": "every 6 hours",
         },
+        "front_page_photo": {
+            "log_path": "/opt/montanablotter/logs/front_page_photo.log",
+            "max_age_hours": 3,
+            "cadence": "hourly",
+        },
     }
 
 

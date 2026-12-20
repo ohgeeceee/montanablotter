@@ -301,3 +301,9 @@ BASH_ENV=/opt/montanablotter/.env
 
 # MHP CAD historical incident log (30-day window, every 6 hours)
 27 */6 * * * /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python /opt/montanablotter/job_runner.py --name mhp_cad --log /opt/montanablotter/logs/mhp_cad.log --workdir /opt/montanablotter --timeout 300 -- /opt/montanablotter/venv/bin/python -m services.ingestion.fetchers.mhp_cad
+
+# Homepage front page photo — hourly refresh of the cached daily image and
+# credit. Reads the blotter DB and writes static/front-page/current.json. The
+# homepage renders a typographic placeholder if the cache is missing, so this
+# job can never take the site down.
+37 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name front_page_photo --log /opt/montanablotter/logs/front_page_photo.log --workdir /opt/montanablotter --timeout 120 -- /opt/montanablotter/venv/bin/python3 -m services.publishing.front_page_photo --build

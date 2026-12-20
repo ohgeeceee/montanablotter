@@ -1,0 +1,1501 @@
+{
+ "generated_at": "2026-12-11T08:44:01.972865Z",
+ "counties": {
+  "beaverhead": [
+   {
+    "url": "https://beaverheadcountymt.gov/wp-content/uploads/2026/03/Jail-Roster.pdf",
+    "final_url": "https://beaverheadcountymt.gov/wp-content/uploads/2026/03/Jail-Roster.pdf",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 182445,
+    "kind": "pdf",
+    "name_hits": 12,
+    "date_hits": 31,
+    "text_sample": "Beaverhead County Sheriff's Office Inmate Offense List, with Statute Book#: 26BK00095 Statute# Name: AMOS, NICHOLAS C Statute Name ID: 21693 Bill Agncy Jud Disp Reference # 45-5-215(2)(a)[1st] 45-5-508 45-5-622[1st] 45-5",
+    "verdict": "ROSTER DATA"
+   },
+   {
+    "url": "https://beaverheadcountymt.gov/departments/sheriff/",
+    "final_url": "https://beaverheadcountymt.gov/departments/sheriff/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 155948,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://beaverheadcountymt.gov/wp-content/uploads/2026/03/Jail-Roster.pdf"
+    ],
+    "title": "Sheriff | Beaverhead County",
+    "verdict": "LANDING (links)"
+   }
+  ],
+  "big-horn": [
+   {
+    "url": "https://www.bighorncountymt.gov/239/Detention",
+    "final_url": "https://www.bighorncountymt.gov/239/Detention",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 127627,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/239/Detention",
+     "/DocumentCenter/View/781/Mental-Health--Addiction-Resources-for-Inmates-PDF"
+    ],
+    "title": "Detention | Big Horn County, MT",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://bhcsd.crimegraphics.com/2013/default.aspx",
+    "final_url": "https://citizenrims.com",
+    "status": 200,
+    "content_type": "text/html",
+    "bytes": 8039,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "CitizenRIMS",
+    "verdict": "EMPTY PAGE"
+   },
+   {
+    "url": "https://www.bighorncountymt.gov/DocumentCenter/View/781/Mental-Health--Addiction-Resources-for-Inmates-PDF",
+    "final_url": "https://www.bighorncountymt.gov/DocumentCenter/View/781/Mental-Health--Addiction-Resources-for-Inmates-PDF",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 111133,
+    "kind": "pdf",
+    "name_hits": 0,
+    "date_hits": 0,
+    "text_sample": "Quitting Tobacco Products Cold Turkey You are in a situation where you have no option but to quit use of tobacco products, here are some things to expect and a few techniques to help you. 1. The first 72 hours can be the",
+    "verdict": "PDF (no names)",
+    "followed_from": true
+   }
+  ],
+  "broadwater": [
+   {
+    "url": "https://www.broadwatercountysheriff.org/roster.php",
+    "status": null,
+    "error": "ConnectTimeout: HTTPSConnectionPool(host='www.broadwatercountysheriff.org', port=443): Max retries exceeded with url: /roster.php (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.broadwaterco",
+    "verdict": "UNREACHABLE"
+   },
+   {
+    "url": "https://www.broadwatercountysheriff.org/inmate_roster",
+    "status": null,
+    "error": "ConnectTimeout: HTTPSConnectionPool(host='www.broadwatercountysheriff.org', port=443): Max retries exceeded with url: /inmate_roster (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.broadwate",
+    "verdict": "UNREACHABLE"
+   }
+  ],
+  "carbon": [
+   {
+    "url": "https://carbonmt.gov/sheriff/",
+    "final_url": "https://carbonmt.gov/sheriff/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 147040,
+    "kind": "html",
+    "name_hits": 1,
+    "date_hits": 1,
+    "roster_links": [],
+    "title": "Sheriff - Carbon County",
+    "verdict": "EMPTY PAGE"
+   },
+   {
+    "url": "https://carboncountysheriff.com",
+    "final_url": "https://carboncountysheriff.com/",
+    "status": 403,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 5261,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Just a moment...",
+    "verdict": "HTTP 403"
+   }
+  ],
+  "carter": [
+   {
+    "url": "https://cartercountysheriff.us/inmate-search",
+    "final_url": "https://cartercountysheriff.us/inmate-search",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 19653,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://cartercountysheriff.us/inmate-search",
+     "inmate-search",
+     "inmate-phones-mail",
+     "inmate-search"
+    ],
+    "title": "Inmate Search | County Sheriff's Office",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://cartercountysheriff.us/inmate-phones-mail",
+    "final_url": "https://cartercountysheriff.us/inmate-phones-mail",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 14675,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://cartercountysheriff.us/inmate-phones-mail",
+     "inmate-search",
+     "inmate-phones-mail",
+     "inmate-search"
+    ],
+    "title": "Inmate Mail and Phone Policy | Carter County Sheriff's Office Oklahoma",
+    "verdict": "LANDING (links)",
+    "followed_from": true
+   }
+  ],
+  "cascade": [
+   {
+    "url": "https://www.cascadecountymt.gov/DocumentCenter/View/661/Currently-Incarcerated-List-PDF",
+    "final_url": "https://www.cascadecountymt.gov/DocumentCenter/View/661/Currently-Incarcerated-List-PDF",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 1849135,
+    "kind": "pdf",
+    "name_hits": 436,
+    "date_hits": 438,
+    "text_sample": "CCSO Currently Incarcerated Printed on August 27, 2020 Mugshot Name Age Jacket # Date/Time Charges Bond Unresolved AFTERBUFFALO, DUSTIN JAY 29 134596 06/26/20 00:12 46-9-503 - VIOLATION OF BAIL CONDITION 46-9-503 - VIOLA",
+    "verdict": "ROSTER DATA"
+   },
+   {
+    "url": "https://ccmtgov-my.sharepoint.com/:b:/g/personal/jailroster_cascadecountymt_gov/EbIMNOlpS-pNj2V6jtlc11YBzi2NN7EmcmLK4hRFY4pTGw?e=NvKMHS",
+    "final_url": "https://ccmtgov-my.sharepoint.com/personal/jailroster_cascadecountymt_gov/_layouts/15/onedrive.aspx?id=%2Fpersonal%2Fjailroster_cascadecountymt_gov%2FDocuments%2FAttachments%2Fjailroster.pdf&parent=%2Fpersonal%2Fjailroster_cascadecountymt_gov%2FDocuments%2FAttachments&ga=1",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 466269,
+    "kind": "html",
+    "name_hits": 3,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "OneDrive",
+    "verdict": "EMPTY PAGE",
+    "followed_from": true
+   },
+   {
+    "url": "https://www.cascadecountymt.gov/314/Inmate-Roster",
+    "final_url": "https://www.cascadecountymt.gov/314/Inmate-Roster",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 103667,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/314/Inmate-Roster",
+     "https://ccmtgov-my.sharepoint.com/:b:/g/personal/jailroster_cascadecountymt_gov/EbIMNOlpS-pNj2V6jtlc11YBzi2NN7EmcmLK4hRFY4pTGw?e=NvKMHS",
+     "https://ccmtgov-my.sharepoint.com/:b:/g/personal/jailroster_cascadecountymt_gov/EbIMNOlpS-pNj2V6jtlc11YBzi2NN7EmcmLK4hRFY4pTGw?e=NvKMHS"
+    ],
+    "title": "Inmate Roster | Cascade County, MT",
+    "verdict": "LANDING (links)"
+   }
+  ],
+  "chouteau": [
+   {
+    "url": "https://chouteaucountysheriff.com/",
+    "final_url": "https://chouteaucountysheriff.com/",
+    "status": 200,
+    "content_type": "text/html;charset=utf-8",
+    "bytes": 102737,
+    "kind": "html",
+    "name_hits": 1,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Chouteau County Sheriff&#x27;s Office",
+    "verdict": "EMPTY PAGE"
+   }
+  ],
+  "custer": [
+   {
+    "url": "https://ccmtgov-my.sharepoint.com/:b:/g/personal/jailroster_cascadecountymt_gov",
+    "final_url": "https://ccmtgov-my.sharepoint.com/:b:/g/personal/jailroster_cascadecountymt_gov",
+    "status": 404,
+    "content_type": "text/plain; charset=utf-8",
+    "bytes": 18,
+    "kind": "text/plain; charset=utf-8",
+    "verdict": "HTTP 404"
+   },
+   {
+    "url": "https://custercountymt.gov/wp-content/uploads/YYYY/MM/CCDF_Daily_Roster_YYYY-MM-DD_HH.MM.SS.pdf",
+    "final_url": "https://custercountymt.gov/wp-content/uploads/YYYY/MM/CCDF_Daily_Roster_YYYY-MM-DD_HH.MM.SS.pdf",
+    "status": 406,
+    "content_type": "text/html; charset=iso-8859-1",
+    "bytes": 300,
+    "kind": "pdf",
+    "pdf_error": "No /Root object! - Is this really a PDF?",
+    "name_hits": 0,
+    "date_hits": 0,
+    "text_sample": "",
+    "verdict": "HTTP 406"
+   }
+  ],
+  "dawson": [
+   {
+    "url": "https://www.dawsonmt.gov/departments/dawson_county_correctional_facility/",
+    "final_url": "https://www.dawsonmt.gov/departments/dawson_county_correctional_facility/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 61577,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Welcome to Dawson County, MT",
+    "verdict": "EMPTY PAGE"
+   },
+   {
+    "url": "https://www.dawsoncountymontana.com/sheriff",
+    "final_url": "https://www.dawsoncountymontana.com/sheriff",
+    "status": 403,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 4581,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Attention Required! | Cloudflare",
+    "verdict": "HTTP 403"
+   },
+   {
+    "url": "https://www.dawsonmt.gov/D%20C%20JAIL%20ROSTER%2011-06-2026.pdf",
+    "final_url": "https://cms2.revize.com/revize/dawsonmt/D%20C%20JAIL%20ROSTER%2011-06-2026.pdf",
+    "status": 404,
+    "content_type": "",
+    "bytes": 0,
+    "kind": "pdf",
+    "pdf_error": "No /Root object! - Is this really a PDF?",
+    "name_hits": 0,
+    "date_hits": 0,
+    "text_sample": "",
+    "verdict": "HTTP 404"
+   }
+  ],
+  "deer-lodge": [
+   {
+    "url": "https://www.adlc.us/DocumentCenter/View/248/Jail-Roster-08292025-PDF",
+    "final_url": "https://www.adlc.us/DocumentCenter/View/248/Jail-Roster-12102026-PDF?bidId=",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 6333,
+    "kind": "pdf",
+    "name_hits": 18,
+    "date_hits": 39,
+    "text_sample": "Facility Roster - Detailed Info 12/10/2026 (07:03) Inmate Name -Charges _________________________________________________________________________________________________________________________ Commanding Authority Booki",
+    "verdict": "ROSTER DATA"
+   },
+   {
+    "url": "https://www.adlc.us/DocumentCenter/View/248/Jail-Roster-12102026-PDF",
+    "final_url": "https://www.adlc.us/DocumentCenter/View/248/Jail-Roster-12102026-PDF",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 6333,
+    "kind": "pdf",
+    "name_hits": 18,
+    "date_hits": 39,
+    "text_sample": "Facility Roster - Detailed Info 12/10/2026 (07:03) Inmate Name -Charges _________________________________________________________________________________________________________________________ Commanding Authority Booki",
+    "verdict": "ROSTER DATA",
+    "followed_from": true
+   },
+   {
+    "url": "https://www.adlc.us/169/Law-Enforcement",
+    "final_url": "https://www.adlc.us/169/Law-Enforcement",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 97034,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 1,
+    "roster_links": [
+     "/DocumentCenter/View/248/Jail-Roster-12102026-PDF",
+     "https://team3.inmatecanteen.com/"
+    ],
+    "title": "Law Enforcement | Anaconda-Deer Lodge County, MT",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://team3.inmatecanteen.com/",
+    "final_url": "https://team3.inmatecanteen.com/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 1288,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Deposit Funds | Buy Canteen Items",
+    "verdict": "EMPTY PAGE",
+    "followed_from": true
+   }
+  ],
+  "fallon": [
+   {
+    "url": "https://falloncountymt.gov/sheriff",
+    "final_url": "https://falloncountymt.gov/sheriff",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 232878,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 1,
+    "roster_links": [],
+    "title": "Fallon County Sheriff&#8217;s Office &#8211; Fallon County",
+    "verdict": "EMPTY PAGE"
+   },
+   {
+    "url": "https://falloncountymt.gov/sheriff/",
+    "final_url": "https://falloncountymt.gov/sheriff/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 232889,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 1,
+    "roster_links": [],
+    "title": "Fallon County Sheriff&#8217;s Office &#8211; Fallon County",
+    "verdict": "EMPTY PAGE"
+   }
+  ],
+  "fergus": [
+   {
+    "url": "https://fergusmt.gov/detention-center-roster",
+    "final_url": "https://fergusmt.gov/detention-center-roster",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 116850,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 30,
+    "roster_links": [],
+    "title": "Fergus County, Montana - Detention Center Roster",
+    "verdict": "EMPTY PAGE"
+   }
+  ],
+  "flathead": [
+   {
+    "url": "https://apps.flathead.mt.gov/jailroster/",
+    "final_url": "https://apps.flathead.mt.gov/jailroster/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 395624,
+    "kind": "html",
+    "name_hits": 474,
+    "date_hits": 0,
+    "roster_links": [
+     "/jailroster",
+     "?report=inmates&sort=lastname",
+     "?report=bookings&sort=bookdate&days=2"
+    ],
+    "title": "Jail Roster &mdash; Flathead County Sheriff's Office",
+    "verdict": "ROSTER DATA"
+   },
+   {
+    "url": "https://apps.flathead.mt.gov/jailroster",
+    "final_url": "https://apps.flathead.mt.gov/jailroster/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 395624,
+    "kind": "html",
+    "name_hits": 474,
+    "date_hits": 0,
+    "roster_links": [
+     "/jailroster",
+     "?report=inmates&sort=lastname",
+     "?report=bookings&sort=bookdate&days=2"
+    ],
+    "title": "Jail Roster &mdash; Flathead County Sheriff's Office",
+    "verdict": "ROSTER DATA",
+    "followed_from": true
+   },
+   {
+    "url": "https://apps.flathead.mt.gov/jailroster/?report=inmates&sort=lastname",
+    "final_url": "https://apps.flathead.mt.gov/jailroster/?report=inmates&sort=lastname",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 395624,
+    "kind": "html",
+    "name_hits": 474,
+    "date_hits": 0,
+    "roster_links": [
+     "/jailroster",
+     "?report=inmates&sort=lastname",
+     "?report=bookings&sort=bookdate&days=2"
+    ],
+    "title": "Jail Roster &mdash; Flathead County Sheriff's Office",
+    "verdict": "ROSTER DATA",
+    "followed_from": true
+   },
+   {
+    "url": "https://apps.flathead.mt.gov/jailroster/?report=bookings&sort=bookdate&days=2",
+    "final_url": "https://apps.flathead.mt.gov/jailroster/?report=bookings&sort=bookdate&days=2",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 42272,
+    "kind": "html",
+    "name_hits": 4,
+    "date_hits": 0,
+    "roster_links": [
+     "/jailroster",
+     "?report=inmates&sort=lastname",
+     "?report=bookings&sort=bookdate&days=2"
+    ],
+    "title": "Jail Roster &mdash; Flathead County Sheriff's Office",
+    "verdict": "LANDING (links)",
+    "followed_from": true
+   }
+  ],
+  "gallatin": [
+   {
+    "url": "https://gallatin-so-mt.zuercherportal.com/#/inmates",
+    "final_url": "https://gallatin-so-mt.zuercherportal.com/#/inmates",
+    "status": 200,
+    "content_type": "text/html",
+    "bytes": 7047,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Zuercher Suite: Maintenance Mode",
+    "verdict": "EMPTY PAGE"
+   }
+  ],
+  "garfield": [
+   {
+    "url": "https://www.garcosheriff.com/PDFs/current_inmates.pdf",
+    "final_url": "https://www.garcosheriff.com/PDFs/current_inmates.pdf",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 71411,
+    "kind": "pdf",
+    "name_hits": 53,
+    "date_hits": 67,
+    "text_sample": "Recent Arrests Inmate Name Cisneros Zeferino, Jose Armando Age:29 FERGUSON, BARON LEE Age:44 Recent Releases Inmate Name PACHECO-PINEDA, CESAR AARTURO Age:37 ROGNEBY, CRAIG Age:67 Schwartzott, Brett Paul Age:55 Simpson, ",
+    "verdict": "ROSTER DATA"
+   }
+  ],
+  "glacier": [
+   {
+    "url": "https://glaciercountymt.gov/category/jail-roster/",
+    "final_url": "https://glaciercountymt.gov/category/jail-roster/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 92790,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 3,
+    "roster_links": [
+     "https://glaciercountymt.gov/category/jail-roster/feed/",
+     "https://glaciercountymt.gov/category/jail-roster/",
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-10/",
+     "https://glaciercountymt.gov/category/jail-roster/",
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-09/",
+     "https://glaciercountymt.gov/category/jail-roster/",
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-04/",
+     "https://glaciercountymt.gov/category/jail-roster/",
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-03/",
+     "https://glaciercountymt.gov/category/jail-roster/",
+     "https://glaciercountymt.gov/active-inmate-report-2026-11-27/",
+     "https://glaciercountymt.gov/category/jail-roster/"
+    ],
+    "title": "Glacier County Montana |",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://glaciercountymt.gov/category/jail-roster/feed/",
+    "final_url": "https://glaciercountymt.gov/category/jail-roster/feed/",
+    "status": 200,
+    "content_type": "application/rss+xml; charset=utf-8",
+    "bytes": 8060,
+    "kind": "application/rss+xml; charset=utf-8",
+    "verdict": "EMPTY PAGE",
+    "followed_from": true
+   },
+   {
+    "url": "https://glaciercountymt.gov/active-inmate-report-2026-12-10/",
+    "final_url": "https://glaciercountymt.gov/active-inmate-report-2026-12-10/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 85696,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 2,
+    "roster_links": [
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-10/feed/",
+     "https://glaciercountymt.gov/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fglaciercountymt.gov%2Factive-inmate-report-2026-12-10%2F",
+     "https://glaciercountymt.gov/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fglaciercountymt.gov%2Factive-inmate-report-2026-12-10%2F&#038;format=xml",
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-10/",
+     "https://glaciercountymt.gov/category/jail-roster/",
+     "https://glaciercountymt.gov/wp-content/uploads/2026/12/JN357_075734_active_inmate_report.pdf",
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-10/",
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-10/",
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-09/",
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-09/",
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-04/",
+     "https://glaciercountymt.gov/active-inmate-report-2026-12-04/"
+    ],
+    "title": "Glacier County Montana | Active Inmate Report | 2026-12-10",
+    "verdict": "LANDING (links)",
+    "followed_from": true
+   }
+  ],
+  "granite": [
+   {
+    "url": "https://granitecountyjail.org/",
+    "final_url": "https://granitecountyjail.org/",
+    "status": 403,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 5252,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Just a moment...",
+    "verdict": "HTTP 403"
+   }
+  ],
+  "jefferson": [
+   {
+    "url": "https://jefferson-so-mt.zuercherportal.com/#/inmates",
+    "final_url": "https://jefferson-so-mt.zuercherportal.com/#/inmates",
+    "status": 200,
+    "content_type": "text/html",
+    "bytes": 1789,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "",
+    "verdict": "EMPTY PAGE"
+   },
+   {
+    "url": "https://jeffersoncounty-mt.gov/detention_center/",
+    "final_url": "https://jeffersoncounty-mt.gov/detention_center/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 349761,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://jeffersoncounty-mt.gov/detention_center/",
+     "https://jeffersoncounty-mt.gov/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fjeffersoncounty-mt.gov%2Fdetention_center%2F",
+     "https://jeffersoncounty-mt.gov/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fjeffersoncounty-mt.gov%2Fdetention_center%2F&#038;format=xml",
+     "https://jeffersoncounty-mt.gov/detention_center/",
+     "https://jeffersoncounty-mt.gov/detention_center/",
+     "https://team3.inmatecanteen.com/#/"
+    ],
+    "title": "Detention Center - Jefferson County Montana",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://jeffersoncounty-mt.gov/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fjeffersoncounty-mt.gov%2Fdetention_center%2F",
+    "final_url": "https://jeffersoncounty-mt.gov/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fjeffersoncounty-mt.gov%2Fdetention_center%2F",
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "bytes": 2699,
+    "kind": "application/json; charset=utf-8",
+    "verdict": "EMPTY PAGE",
+    "followed_from": true
+   },
+   {
+    "url": "https://jeffersoncounty-mt.gov/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fjeffersoncounty-mt.gov%2Fdetention_center%2F&#038;format=xml",
+    "final_url": "https://jeffersoncounty-mt.gov/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fjeffersoncounty-mt.gov%2Fdetention_center%2F&#038;format=xml",
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "bytes": 2699,
+    "kind": "application/json; charset=utf-8",
+    "verdict": "EMPTY PAGE",
+    "followed_from": true
+   }
+  ],
+  "lake": [
+   {
+    "url": "https://www.lakemt.gov/DocumentCenter/View/816/Jail_Roster-?bidId=",
+    "final_url": "https://www.lakemt.gov/DocumentCenter/View/816/Jail_Roster-?bidId=",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 200001,
+    "kind": "pdf",
+    "name_hits": 34,
+    "date_hits": 32,
+    "text_sample": "Roster Printed on December 10, 2026 Last, First Middle Name Jacket # Age Race Sex Days Booking Date Arr Agency Charges / Hold Reasons BARNABY, VALDENA TARA 19-002831 37 American Female 14 11/27/26 BENOIST, LEAH MICHELLE ",
+    "verdict": "ROSTER DATA"
+   },
+   {
+    "url": "https://www.lakemt.gov/352/Detention-Roster",
+    "final_url": "https://www.lakemt.gov/DocumentCenter/View/816/Jail_Roster-?bidId=",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 200001,
+    "kind": "pdf",
+    "name_hits": 34,
+    "date_hits": 32,
+    "text_sample": "Roster Printed on December 10, 2026 Last, First Middle Name Jacket # Age Race Sex Days Booking Date Arr Agency Charges / Hold Reasons BARNABY, VALDENA TARA 19-002831 37 American Female 14 11/27/26 BENOIST, LEAH MICHELLE ",
+    "verdict": "ROSTER DATA"
+   },
+   {
+    "url": "https://www.lakemt.gov/DocumentCenter/View/816/Jail_Roster",
+    "final_url": "https://www.lakemt.gov/DocumentCenter/View/816/Jail_Roster-?bidId=",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 200001,
+    "kind": "pdf",
+    "name_hits": 34,
+    "date_hits": 32,
+    "text_sample": "Roster Printed on December 10, 2026 Last, First Middle Name Jacket # Age Race Sex Days Booking Date Arr Agency Charges / Hold Reasons BARNABY, VALDENA TARA 19-002831 37 American Female 14 11/27/26 BENOIST, LEAH MICHELLE ",
+    "verdict": "ROSTER DATA",
+    "followed_from": true
+   },
+   {
+    "url": "https://www.lakemt.gov/272/Detention-Facility",
+    "final_url": "https://www.lakemt.gov/272/Detention-Facility",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 99036,
+    "kind": "html",
+    "name_hits": 1,
+    "date_hits": 0,
+    "roster_links": [
+     "/272/Detention-Facility",
+     "/DocumentCenter/View/816/Jail_Roster"
+    ],
+    "title": "Detention Facility | Lake County, MT",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://www.lccountymt.gov/files/assets/county/v/348/sheriff/documents/jail_roster.pdf",
+    "final_url": "https://www.lccountymt.gov/files/assets/county/v/348/sheriff/documents/jail_roster.pdf",
+    "status": 403,
+    "content_type": "text/html",
+    "bytes": 465,
+    "kind": "pdf",
+    "pdf_error": "No /Root object! - Is this really a PDF?",
+    "name_hits": 0,
+    "date_hits": 0,
+    "text_sample": "",
+    "verdict": "HTTP 403"
+   }
+  ],
+  "lewis-and-clark": [
+   {
+    "url": "https://www.lccountymt.gov/Sheriff/Detention-Center",
+    "final_url": "https://www.lccountymt.gov/Sheriff/Detention-Center",
+    "status": 403,
+    "content_type": "text/html",
+    "bytes": 404,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Access Denied",
+    "verdict": "HTTP 403"
+   },
+   {
+    "url": "https://www.lccountymt.gov/files/assets/county/v/212/sheriff/documents/jail_roster.pdf",
+    "final_url": "https://www.lccountymt.gov/files/assets/county/v/212/sheriff/documents/jail_roster.pdf",
+    "status": 403,
+    "content_type": "text/html",
+    "bytes": 467,
+    "kind": "pdf",
+    "pdf_error": "No /Root object! - Is this really a PDF?",
+    "name_hits": 0,
+    "date_hits": 0,
+    "text_sample": "",
+    "verdict": "HTTP 403"
+   }
+  ],
+  "mineral": [
+   {
+    "url": "https://co.mineral.mt.us/departments/sheriff/",
+    "final_url": "https://co.mineral.mt.us/departments/sheriff/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 94583,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Sheriff - Mineral County MT",
+    "verdict": "EMPTY PAGE"
+   }
+  ],
+  "missoula": [
+   {
+    "url": "https://webapps.missoulacounty.us/jailroster/Inmates",
+    "final_url": "https://webapps.missoulacounty.us/jailroster/Inmates",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 40337,
+    "kind": "html",
+    "name_hits": 14,
+    "date_hits": 17,
+    "roster_links": [
+     "/JailRoster/Content/css?v=BAOiW4qaObYVhz_54nS877zGDCsjsaOMIpp0PDg09QM1",
+     "Inmates",
+     "http://www.missoulacounty.us/government/public-safety/detention-facility"
+    ],
+    "title": "- Missoula County Inmate Information Portal",
+    "verdict": "ROSTER DATA"
+   },
+   {
+    "url": "https://webapps.missoulacounty.us/jailroster",
+    "final_url": "https://webapps.missoulacounty.us/jailroster/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 14969,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/JailRoster/Content/css?v=BAOiW4qaObYVhz_54nS877zGDCsjsaOMIpp0PDg09QM1",
+     "Inmates",
+     "http://www.missoulacounty.us/government/public-safety/detention-facility",
+     "Inmates.aspx",
+     "inmates.aspx"
+    ],
+    "title": "Home Page - Missoula County Inmate Information Portal",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://webapps.missoulacounty.us/JailRoster/Content/css?v=BAOiW4qaObYVhz_54nS877zGDCsjsaOMIpp0PDg09QM1",
+    "final_url": "https://webapps.missoulacounty.us/JailRoster/Content/css?v=BAOiW4qaObYVhz_54nS877zGDCsjsaOMIpp0PDg09QM1",
+    "status": 200,
+    "content_type": "text/css; charset=utf-8",
+    "bytes": 100041,
+    "kind": "text/css; charset=utf-8",
+    "verdict": "EMPTY PAGE",
+    "followed_from": true
+   },
+   {
+    "url": "http://www.missoulacounty.us/government/public-safety/detention-facility",
+    "final_url": "https://www.missoulacounty.gov/government/public-safety/detention-facility",
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 140694,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/departments/sheriffs-office/detention-division/",
+     "/courts-the-legal-system/find-someone-in-jail/",
+     "https://www.missoulacounty.gov/departments/sheriffs-office/detention-division/",
+     "https://www.missoulacounty.gov/departments/community-justice/justice-initiatives/jail-data/"
+    ],
+    "title": "Page Not Found - Error Pages | Missoula County, MT",
+    "verdict": "HTTP 404",
+    "followed_from": true
+   }
+  ],
+  "park": [
+   {
+    "url": "https://www.parkcounty.org/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
+    "final_url": "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 60990,
+    "kind": "html",
+    "name_hits": 3,
+    "date_hits": 12,
+    "roster_links": [
+     "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
+     "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
+     "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/DETENTION-CENTER/"
+    ],
+    "title": "Park County Montana | Sheriff's Office | Inmate Roster",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
+    "final_url": "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 60990,
+    "kind": "html",
+    "name_hits": 3,
+    "date_hits": 12,
+    "roster_links": [
+     "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
+     "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
+     "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/DETENTION-CENTER/"
+    ],
+    "title": "Park County Montana | Sheriff's Office | Inmate Roster",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/DETENTION-CENTER/",
+    "final_url": "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/DETENTION-CENTER/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 69483,
+    "kind": "html",
+    "name_hits": 3,
+    "date_hits": 0,
+    "roster_links": [
+     "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/DETENTION-CENTER/",
+     "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
+     "https://team3.inmatecanteen.com/#/",
+     "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
+     "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/DETENTION-CENTER/"
+    ],
+    "title": "Park County Montana | Sheriff's Office | DETENTION CENTER",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://team3.inmatecanteen.com/#/",
+    "final_url": "https://team3.inmatecanteen.com/#/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 1288,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Deposit Funds | Buy Canteen Items",
+    "verdict": "EMPTY PAGE",
+    "followed_from": true
+   }
+  ],
+  "phillips": [
+   {
+    "url": "https://phillipscosheriff.com/inmates/",
+    "final_url": "https://phillipscosheriff.com/inmates/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 414057,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://phillipscosheriff.com/inmates/",
+     "https://phillipscosheriff.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fphillipscosheriff.com%2Finmates%2F",
+     "https://phillipscosheriff.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fphillipscosheriff.com%2Finmates%2F&#038;format=xml",
+     "https://phillipscosheriff.com/jail-info/",
+     "https://phillipscosheriff.com/jail-visits/",
+     "https://phillipscosheriff.com/inmates/",
+     "https://phillipscosheriff.com/jail-info/",
+     "https://phillipscosheriff.com/jail-visits/",
+     "https://phillipscosheriff.com/inmates/"
+    ],
+    "title": "Inmate Roster - Phillips County Sheriff&#039;s Office",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://www.valleycountymt.gov/1288/Jail-Roster",
+    "final_url": "https://www.valleycountymt.gov/1288/Jail-Roster",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 120408,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://omsweb.public-safety-cloud.com/publicroster/valleymt"
+    ],
+    "title": "Jail Roster | Valley County, MT",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://phillipscosheriff.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fphillipscosheriff.com%2Finmates%2F",
+    "final_url": "https://phillipscosheriff.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fphillipscosheriff.com%2Finmates%2F",
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "bytes": 2360,
+    "kind": "application/json; charset=utf-8",
+    "verdict": "EMPTY PAGE",
+    "followed_from": true
+   },
+   {
+    "url": "https://phillipscosheriff.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fphillipscosheriff.com%2Finmates%2F&#038;format=xml",
+    "final_url": "https://phillipscosheriff.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fphillipscosheriff.com%2Finmates%2F&#038;format=xml",
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "bytes": 2360,
+    "kind": "application/json; charset=utf-8",
+    "verdict": "EMPTY PAGE",
+    "followed_from": true
+   },
+   {
+    "url": "https://omsweb.public-safety-cloud.com/publicroster/valleymt",
+    "final_url": "https://omsweb.public-safety-cloud.com/publicroster/valleymt",
+    "status": 200,
+    "content_type": "text/html",
+    "bytes": 4786,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/publicroster/favicon.svg",
+     "/publicroster/assets/vendor-vue-vgTih9lq.js",
+     "/publicroster/assets/index-BYr76g8f.css"
+    ],
+    "title": "JailTracker Public Roster",
+    "verdict": "LANDING (links)",
+    "followed_from": true
+   }
+  ],
+  "pondera": [
+   {
+    "url": "https://ponderacountyjail.org/inmate-search/",
+    "final_url": "https://ponderacountyjail.org/inmate-search/",
+    "status": 403,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 5313,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Just a moment...",
+    "verdict": "HTTP 403"
+   }
+  ],
+  "powell": [
+   {
+    "url": "https://www.powellcountymt.gov/sheriff/page/detention-facility",
+    "final_url": "https://www.powellcountymt.gov/sheriff/page/detention-facility",
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 84094,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "Custom404 \u2022 Powell County, MT \u2022 CivicEngage",
+    "verdict": "HTTP 404"
+   }
+  ],
+  "prairie": [
+   {
+    "url": "https://www.myr2m.com/PrairieCoRoster/NewInmates.aspx",
+    "final_url": "https://www.myr2m.com/PrairieCoRoster/NewInmates.aspx",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 60480,
+    "kind": "html",
+    "name_hits": 9,
+    "date_hits": 8,
+    "roster_links": [
+     "https://apps.apple.com/us/app/rps-inmate-info/id898081867?itsct=apps_box_badge&amp;itscg=30200",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&pcampaignid=pcampaignidMKT-Other-global-all-co-prtnr-py-PartBadge-Mar2515-1",
+     "NewInmates.aspx"
+    ],
+    "title": "List Inmates",
+    "verdict": "ROSTER DATA"
+   },
+   {
+    "url": "https://apps.apple.com/us/app/rps-inmate-info/id898081867?itsct=apps_box_badge&amp;itscg=30200",
+    "final_url": "https://apps.apple.com/us/app/rps-inmate-info/id898081867?itsct=apps_box_badge",
+    "status": 200,
+    "content_type": "text/html",
+    "bytes": 547283,
+    "kind": "html",
+    "name_hits": 9,
+    "date_hits": 23,
+    "roster_links": [
+     "https://apps.apple.com/us/app/rps-inmate-info/id898081867",
+     "https://apps.apple.com/us/app/penmate-send-mail-to-jail/id955317881"
+    ],
+    "title": "\u200eRPS-Inmate Info App - App Store",
+    "verdict": "ROSTER DATA",
+    "followed_from": true
+   },
+   {
+    "url": "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&pcampaignid=pcampaignidMKT-Other-global-all-co-prtnr-py-PartBadge-Mar2515-1",
+    "final_url": "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&pcampaignid=pcampaignidMKT-Other-global-all-co-prtnr-py-PartBadge-Mar2515-1",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 1104620,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&amp;hl=en_US",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&amp;hl=en_US",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&amp;hl=af",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&amp;hl=am",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&amp;hl=ar",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&amp;hl=as",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&amp;hl=az",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&amp;hl=be",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&amp;hl=bg",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&amp;hl=bn",
+     "https://play.google.com/store/apps/details?id=com.relativityinc.inmateroster&amp;hl=bs"
+    ],
+    "title": "RPS-Inmate Info - Apps on Google Play",
+    "verdict": "LANDING (links)",
+    "followed_from": true
+   }
+  ],
+  "ravalli": [
+   {
+    "url": "https://ravallicounty.gov/239/Adult-Detention-Center",
+    "final_url": "https://ravallicounty.gov/239/Adult-Detention-Center",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 105990,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/239/Adult-Detention-Center",
+     "mailto:detention@rc.mt.gov",
+     "https://deposits.jailatm.com/webdeposits/",
+     "https://deposits.jailatm.com/webdeposits/",
+     "/239/Adult-Detention-Center"
+    ],
+    "title": "Adult Detention Center | Ravalli County, MT - Official Website",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://ravalli-so-mt.zuercherportal.com/",
+    "final_url": "https://ravalli-so-mt.zuercherportal.com/",
+    "status": 200,
+    "content_type": "text/html",
+    "bytes": 1789,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "",
+    "verdict": "EMPTY PAGE"
+   },
+   {
+    "url": "https://deposits.jailatm.com/webdeposits/",
+    "final_url": "https://deposits.jailatm.com/webdeposits/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 42044,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "http://support.jailatm.com/contact.cshtml"
+    ],
+    "title": "Home \u2013 JailATM\u2122",
+    "verdict": "LANDING (links)",
+    "followed_from": true
+   },
+   {
+    "url": "mailto:detention@rc.mt.gov",
+    "status": null,
+    "error": "InvalidSchema: No connection adapters were found for 'mailto:detention@rc.mt.gov'",
+    "verdict": "UNREACHABLE",
+    "followed_from": true
+   }
+  ],
+  "roosevelt": [
+   {
+    "url": "https://www.rooseveltcountymt.gov/wp-content/uploads/2026/11/CURRENT-INMATES-CHARGES-11-30-26.pdf",
+    "final_url": "https://www.rooseveltcountymt.gov/wp-content/uploads/2026/11/CURRENT-INMATES-CHARGES-11-30-26.pdf",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 377754,
+    "kind": "pdf",
+    "name_hits": 87,
+    "date_hits": 48,
+    "text_sample": "CURRENT INMATES/CHARGES Printed on November 30, 2026 [In Custody] equals 'true' or [Release Date] is between '2026-11-30 00:00:00' and '2026-11-30 23:59:59' Booking Date/Time Last, First Name Front Mugshot Age Charges fo",
+    "verdict": "ROSTER DATA",
+    "followed_from": true
+   },
+   {
+    "url": "https://www.rooseveltcountymt.gov/wp-content/uploads/2026/01/CURRENT-INMATES-CHARGES.pdf",
+    "final_url": "https://www.rooseveltcountymt.gov/wp-content/uploads/2026/01/CURRENT-INMATES-CHARGES.pdf",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 400767,
+    "kind": "pdf",
+    "name_hits": 83,
+    "date_hits": 49,
+    "text_sample": "CURRENT INMATES/CHARGES Printed on January 5, 2026 [In Custody] equals 'true' or [Release Date] is between '2026-01-05 00:00:00' and '2026-01-05 23:59:59' Booking Date/Time Last, First Name Front Mugshot Age Charges for ",
+    "verdict": "ROSTER DATA"
+   },
+   {
+    "url": "https://www.rooseveltcountymt.gov/sheriff-coroner/",
+    "final_url": "https://www.rooseveltcountymt.gov/sheriff-coroner/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 109905,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://www.rooseveltcountymt.gov/wp-content/uploads/2026/11/CURRENT-INMATES-CHARGES-11-30-26.pdf",
+     "https://www.rooseveltcountymt.gov/wp-content/uploads/2026/11/CURRENT-INMATES-CHARGES-11-30-26.pdf",
+     "https://www.rooseveltcountymt.gov/wp-content/uploads/2026/11/CURRENT-INMATES-CHARGES-11-30-26.pdf"
+    ],
+    "title": "Sheriff&#039;s Office -",
+    "verdict": "LANDING (links)"
+   }
+  ],
+  "sanders": [
+   {
+    "url": "https://sanders-mt.publiclogs.com/",
+    "final_url": "https://sanders-mt.publiclogs.com/jms_public/index.php",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 200,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "",
+    "verdict": "EMPTY PAGE"
+   }
+  ],
+  "silver-bow": [
+   {
+    "url": "https://co.silverbow.mt.us/3274/Detention-Center",
+    "final_url": "https://www.bsbmt.gov/3274/Detention-Center",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 101411,
+    "kind": "html",
+    "name_hits": 1,
+    "date_hits": 1,
+    "roster_links": [
+     "/DocumentCenter/View/39215/JAIL-ROSTER-12926-AM",
+     "/232/Inmate-Mail-Money-and-Phone"
+    ],
+    "title": "Detention Center | City and County of Butte-Silver Bow, MT",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://co.silverbow.mt.us/DocumentCenter/View/38550/JAIL-ROSTER--0914--AM",
+    "final_url": "https://www.bsbmt.gov/DocumentCenter/View/38550/JAIL-ROSTER--0914--AM",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 7941966,
+    "kind": "pdf",
+    "name_hits": 0,
+    "date_hits": 0,
+    "text_sample": " ",
+    "verdict": "PDF (no names)"
+   },
+   {
+    "url": "https://www.bsbmt.gov/DocumentCenter/View/39215/JAIL-ROSTER-12926-AM",
+    "final_url": "https://www.bsbmt.gov/DocumentCenter/View/39215/JAIL-ROSTER-12926-AM",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 6097729,
+    "kind": "pdf",
+    "name_hits": 0,
+    "date_hits": 0,
+    "text_sample": " ",
+    "verdict": "PDF (no names)",
+    "followed_from": true
+   },
+   {
+    "url": "https://www.bsbmt.gov/232/Inmate-Mail-Money-and-Phone",
+    "final_url": "https://www.bsbmt.gov/232/Inmate-Mail-Money-and-Phone",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 92778,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/3274/Detention-Center",
+     "/232/Inmate-Mail-Money-and-Phone"
+    ],
+    "title": "Inmate Mail, Money, and Phone | City and County of Butte-Silver Bow, MT",
+    "verdict": "LANDING (links)",
+    "followed_from": true
+   }
+  ],
+  "valley": [
+   {
+    "url": "https://www.valleycountymt.gov/1289/Jail-Information",
+    "final_url": "https://www.valleycountymt.gov/1289/Detention-Center-Information",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 148886,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/1289/Detention-Center-Information",
+     "/1288/Jail-Roster"
+    ],
+    "title": "Detention Center Information | Valley County, MT",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://www.valleycountymt.gov/1289/Detention-Center-Information",
+    "final_url": "https://www.valleycountymt.gov/1289/Detention-Center-Information",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 148886,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/1289/Detention-Center-Information",
+     "/1288/Jail-Roster"
+    ],
+    "title": "Detention Center Information | Valley County, MT",
+    "verdict": "LANDING (links)",
+    "followed_from": true
+   }
+  ],
+  "yellowstone": [
+   {
+    "url": "https://www.yellowstonecountymt.gov/sheriff/detention/dcsearch.asp",
+    "final_url": "https://www.yellowstonecountymt.gov/sheriff/detention/dcsearch.asp",
+    "status": 200,
+    "content_type": "text/html",
+    "bytes": 32106,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/Sheriff/Detention/dcsearch.asp",
+     "/Sheriff/Detention/",
+     "/Sheriff/Detention/dcsearch.asp"
+    ],
+    "title": "Yellowstone County, Montana",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://www.yellowstonecountymt.gov/sheriff/detention",
+    "final_url": "https://www.yellowstonecountymt.gov/sheriff/detention/",
+    "status": 200,
+    "content_type": "text/html",
+    "bytes": 33425,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/Sheriff/Detention/dcsearch.asp",
+     "/Sheriff/Detention/",
+     "/Sheriff/Detention/dcsearch.asp"
+    ],
+    "title": "Yellowstone County, Montana",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://www.yellowstonecountymt.gov/Sheriff/Detention/dcsearch.asp",
+    "final_url": "https://www.yellowstonecountymt.gov/Sheriff/Detention/dcsearch.asp",
+    "status": 200,
+    "content_type": "text/html",
+    "bytes": 32106,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/Sheriff/Detention/dcsearch.asp",
+     "/Sheriff/Detention/",
+     "/Sheriff/Detention/dcsearch.asp"
+    ],
+    "title": "Yellowstone County, Montana",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://www.yellowstonecountymt.gov/sheriff/detention/JailRoster/JailRoster.csv",
+    "final_url": "https://www.yellowstonecountymt.gov/sheriff/detention/JailRoster/JailRoster.csv",
+    "status": 200,
+    "content_type": "application/octet-stream",
+    "bytes": 43433,
+    "kind": "application/octet-stream",
+    "verdict": "EMPTY PAGE"
+   },
+   {
+    "url": "https://www.yellowstonecountymt.gov/sheriff/detention/JailRoster/JailRosterBD.csv",
+    "final_url": "https://www.yellowstonecountymt.gov/sheriff/detention/JailRoster/JailRosterBD.csv",
+    "status": 200,
+    "content_type": "application/octet-stream",
+    "bytes": 43433,
+    "kind": "application/octet-stream",
+    "verdict": "EMPTY PAGE"
+   },
+   {
+    "url": "https://www.yellowstonecountymt.gov/Sheriff/Detention/",
+    "final_url": "https://www.yellowstonecountymt.gov/Sheriff/Detention/",
+    "status": 200,
+    "content_type": "text/html",
+    "bytes": 33425,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "/Sheriff/Detention/dcsearch.asp",
+     "/Sheriff/Detention/",
+     "/Sheriff/Detention/dcsearch.asp"
+    ],
+    "title": "Yellowstone County, Montana",
+    "verdict": "LANDING (links)",
+    "followed_from": true
+   }
+  ],
+  "lincoln": [
+   {
+    "url": "https://lincolncountymt.us/wp-content/uploads/2026/02/jail-roster-3.pdf",
+    "final_url": "https://lincolncountymt.us/wp-content/uploads/2026/02/jail-roster-3.pdf",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 142755,
+    "kind": "pdf",
+    "name_hits": 35,
+    "date_hits": 6,
+    "text_sample": "Lincoln County Sheriff's Office Current Inmate Offense List, by Name Booking #: 26BK00079 Name: BACA, DANIEL S Name Number: 18281 Statute 46-9-503 Offense All Other Offenses Court LCDC Offense 90Z Class M Booking #: 26BK",
+    "verdict": "ROSTER DATA"
+   },
+   {
+    "url": "https://lincolncountymt.us/sheriff-home/detention/",
+    "final_url": "https://lincolncountymt.us/sheriff-home/detention/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 71607,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://lincolncountymt.us/wp-json/oembed/1.0/embed?url=https%3A%2F%2Flincolncountymt.us%2Fsheriff-home%2Fdetention%2F",
+     "https://lincolncountymt.us/wp-json/oembed/1.0/embed?url=https%3A%2F%2Flincolncountymt.us%2Fsheriff-home%2Fdetention%2F&#038;format=xml",
+     "https://lincolncountymt.us/sheriff-home/detention/",
+     "https://lincolncountymt.us/sheriff-home/detention/",
+     "https://lincolncountymt.us/sheriff-home/inmate-visitation-calendar/",
+     "https://portal-mt-lincoln-so.centralsquarecloud.com/inmates"
+    ],
+    "title": "Detention &#8211; Lincolncounty Website",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://lincolncountymt.us/wp-json/oembed/1.0/embed?url=https%3A%2F%2Flincolncountymt.us%2Fsheriff-home%2Fdetention%2F",
+    "final_url": "https://lincolncountymt.us/wp-json/oembed/1.0/embed?url=https%3A%2F%2Flincolncountymt.us%2Fsheriff-home%2Fdetention%2F",
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "bytes": 2115,
+    "kind": "application/json; charset=utf-8",
+    "verdict": "EMPTY PAGE",
+    "followed_from": true
+   },
+   {
+    "url": "https://lincolncountymt.us/wp-json/oembed/1.0/embed?url=https%3A%2F%2Flincolncountymt.us%2Fsheriff-home%2Fdetention%2F&#038;format=xml",
+    "final_url": "https://lincolncountymt.us/wp-json/oembed/1.0/embed?url=https%3A%2F%2Flincolncountymt.us%2Fsheriff-home%2Fdetention%2F&#038;format=xml",
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "bytes": 2115,
+    "kind": "application/json; charset=utf-8",
+    "verdict": "EMPTY PAGE",
+    "followed_from": true
+   }
+  ],
+  "richland": [
+   {
+    "url": "https://sidneyherald.com/news/richland-county-jail-booking-log",
+    "final_url": "https://www.sidneyherald.com/news/richland-county-jail-booking-log",
+    "status": 200,
+    "content_type": "text/html;charset=utf-8",
+    "bytes": 219958,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://www.sidneyherald.com/news/richland-county-jail-booking-log"
+    ],
+    "title": "Richland County Jail Booking Log - Local news, weather and sports from Sidney, Montana",
+    "verdict": "LANDING (links)"
+   },
+   {
+    "url": "https://www.sidneyherald.com/news/richland-county-jail-booking-log",
+    "final_url": "https://www.sidneyherald.com/news/richland-county-jail-booking-log",
+    "status": 200,
+    "content_type": "text/html;charset=utf-8",
+    "bytes": 219958,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://www.sidneyherald.com/news/richland-county-jail-booking-log"
+    ],
+    "title": "Richland County Jail Booking Log - Local news, weather and sports from Sidney, Montana",
+    "verdict": "LANDING (links)",
+    "followed_from": true
+   }
+  ],
+  "rosebud": [
+   {
+    "url": "https://rosebudcountymt.gov/wp-content/uploads/2026/03/Incarceration-List-31226.pdf",
+    "final_url": "https://rosebudcountymt.gov/wp-content/uploads/2026/03/Incarceration-List-31226.pdf",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 168816,
+    "kind": "pdf",
+    "name_hits": 14,
+    "date_hits": 15,
+    "text_sample": "ROSEBUD COUNTY DETENTION FACILITY INCARCERATION LIST 03/12/2026 Incarceration Court Age Inmate Name Charges Bond 03/11/2026 02/14/2026 JUSTICE JUSTICE 22 FISHER, NOAH SAMAUEL COUNTY HOLDS 38 ADAMS. TRACY LEE WARRANT- FAI",
+    "verdict": "ROSTER DATA"
+   }
+  ],
+  "teton": [
+   {
+    "url": "https://www.tetoncountysheriffmt.org/faq",
+    "final_url": "https://www.tetoncountysheriffmt.org/faq",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 34226,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [],
+    "title": "FAQs | Teton County Sheriff's Office",
+    "verdict": "EMPTY PAGE"
+   }
+  ],
+  "treasure": [
+   {
+    "url": "https://rosebudcountymt.gov/wp-content/uploads/2026/12/Incarceration-List-120926.pdf",
+    "final_url": "https://rosebudcountymt.gov/wp-content/uploads/2026/12/Incarceration-List-120926.pdf",
+    "status": 200,
+    "content_type": "application/pdf",
+    "bytes": 167572,
+    "kind": "pdf",
+    "name_hits": 14,
+    "date_hits": 14,
+    "text_sample": "ROSEBUD COUNTY DETENTION FACILITY INCARCERATION LIST 12-09-2026 Incarceration Court Age Inmate Name Charges Bond Amount COUNTY HOLDS 11/23/2026 COLSTRIP CITY 41 BARNEY, AHNOH JAY THEFT $17,060.00 DISORDERLY CONDUCT RECKL",
+    "verdict": "ROSTER DATA",
+    "followed_from": true
+   },
+   {
+    "url": "https://rosebudcountymt.gov/departments/sheriff/",
+    "final_url": "https://rosebudcountymt.gov/departments/sheriff/",
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 69083,
+    "kind": "html",
+    "name_hits": 0,
+    "date_hits": 0,
+    "roster_links": [
+     "https://team3.inmatecanteen.com/#/",
+     "https://rosebudcountymt.gov/wp-content/uploads/2026/12/Incarceration-List-120926.pdf"
+    ],
+    "title": "Sheriff - Rosebud CountyRosebud County",
+    "verdict": "LANDING (links)"
+   }
+  ],
+  "wheatland": [
+   {
+    "url": "https://wheatlandcomt.gov/wp-content/uploads/YYYY/MM/Inmate-Roster-YYYY-MMDD.pdf",
+    "final_url": "https://wheatlandcomt.gov/wp-content/uploads/YYYY/MM/Inmate-Roster-YYYY-MMDD.pdf",
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "bytes": 93018,
+    "kind": "pdf",
+    "pdf_error": "No /Root object! - Is this really a PDF?",
+    "name_hits": 0,
+    "date_hits": 0,
+    "text_sample": "",
+    "verdict": "HTTP 404"
+   }
+  ]
+ }
+}
