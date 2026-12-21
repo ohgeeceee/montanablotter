@@ -9222,6 +9222,7 @@ def sitemap_index():
         ('charges', _iso_lastmod(charges_lastmod_row['lastmod']) if charges_lastmod_row else None),
         ('license-sanctions', None),
         *booking_sections,
+        ('images', None),
         ('sex-offenders', _iso_lastmod(so_lastmod_row['lastmod']) if so_lastmod_row else None),
         ('criminal-cases', None),
     ]
@@ -9340,15 +9341,45 @@ def sitemap_bookings_shard(page):
 
 @app.route('/sitemap-images.xml')
 def sitemap_images():
-    # jail_bookings does not store photo URLs; return empty sitemap until mugshot
-    # storage is implemented so the sitemap index entry stays valid.
-    xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
-        ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'
-        '</urlset>'
-    )
-    return Response(xml, mimetype='application/xml')
+    """Image sitemap for booking photos that are actually stored.
+
+    Each entry points at the booking page that displays the image, with the
+    photo URL in the Google image extension.
+    """
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            '''
+            SELECT jb.id, p.sha256
+            FROM jail_bookings jb
+            JOIN jail_booking_photos p ON p.booking_id = jb.id
+            WHERE jb.person_name IS NOT NULL AND jb.person_name != ''
+            ORDER BY jb.id DESC
+            LIMIT ?
+            ''',
+            (SITEMAP_URL_LIMIT,),
+        ).fetchall()
+    finally:
+        conn.close()
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
+        ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
+    ]
+    for row in rows:
+        page = escape(f"{BASE_URL}/booking/{row['id']}")
+        image = escape(
+            f"{BASE_URL}/booking/{row['id']}/photo/{row['sha256']}.jpg"
+        )
+        parts.append('<url>')
+        parts.append(f'<loc>{page}</loc>')
+        parts.append('<image:image>')
+        parts.append(f'<image:loc>{image}</image:loc>')
+        parts.append('<image:title>Jail booking photo</image:title>')
+        parts.append('</image:image>')
+        parts.append('</url>')
+    parts.append('</urlset>')
+    return Response(''.join(parts), mimetype='application/xml')
 
 
 @app.route('/sitemap-case-journeys.xml')
@@ -11030,6 +11061,14 @@ def _sync_jail_booking_sources(conn):
 
 def _decorate_jail_booking_row(row):
     item = dict(row)
+    if item.get('photo_sha'):
+        item['has_photo'] = True
+        item['photo_url'] = f"/booking/{item['id']}/photo/{item['photo_sha']}.jpg"
+        item['thumb_url'] = f"/booking/{item['id']}/thumb/{item['photo_sha']}.jpg"
+    else:
+        item['has_photo'] = False
+        item['photo_url'] = None
+        item['thumb_url'] = None
     booking_dt = _coerce_jail_booking_datetime(item.get('booking_at') or item.get('first_seen_at') or item.get('created_at'))
     first_seen_dt = _coerce_jail_booking_datetime(item.get('first_seen_at') or item.get('created_at'))
     # Paid privacy suppression: redact the person's name (and name within charges)
@@ -11268,7 +11307,8 @@ def _jail_booking_public_context(
             s.roster_url AS roster_url,
             s.phone AS source_phone,
             s.last_success_at,
-            s.is_featured
+            s.is_featured,
+            (SELECT p.sha256 FROM jail_booking_photos p WHERE p.booking_id = jb.id) AS photo_sha
         FROM jail_bookings jb
         LEFT JOIN jail_booking_sources s ON s.id = jb.source_id
         WHERE {' AND '.join(where)}
@@ -15596,6 +15636,42 @@ def serve_upload(filename):
     if ext in {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.pdf'}:
         response.headers['Cache-Control'] = 'public, max-age=604800'
     return response
+
+
+def _booking_photo_response(booking_id: int, sha256: str, *, thumb: bool) -> Response:
+    conn = get_db()
+    try:
+        row = conn.execute(
+            '''
+            SELECT image_bytes, thumb_bytes, mime
+            FROM jail_booking_photos
+            WHERE booking_id = ? AND sha256 = ?
+            ''',
+            (booking_id, sha256),
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        abort(404)
+    payload = row['thumb_bytes'] if thumb else row['image_bytes']
+    response = Response(payload, mimetype=row['mime'] or 'image/jpeg')
+    # Photos are immutable: a new photo gets a new sha256 in the URL.
+    response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    response.headers['ETag'] = f'"{sha256}"'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+@app.route('/booking/<int:booking_id>/photo/<sha256>.jpg')
+def booking_photo(booking_id: int, sha256: str):
+    """Full-size booking photo stored with the record."""
+    return _booking_photo_response(booking_id, sha256, thumb=False)
+
+
+@app.route('/booking/<int:booking_id>/thumb/<sha256>.jpg')
+def booking_thumb(booking_id: int, sha256: str):
+    """Thumbnail version of a stored booking photo."""
+    return _booking_photo_response(booking_id, sha256, thumb=True)
 
 
 # ==========================================

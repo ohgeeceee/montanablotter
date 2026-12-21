@@ -490,9 +490,11 @@ def booking_detail(booking_id):
                 jb.*,
                 jbs.county_name,
                 jbs.facility_name,
-                jbs.roster_url AS source_roster_url
+                jbs.roster_url AS source_roster_url,
+                p.sha256 AS photo_sha
             FROM jail_bookings jb
             LEFT JOIN jail_booking_sources jbs ON jb.source_id = jbs.id
+            LEFT JOIN jail_booking_photos p ON p.booking_id = jb.id
             WHERE jb.id = ?
             """,
             (booking_id,),
@@ -500,6 +502,14 @@ def booking_detail(booking_id):
         if not booking_row:
             abort(404)
         booking = dict(booking_row)
+        if booking.get('photo_sha'):
+            booking['has_photo'] = True
+            booking['photo_url'] = f"/booking/{booking_id}/photo/{booking['photo_sha']}.jpg"
+            booking['thumb_url'] = f"/booking/{booking_id}/thumb/{booking['photo_sha']}.jpg"
+        else:
+            booking['has_photo'] = False
+            booking['photo_url'] = None
+            booking['thumb_url'] = None
 
         # Parse charges_json for structured data
         charges = []

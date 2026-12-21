@@ -32,6 +32,18 @@ CREATE TABLE jail_bookings (
     created_at TEXT,
     updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS jail_booking_photos (
+    booking_id INTEGER PRIMARY KEY REFERENCES jail_bookings(id) ON DELETE CASCADE,
+    mime TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    image_bytes BLOB NOT NULL,
+    thumb_bytes BLOB NOT NULL,
+    source_url TEXT,
+    fetched_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -60,7 +72,7 @@ def _record(source_record_id, person_name, charges, booking_at="2026-01-01 00:00
 def _connect(tmp_path):
     conn = sqlite3.connect(tmp_path / "snapshot.db")
     conn.row_factory = sqlite3.Row
-    conn.execute(SCHEMA)
+    conn.executescript(SCHEMA)
     return conn
 
 
@@ -186,7 +198,7 @@ def test_sync_marks_releases_when_snapshot_is_majority(tmp_path):
 def test_fetch_recent_releases_filters_window_and_status(tmp_path):
     conn = sqlite3.connect(tmp_path / "blotter.db")
     conn.row_factory = sqlite3.Row
-    conn.execute(SCHEMA)
+    conn.executescript(SCHEMA)
     conn.execute(
         """
         INSERT INTO jail_bookings

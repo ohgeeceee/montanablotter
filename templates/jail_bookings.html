@@ -168,7 +168,7 @@
       {% for row in rows %}
       <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
+          <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
               <a href="/jail-bookings/{{ row.county_slug }}?status=current" class="inline-flex rounded-full bg-slate-900 px-3 py-1 text-[11px] font-black uppercase tracking-[0.14em] text-white hover:bg-orange-600">{{ row.county_name }}</a>
               <span class="inline-flex rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-[0.14em] {% if row.booking_status == 'current' %}bg-emerald-100 text-emerald-700{% else %}bg-slate-100 text-slate-600{% endif %}">{{ row.booking_status_label }}</span>
@@ -177,6 +177,11 @@
             <h3 class="mt-4 text-2xl font-black text-slate-900">{{ row.person_name }}</h3>
             <p class="mt-2 text-sm text-slate-600">{{ row.facility_name }}{% if row.age %} · Age {{ row.age }}{% endif %}{% if row.arresting_agency %} · {{ row.arresting_agency }}{% endif %}</p>
           </div>
+          {% if row.has_photo %}
+          <a href="/booking/{{ row.id }}" class="hidden shrink-0 sm:block" title="Booking photo">
+            <img src="{{ row.thumb_url }}" alt="Booking photo for {{ row.person_name }}" class="h-28 w-24 rounded-xl border border-slate-200 object-cover" loading="lazy">
+          </a>
+          {% endif %}
           <div class="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600 sm:min-w-[205px]">
             <p><span class="font-black text-slate-900">Booked:</span> {{ row.booking_at_label }}</p>
             <p class="mt-2"><span class="font-black text-slate-900">Last checked:</span> {{ row.last_seen_label }}</p>

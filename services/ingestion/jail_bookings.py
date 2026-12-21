@@ -48,6 +48,7 @@ import config
 from db import timed_db_transaction
 from services.alerts.bail_bonds import dispatch_felony_booking_alerts, dispatch_telegram_booking_alerts
 from services.ingestion.models import JailBookingRecord
+from services.ingestion.photos import load_photo
 from services.ingestion.fetchers.flathead_inmate import (
     fetch_flathead_bookings,
     _parse_flathead_roster,
@@ -1112,6 +1113,7 @@ def fetch_zuercher_bookings(source_url: str, *, county_name: str = "") -> list[J
                     booking_at=arrest_date,
                     charges_summary=charges_summary,
                     source_url=f"{api_base}/#/inmates",
+                    photo=load_photo(row.get("mugshot")),
                 )
             )
 
@@ -1580,6 +1582,54 @@ def _mark_source_checked(
         )
 
 
+def _upsert_booking_photo(
+    conn: sqlite3.Connection,
+    booking_id: int,
+    record,
+    now_sql: str,
+) -> bool:
+    """Store or replace a booking's photo blob. False when the record has none.
+
+    The photo lives in its own table so the listing query (``jail_bookings.*``)
+    never ships image bytes over the API, and so a missing photo never clears
+    a previously stored one.
+    """
+    photo = getattr(record, "photo", None)
+    if photo is None:
+        return False
+    conn.execute(
+        '''
+        INSERT INTO jail_booking_photos
+            (booking_id, mime, sha256, width, height, image_bytes, thumb_bytes,
+             source_url, fetched_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(booking_id) DO UPDATE SET
+            mime=excluded.mime,
+            sha256=excluded.sha256,
+            width=excluded.width,
+            height=excluded.height,
+            image_bytes=excluded.image_bytes,
+            thumb_bytes=excluded.thumb_bytes,
+            source_url=COALESCE(excluded.source_url, jail_booking_photos.source_url),
+            fetched_at=excluded.fetched_at,
+            updated_at=excluded.updated_at
+        ''',
+        (
+            booking_id,
+            photo.mime,
+            hashlib.sha256(photo.image_bytes).hexdigest(),
+            photo.width,
+            photo.height,
+            photo.image_bytes,
+            photo.thumb_bytes,
+            photo.source_url,
+            now_sql,
+            now_sql,
+        ),
+    )
+    return True
+
+
 def _sync_records(
     conn: sqlite3.Connection,
     source: sqlite3.Row,
@@ -1670,9 +1720,12 @@ def _sync_records(
                     name_slug,
                 ),
             )
+            booking_id = cursor.lastrowid
+            if not dry_run:
+                _upsert_booking_photo(conn, booking_id, record, now_sql)
             stats.alert_candidates.append(
                 {
-                    'booking_id': cursor.lastrowid,
+                    'booking_id': booking_id,
                     'county_slug': source['county_slug'],
                     'county_name': source['county_name'],
                     'person_name': record.person_name,
@@ -1732,6 +1785,8 @@ def _sync_records(
                 current["id"],
             ),
         )
+        if not dry_run:
+            _upsert_booking_photo(conn, current["id"], record, now_sql)
         if not changed:
             continue
         stats.alert_candidates.append(

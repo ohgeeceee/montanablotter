@@ -311,6 +311,7 @@ class PublicDetailRouteTests(unittest.TestCase):
             records_page_two = client.get('/sitemap-records-2.xml')
             bookings_page_two = client.get('/sitemap-bookings-2.xml')
             records_page_three = client.get('/sitemap-records-3.xml')
+            images_page = client.get('/sitemap-images.xml')
         finally:
             app_module.SITEMAP_URL_LIMIT = previous_limit
 
@@ -318,7 +319,9 @@ class PublicDetailRouteTests(unittest.TestCase):
         self.assertIn('/sitemap-records-2.xml', index_xml)
         self.assertIn('/sitemap-bookings-2.xml', index_xml)
         self.assertNotIn('/sitemap-seo.xml', index_xml)
-        self.assertNotIn('/sitemap-images.xml', index_xml)
+        # Booking photos get their own image sitemap once stored.
+        self.assertIn('/sitemap-images.xml', index_xml)
+        self.assertEqual(images_page.status_code, 200)
         self.assertEqual(records_page_two.status_code, 200)
         self.assertEqual(bookings_page_two.status_code, 200)
         self.assertEqual(records_page_three.status_code, 404)

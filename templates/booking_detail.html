@@ -139,6 +139,25 @@
                     {% endif %}
                 </div>
 
+                {% if booking.has_photo %}
+                <div class="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+                    <div class="flex flex-col sm:flex-row">
+                        <img src="{{ booking.photo_url }}"
+                             alt="Booking photo for {{ person_name }}"
+                             width="376" height="468"
+                             loading="lazy"
+                             class="h-auto w-full object-cover sm:w-72 sm:shrink-0">
+                        <div class="p-5 text-sm leading-6 text-slate-600">
+                            <p class="text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">Booking photo</p>
+                            <p class="mt-2">Published by the {{ county }} County Sheriff's Office as part of the jail roster. Booking photos can be years old and may not reflect the person's current appearance.</p>
+                            {% if booking.source_roster_url %}
+                            <a href="{{ booking.source_roster_url }}" target="_blank" rel="noopener" class="mt-3 inline-flex font-bold text-blue-700 hover:text-blue-900">View official source <i class="fas fa-external-link-alt ml-1 text-xs"></i></a>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
                 {% if charges %}
                 <h2 class="public-card__eyebrow mb-3">Charges</h2>
                 <div class="space-y-3">

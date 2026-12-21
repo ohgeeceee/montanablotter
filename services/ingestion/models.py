@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from services.ingestion.photos import BookingPhoto
+
 
 @dataclass(frozen=True)
 class JailBookingRecord:
@@ -10,3 +12,4 @@ class JailBookingRecord:
     booking_at: str | None
     charges_summary: str
     source_url: str | None = None
+    photo: BookingPhoto | None = None
