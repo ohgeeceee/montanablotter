@@ -43,6 +43,7 @@ if _APP_ROOT not in sys.path:
     sys.path.insert(0, _APP_ROOT)
 
 from services.ingestion.models import JailBookingRecord
+from services.ingestion.photos import load_photo
 
 logger = logging.getLogger(__name__)
 
@@ -187,6 +188,7 @@ def fetch_centralsquare_bookings(
         arrest = _parse_arrest(rec.get("arrest_date") or "")
         age_digits = re.sub(r"\D", "", str(rec.get("dob") or ""))
         age = int(age_digits) if age_digits and len(age_digits) <= 3 else None
+        photo = load_photo(rec.get("mugshot"))
         out.append(
             JailBookingRecord(
                 source_record_id=_stable_id(host, name, arrest, charges),
@@ -196,6 +198,7 @@ def fetch_centralsquare_bookings(
                 booking_at=arrest,
                 charges_summary=charges,
                 source_url=f"{base}/inmates",
+                photo=photo,
             )
         )
     return out

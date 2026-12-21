@@ -13,10 +13,14 @@ from __future__ import annotations
 import html
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote, urljoin
 
 import requests
+
+from services.ingestion.photos import BookingPhoto, download_photo, prepare_photo
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +37,8 @@ class FlatheadBookingRecord:
     booking_at: str | None
     charges_summary: str
     source_url: str | None = None
+    photo_source_url: str | None = None
+    photo: BookingPhoto | None = None
 
 
 class _RosterTextExtractor(HTMLParser):
@@ -238,8 +244,14 @@ def _parse_flathead_roster(page_html: str, source_url: str) -> list[FlatheadBook
             re.IGNORECASE,
         )
         booking_number = ""
+        photo_source_url = None
         if mugshot_match:
-            booking_number = re.sub(r"\.[A-Za-z0-9]+$", "", mugshot_match.group(1)).strip()
+            image_filename = mugshot_match.group(1).strip()
+            booking_number = re.sub(r"\.[A-Za-z0-9]+$", "", image_filename).strip()
+            photo_source_url = urljoin(
+                source_url,
+                f"images/inmates/{quote(image_filename, safe='')}",
+            )
 
         pin_value = _flathead_extract_stat(entry_html, "PIN")
         if not booking_number:
@@ -269,14 +281,54 @@ def _parse_flathead_roster(page_html: str, source_url: str) -> list[FlatheadBook
                 booking_at=None,
                 charges_summary=charges_summary,
                 source_url=source_url,
+                photo_source_url=photo_source_url,
             )
         )
 
     return records
 
 
+def _attach_photos(
+    records: list[FlatheadBookingRecord],
+    max_workers: int = 6,
+) -> list[FlatheadBookingRecord]:
+    """Download each roster entry's booking image and attach a normalized photo.
+
+    A failed image download must not sink the roster: the booking record is
+    still valid without a photo, so failures are counted and logged.
+    """
+    pending = [r for r in records if r.photo_source_url and r.photo is None]
+    if not pending:
+        return records
+
+    def fetch(record: FlatheadBookingRecord) -> tuple[str, BookingPhoto | None]:
+        try:
+            raw = download_photo(record.photo_source_url or "")
+        except Exception:  # noqa: BLE001 - one bad image must not sink the roster
+            raw = None
+        if raw is None:
+            return record.source_record_id, None
+        return record.source_record_id, prepare_photo(raw, record.photo_source_url)
+
+    photos: dict[str, BookingPhoto | None] = {}
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        for key, photo in pool.map(fetch, pending):
+            photos[key] = photo
+
+    missing = sum(1 for photo in photos.values() if photo is None)
+    if missing:
+        logger.warning(
+            "Flathead: %d of %d booking images unavailable", missing, len(pending)
+        )
+    return [
+        replace(record, photo=photos.get(record.source_record_id) or record.photo)
+        for record in records
+    ]
+
+
 def fetch_flathead_bookings(source_url: str | None = None) -> list:
     """Fetch current Flathead County inmate roster and return parsed records."""
     url = (source_url or DEFAULT_SOURCE_URL).rstrip("/") + "/?report=inmates&sort=lastname"
     page_html = _fetch_html(url)
-    return _parse_flathead_roster(page_html, source_url or DEFAULT_SOURCE_URL)
+    records = _parse_flathead_roster(page_html, source_url or DEFAULT_SOURCE_URL)
+    return _attach_photos(records)

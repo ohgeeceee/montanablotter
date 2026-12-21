@@ -80,5 +80,18 @@ screenshots/
 # generated carousel exports
 carousel/export/
 
+# generated daily front page photo + attribution cache (cron-built)
+static/front-page/
+
 # generated oddity candidates
 carousel/oddity/
+
+# Support triage runtime artifacts. Attachments can include court documents.
+support_attachments/
+
+# Never commit credentials, backup passphrases, or database snapshots.
+.backup_passphrase
+.env.bak-*
+*.bak-*
+backups/
+logs/crontab.backup

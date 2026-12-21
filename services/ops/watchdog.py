@@ -105,6 +105,7 @@ JOBS: tuple[MonitoredJob, ...] = (
     MonitoredJob("missoula_public_report", LOGS / "missoula_fetcher.log", 2, "hourly"),
     MonitoredJob("sex_offender_sync", LOGS / "sex_offender_sync.log", 30, "twice daily"),
     MonitoredJob("sex_offender_source_alerts", LOGS / "sex_offender_source_alerts.log", 8, "every 6 hours"),
+    MonitoredJob("front_page_photo", LOGS / "front_page_photo.log", 3, "hourly"),
 )
 
 # job_runner records completion and exit status. A freshly written failure log

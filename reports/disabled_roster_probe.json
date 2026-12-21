@@ -1,0 +1,218 @@
+{
+  "probed_at": "2026-12-06T04:56:00",
+  "results": [
+    {
+      "county": "blaine",
+      "records": 1,
+      "seconds": 0.3,
+      "enabled_in_db": false,
+      "roster_url": "https://blainecounty-mt.gov/sheriff-coroner/",
+      "sample": "e.g. Chinook, Harlem | d pursuant to Federal Statutes followed "
+    },
+    {
+      "county": "carter",
+      "records": 15,
+      "seconds": 16.0,
+      "enabled_in_db": false,
+      "roster_url": "https://cartercountysheriff.us/inmate-search",
+      "sample": "e.g. Michael Newberry Jr | "
+    },
+    {
+      "county": "daniels",
+      "records": 0,
+      "seconds": 0.1,
+      "enabled_in_db": false,
+      "roster_url": "https://www.danielscountymt.gov/sheriff",
+      "sample": null
+    },
+    {
+      "county": "deer-lodge",
+      "records": 1,
+      "seconds": 0.9,
+      "enabled_in_db": false,
+      "roster_url": "https://www.adlc.us/169/Law-Enforcement",
+      "sample": "e.g. Main Street Anaconda, Mt | Inmate listed on the official county ros"
+    },
+    {
+      "county": "garfield",
+      "records": 61,
+      "seconds": 0.8,
+      "enabled_in_db": false,
+      "roster_url": "https://www.garcosheriff.com/PDFs/current_inmates.pdf",
+      "sample": "e.g. Avalos, Salma Josefin | Inmate listed on the official county ros"
+    },
+    {
+      "county": "golden-valley",
+      "records": 0,
+      "seconds": 0.1,
+      "enabled_in_db": false,
+      "roster_url": "https://www.goldenvalleycountymt.org/sheriff",
+      "sample": null
+    },
+    {
+      "county": "hill",
+      "records": null,
+      "error": "no adapter"
+    },
+    {
+      "county": "judith-basin",
+      "records": 0,
+      "seconds": 0.1,
+      "enabled_in_db": false,
+      "roster_url": "https://jbcountymt.gov/sheriff/",
+      "sample": null
+    },
+    {
+      "county": "liberty",
+      "records": 0,
+      "seconds": 0.2,
+      "enabled_in_db": false,
+      "roster_url": "https://www.libertycountymt.gov/sheriff",
+      "sample": null
+    },
+    {
+      "county": "lincoln",
+      "records": 0,
+      "seconds": 2.9,
+      "enabled_in_db": false,
+      "roster_url": "https://lincolncountymt.us/sheriff-home/detention/",
+      "sample": null
+    },
+    {
+      "county": "madison",
+      "records": 0,
+      "seconds": 0.2,
+      "error": "SourceTemporarilyUnavailable: Zuercher API endpoint not found for https://madison-so-mt.zu",
+      "roster_url": "https://madison-so-mt.zuercherportal.com/#/inmates",
+      "traceback": "Traceback (most recent call last):\n  File \"/opt/montanablotter/scripts/ops/probe_disabled_rosters.py\", line 111, in main\n    recs = mod._fetch_records_for_source(row, url)\n  File \"/opt/montanablotter/services/ingestion/jail_bookings.py\", line 1802, in _fetch_records_for_source\n    return fetch_zuercher_bookings(roster_url, county_name=source[\"county_name\"])\n  File \"/opt/montanablotter/services/ingestion/jail_bookings.py\", line 1065, in fetch_zuercher_bookings\n    raise SourceTemporarilyUnavailable(\n        f\"Zuercher API endpoint not found for {api_base} (portal may not expose public API).\"\n    )\njb_probe.SourceTemporarilyUnavailable: Zuercher API endpoint not found for https://madison-so-mt.zuercherportal.com (portal may not expose public API).\n"
+    },
+    {
+      "county": "mccone",
+      "records": 0,
+      "seconds": 1.5,
+      "enabled_in_db": false,
+      "roster_url": "https://mcconecountymt.gov/departments/sheriff-coroner",
+      "sample": null
+    },
+    {
+      "county": "meagher",
+      "records": 0,
+      "seconds": 0.3,
+      "error": "SourceTemporarilyUnavailable: Zuercher API endpoint not found for https://meagher-so-mt.zu",
+      "roster_url": "https://meagher-so-mt.zuercherportal.com/#/inmates",
+      "traceback": "Traceback (most recent call last):\n  File \"/opt/montanablotter/scripts/ops/probe_disabled_rosters.py\", line 111, in main\n    recs = mod._fetch_records_for_source(row, url)\n  File \"/opt/montanablotter/services/ingestion/jail_bookings.py\", line 1802, in _fetch_records_for_source\n    return fetch_zuercher_bookings(roster_url, county_name=source[\"county_name\"])\n  File \"/opt/montanablotter/services/ingestion/jail_bookings.py\", line 1065, in fetch_zuercher_bookings\n    raise SourceTemporarilyUnavailable(\n        f\"Zuercher API endpoint not found for {api_base} (portal may not expose public API).\"\n    )\njb_probe.SourceTemporarilyUnavailable: Zuercher API endpoint not found for https://meagher-so-mt.zuercherportal.com (portal may not expose public API).\n"
+    },
+    {
+      "county": "musselshell",
+      "records": 0,
+      "seconds": 0.4,
+      "enabled_in_db": false,
+      "roster_url": "https://musselshellcounty.gov/sheriffs-office/",
+      "sample": null
+    },
+    {
+      "county": "petroleum",
+      "records": 0,
+      "seconds": 0.2,
+      "enabled_in_db": false,
+      "roster_url": "https://petroleumcountymt.org/departments/sheriffs-department/",
+      "sample": null
+    },
+    {
+      "county": "powder-river",
+      "records": 0,
+      "seconds": 0.5,
+      "enabled_in_db": false,
+      "roster_url": "https://prco.mt.gov/Sheriff-Office",
+      "sample": null
+    },
+    {
+      "county": "prairie",
+      "records": 6,
+      "seconds": 13.1,
+      "enabled_in_db": false,
+      "roster_url": "https://www.myr2m.com/PrairieCoRoster/NewInmates.aspx",
+      "sample": "e.g. Mckown, Amy Leann | Inmate listed on the official county ros"
+    },
+    {
+      "county": "richland",
+      "records": 0,
+      "seconds": 0.2,
+      "enabled_in_db": false,
+      "roster_url": "https://www.richland.org/sheriffs-office.html",
+      "sample": null
+    },
+    {
+      "county": "rosebud",
+      "records": 0,
+      "seconds": 1.1,
+      "enabled_in_db": false,
+      "roster_url": "https://www.rosebudcountymt.gov/sheriff",
+      "sample": null
+    },
+    {
+      "county": "sheridan",
+      "records": 0,
+      "seconds": 0.3,
+      "enabled_in_db": false,
+      "roster_url": "https://www.sheridancountymt.gov/sheriff",
+      "sample": null
+    },
+    {
+      "county": "stillwater",
+      "records": 0,
+      "seconds": 0.3,
+      "error": "SourceTemporarilyUnavailable: Zuercher API endpoint not found for https://stillwater-so-mt",
+      "roster_url": "https://stillwater-so-mt.zuercherportal.com/#/inmates",
+      "traceback": "Traceback (most recent call last):\n  File \"/opt/montanablotter/scripts/ops/probe_disabled_rosters.py\", line 111, in main\n    recs = mod._fetch_records_for_source(row, url)\n  File \"/opt/montanablotter/services/ingestion/jail_bookings.py\", line 1802, in _fetch_records_for_source\n    return fetch_zuercher_bookings(roster_url, county_name=source[\"county_name\"])\n  File \"/opt/montanablotter/services/ingestion/jail_bookings.py\", line 1065, in fetch_zuercher_bookings\n    raise SourceTemporarilyUnavailable(\n        f\"Zuercher API endpoint not found for {api_base} (portal may not expose public API).\"\n    )\njb_probe.SourceTemporarilyUnavailable: Zuercher API endpoint not found for https://stillwater-so-mt.zuercherportal.com (portal may not expose public API).\n"
+    },
+    {
+      "county": "sweet-grass",
+      "records": 0,
+      "seconds": 0.9,
+      "enabled_in_db": false,
+      "roster_url": "https://sgcountymt.gov/government-departments/county-govt/sheriff/",
+      "sample": null
+    },
+    {
+      "county": "teton",
+      "records": 0,
+      "seconds": 1.0,
+      "enabled_in_db": false,
+      "roster_url": "https://www.tetoncountymt.gov/sheriff",
+      "sample": null
+    },
+    {
+      "county": "toole",
+      "records": 1,
+      "seconds": 2.9,
+      "enabled_in_db": false,
+      "roster_url": "https://toolecountymt.gov/sheriffs-office/",
+      "sample": "e.g. Shelby, Mt | up front for the processing of an inform"
+    },
+    {
+      "county": "treasure",
+      "records": 0,
+      "seconds": 0.1,
+      "enabled_in_db": false,
+      "roster_url": "https://www.treasurecountymt.gov/tcsheriff",
+      "sample": null
+    },
+    {
+      "county": "wheatland",
+      "records": 0,
+      "seconds": 0.2,
+      "error": "SourceTemporarilyUnavailable: Zuercher API endpoint not found for https://wheatland-so-mt.",
+      "roster_url": "https://wheatland-so-mt.zuercherportal.com/#/inmates",
+      "traceback": "Traceback (most recent call last):\n  File \"/opt/montanablotter/scripts/ops/probe_disabled_rosters.py\", line 111, in main\n    recs = mod._fetch_records_for_source(row, url)\n  File \"/opt/montanablotter/services/ingestion/jail_bookings.py\", line 1802, in _fetch_records_for_source\n    return fetch_zuercher_bookings(roster_url, county_name=source[\"county_name\"])\n  File \"/opt/montanablotter/services/ingestion/jail_bookings.py\", line 1065, in fetch_zuercher_bookings\n    raise SourceTemporarilyUnavailable(\n        f\"Zuercher API endpoint not found for {api_base} (portal may not expose public API).\"\n    )\njb_probe.SourceTemporarilyUnavailable: Zuercher API endpoint not found for https://wheatland-so-mt.zuercherportal.com (portal may not expose public API).\n"
+    },
+    {
+      "county": "wibaux",
+      "records": 0,
+      "seconds": 0.5,
+      "error": "HTTPError: 404 Client Error: Not Found for url: https://www.mspoa.org/county_map/county/16",
+      "roster_url": "https://mspoa.org/county_map/county/1653",
+      "traceback": "s = mod._fetch_records_for_source(row, url)\n  File \"/opt/montanablotter/services/ingestion/jail_bookings.py\", line 1861, in _fetch_records_for_source\n    return fetch_generic_mt_bookings(roster_url, county_slug=county_slug)\n  File \"/opt/montanablotter/services/ingestion/fetchers/generic_mt_inmate.py\", line 163, in fetch_generic_mt_bookings\n    resp = _get(source_url)\n  File \"/opt/montanablotter/services/ingestion/fetchers/generic_mt_inmate.py\", line 41, in _get\n    resp.raise_for_status()\n    ~~~~~~~~~~~~~~~~~~~~~^^\n  File \"/opt/montanablotter/venv/lib/python3.14/site-packages/requests/models.py\", line 1028, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 404 Client Error: Not Found for url: https://www.mspoa.org/county_map/county/1653\n"
+    }
+  ]
+}

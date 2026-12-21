@@ -69,6 +69,18 @@ class SyncRecordsDateGuardTestCase(unittest.TestCase):
                 created_at TEXT,
                 updated_at TEXT
             );
+            CREATE TABLE IF NOT EXISTS jail_booking_photos (
+                booking_id INTEGER PRIMARY KEY REFERENCES jail_bookings(id) ON DELETE CASCADE,
+                mime TEXT NOT NULL,
+                sha256 TEXT NOT NULL,
+                width INTEGER NOT NULL,
+                height INTEGER NOT NULL,
+                image_bytes BLOB NOT NULL,
+                thumb_bytes BLOB NOT NULL,
+                source_url TEXT,
+                fetched_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
         self.conn.execute(

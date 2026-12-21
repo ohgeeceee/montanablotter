@@ -1,0 +1,157 @@
+/* ------------------------------------------------------------------
+   Front page photo plate (homepage)
+   A newspaper "photo" block: white mat, caption, serif deck.
+   ------------------------------------------------------------------ */
+
+.mfp {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: clamp(18px, 2.6vw, 36px);
+  align-items: stretch;
+  margin: 0 0 clamp(28px, 4vw, 48px);
+  padding: clamp(14px, 2vw, 24px);
+  background: #fffdf6;
+  border: 3px double rgba(21, 17, 10, 0.85);
+  box-shadow: 0 1px 0 rgba(21, 17, 10, 0.12);
+}
+
+.mfp__figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mfp__frame {
+  position: relative;
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid rgba(21, 17, 10, 0.3);
+}
+
+.mfp__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  background: #e9e1cf;
+}
+
+.mfp__tag {
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  padding: 6px 8px 5px;
+  background: #96261f;
+  color: #fff8e8;
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.mfp__caption {
+  margin-top: 9px;
+  color: #4b3f24;
+  font-family: "Newsreader", Georgia, "Times New Roman", serif;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.mfp__caption a {
+  color: #7a2a24;
+  text-decoration-color: rgba(122, 42, 36, 0.4);
+  text-underline-offset: 2px;
+}
+
+.mfp__placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 10;
+  background:
+    repeating-linear-gradient(0deg, rgba(21, 17, 10, 0.05) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(21, 17, 10, 0.035) 0 1px, transparent 1px 4px),
+    #ece3d0;
+  border: 1px solid rgba(21, 17, 10, 0.22);
+  color: #6b5d42;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.mfp__body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: clamp(2px, 1vw, 10px) 0;
+}
+
+.mfp__kicker {
+  color: #96261f;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.mfp__title {
+  margin: 8px 0 10px;
+  color: #0f0c07;
+  font-family: "Newsreader", Playfair Display, Georgia, serif;
+  font-variation-settings: "opsz" 72, "wght" 700;
+  font-size: clamp(26px, 3vw, 40px);
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+}
+
+.mfp__deck {
+  max-width: 54ch;
+  margin: 0 0 16px;
+  color: #2a2418;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: clamp(15px, 1.35vw, 17px);
+  line-height: 1.5;
+}
+
+.mfp__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  color: #5b5141;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.mfp__link {
+  color: #96261f;
+  text-decoration: none;
+  border-bottom: 2px solid rgba(150, 38, 31, 0.35);
+  padding-bottom: 1px;
+}
+
+.mfp__link:hover,
+.mfp__link:focus-visible {
+  border-bottom-color: #96261f;
+}
+
+@media (max-width: 900px) {
+  .mfp {
+    grid-template-columns: 1fr;
+  }
+
+  .mfp__body {
+    padding-top: 4px;
+  }
+}
