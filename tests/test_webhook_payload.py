@@ -1,10 +1,12 @@
 import json
 import os
 import sys
+import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-sys.path.insert(0, "/opt/montanablotter")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config
 import support_triage as st
 
 captured = {}
@@ -21,17 +23,41 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-server = HTTPServer(("127.0.0.1", 8099), Handler)
-thread = threading.Thread(target=server.serve_forever, daemon=True)
-thread.start()
-
-os.environ["MB_SUPPORT_DISCORD_WEBHOOK"] = "http://127.0.0.1:8099/webhook"
-ticket = st.latest_ticket("pending_review")
-print("ticket:", ticket["id"] if ticket else None, ticket["category"] if ticket else None, ticket["urgency"] if ticket else None, ticket["status"] if ticket else None)
-if not ticket:
-    server.shutdown()
-    raise SystemExit(1)
-ok = st.post_discord(ticket)
-print("posted:", ok)
-print("payload:", json.dumps(json.loads(captured["body"]), indent=2)[:2000])
-server.shutdown()
+def test_webhook_payload():
+    # Hermetic: use a temp DB so this never writes a ticket to production, and
+    # restore the configured path afterwards so other tests see the real one.
+    original_db = config.DB_PATH
+    tmp_db = tempfile.NamedTemporaryFile(prefix="mb-webhook-", suffix=".db", delete=False)
+    tmp_db.close()
+    config.DB_PATH = tmp_db.name
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        os.environ["MB_SUPPORT_DISCORD_WEBHOOK"] = f"http://127.0.0.1:{port}/webhook"
+        ticket = st.latest_ticket("pending_review")
+        if ticket is None:
+            ticket_id = st.log_ticket(
+                channel="test",
+                sender_handle="ci",
+                category="spam_or_abuse",
+                urgency="low",
+                summary="CI webhook payload test",
+                raw_message="Seeded by tests/test_webhook_payload.py.",
+                status="pending_review",
+                external_id="ci-webhook-payload",
+            )
+            ticket = st.get_ticket(ticket_id)
+        assert ticket is not None, "could not seed a pending_review ticket"
+        ok = st.post_discord(ticket)
+        assert ok, "Discord webhook post failed"
+        payload = json.loads(captured["body"])
+        assert "CI webhook payload test" in json.dumps(payload)
+        print("ticket:", ticket["id"], ticket["category"], ticket["urgency"], ticket["status"])
+        print("posted:", ok)
+        print("payload:", json.dumps(payload, indent=2)[:2000])
+    finally:
+        server.shutdown()
+        os.unlink(tmp_db.name)
+        config.DB_PATH = original_db
