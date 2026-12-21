@@ -1,10 +1,11 @@
+import os
 from email.message import EmailMessage
 import smtplib
 import ssl
 import sys
 from datetime import datetime, UTC
 
-sys.path.insert(0, "/opt/montanablotter")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
 stamp = datetime.now(UTC).strftime("%Y%m%d%H%M%S")
