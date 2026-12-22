@@ -9189,6 +9189,12 @@ def sitemap_index():
     charges_lastmod_row = conn.execute(
         'SELECT MAX(COALESCE(updated_at, created_at)) AS lastmod FROM charge_explainers WHERE published = 1'
     ).fetchone()
+    journey_count_row = conn.execute(
+        'SELECT COUNT(*) AS count FROM case_journeys WHERE is_published = 1'
+    ).fetchone()
+    charge_count_row = conn.execute(
+        'SELECT COUNT(*) AS count FROM charge_explainers WHERE published = 1'
+    ).fetchone()
     booking_lastmod_row = conn.execute(
         'SELECT MAX(COALESCE(last_seen_at, first_seen_at, created_at)) AS lastmod FROM jail_bookings WHERE person_name IS NOT NULL AND person_name != \'\''
     ).fetchone()
@@ -9216,16 +9222,22 @@ def sitemap_index():
         ('locations', None),
         ('patterns', None),
         ('posts', _iso_lastmod(post_lastmod_row['lastmod']) if post_lastmod_row else None),
-        ('case-journeys', _iso_lastmod(journey_lastmod_row['lastmod']) if journey_lastmod_row else None),
-        *record_sections,
-        ('blog', _iso_lastmod(blog_lastmod_row['lastmod']) if blog_lastmod_row else None),
-        ('charges', _iso_lastmod(charges_lastmod_row['lastmod']) if charges_lastmod_row else None),
+    ]
+    # Only list a section in the index when it has published URLs; an empty
+    # urlset is valid XML but wastes crawl budget and signals broken content.
+    if journey_count_row and journey_count_row['count']:
+        sections.append(('case-journeys', _iso_lastmod(journey_lastmod_row['lastmod']) if journey_lastmod_row else None))
+    sections.extend(record_sections)
+    sections.append(('blog', _iso_lastmod(blog_lastmod_row['lastmod']) if blog_lastmod_row else None))
+    if charge_count_row and charge_count_row['count']:
+        sections.append(('charges', _iso_lastmod(charges_lastmod_row['lastmod']) if charges_lastmod_row else None))
+    sections.extend([
         ('license-sanctions', None),
         *booking_sections,
         ('images', None),
         ('sex-offenders', _iso_lastmod(so_lastmod_row['lastmod']) if so_lastmod_row else None),
         ('criminal-cases', None),
-    ]
+    ])
     items = []
     for name, lastmod in sections:
         loc = f'{BASE_URL}/sitemap-{name}.xml'

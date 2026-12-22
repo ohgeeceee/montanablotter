@@ -48,7 +48,7 @@
     {% if package.logo %}
     <div style="margin-bottom:1rem;">
       <label style="display:block;font-weight:600;margin-bottom:.25rem;">Logo (JPG/PNG/WebP, max 2MB)</label>
-      {% if order.logo_path %}<img src="{{ order.logo_path }}" style="height:60px;display:block;margin-bottom:.5rem;border-radius:4px;">{% endif %}
+      {% if order.logo_path %}<img src="{{ order.logo_path }}" alt="{{ order.center_name }} logo" style="height:60px;display:block;margin-bottom:.5rem;border-radius:4px;">{% endif %}
       <input type="file" name="logo" accept=".jpg,.jpeg,.png,.webp">
     </div>
     <div style="margin-bottom:1rem;">
@@ -68,7 +68,7 @@
     {% if package.photo %}
     <div style="margin-bottom:1.5rem;">
       <label style="display:block;font-weight:600;margin-bottom:.25rem;">Hero Photo (JPG/PNG/WebP, max 2MB)</label>
-      {% if order.photo_path %}<img src="{{ order.photo_path }}" style="width:100%;max-height:180px;object-fit:cover;border-radius:4px;margin-bottom:.5rem;">{% endif %}
+      {% if order.photo_path %}<img src="{{ order.photo_path }}" alt="{{ order.center_name }} listing photo" style="width:100%;max-height:180px;object-fit:cover;border-radius:4px;margin-bottom:.5rem;">{% endif %}
       <input type="file" name="photo" accept=".jpg,.jpeg,.png,.webp">
     </div>
     {% endif %}

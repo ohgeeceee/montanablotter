@@ -29,13 +29,13 @@
         <form method="get" class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm mb-8">
             <div class="grid gap-4 md:grid-cols-[minmax(0,2fr),1fr,auto] md:items-end">
                 <div>
-                    <label class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">Name</label>
-                    <input name="q" value="{{ q }}" placeholder="Search by name…"
+                    <label class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500" for="people-q">Name</label>
+                    <input id="people-q" name="q" value="{{ q }}" placeholder="Search by name…"
                            class="mt-2 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900">
                 </div>
                 <div>
-                    <label class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">County</label>
-                    <select name="county" class="mt-2 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900">
+                    <label class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500" for="people-county">County</label>
+                    <select id="people-county" name="county" class="mt-2 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900">
                         <option value="">All counties</option>
                         {% for c in counties %}
                         <option value="{{ c }}" {% if selected_county == c %}selected{% endif %}>{{ c }}</option>
