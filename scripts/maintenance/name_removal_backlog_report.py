@@ -77,7 +77,21 @@ def main() -> int:
         conn.close()
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    by_id = {item['id']: item for item in analysis}
+    if not analysis:
+        text = (
+            '# Name-removal backlog report\n\n'
+            f'Generated: {now.strftime("%Y-%m-%d %H:%M UTC")}  \n'
+            f'Source: read-only `{args.db}`  \n'
+            'No name-suppression requests found.\n'
+        )
+        if args.out:
+            with open(args.out, 'w', encoding='utf-8') as handle:
+                handle.write(text)
+            print(f'wrote {args.out} (0 requests)')
+        else:
+            print(text)
+        return 0
+
     clusters: dict[tuple[str, str], list[dict]] = {}
     for item in analysis:
         clusters.setdefault(cluster_key(item), []).append(item)
