@@ -130,6 +130,48 @@ def redact_text(text: str | None, county: str | None = None,
     return text
 
 
+def _record_suppression(conn: sqlite3.Connection, request_id: int, person_name: str,
+                        county: str | None, applied_by: int | None) -> bool:
+    """Insert a suppression entry for an approved request.
+
+    Caller owns the transaction (this function never commits). Idempotent:
+    re-applying the same normalized name + county is a no-op and returns False.
+    """
+    norm = _normalize_name(person_name)
+    if not norm:
+        return False
+    existing = conn.execute(
+        "SELECT 1 FROM suppressed_names "
+        "WHERE person_name_normalized = ? AND (county IS NULL OR county = ?) LIMIT 1",
+        (norm, county),
+    ).fetchone()
+    if existing:
+        conn.execute(
+            "UPDATE name_suppression_requests SET applied_at=datetime('now') "
+            "WHERE id = ?",
+            (request_id,),
+        )
+        return False
+    conn.execute(
+        "INSERT INTO suppressed_names "
+        "(person_name_normalized, county, request_id, applied_by) "
+        "VALUES (?, ?, ?, ?)",
+        (norm, county, request_id, applied_by),
+    )
+    conn.execute(
+        "UPDATE name_suppression_requests SET status='applied', "
+        "applied_at=datetime('now') WHERE id = ?",
+        (request_id,),
+    )
+    return True
+
+
+def record_suppression(conn: sqlite3.Connection, request_id: int, person_name: str,
+                       county: str | None, applied_by: int | None) -> bool:
+    """Transactional wrapper used by the review workflow (no commit)."""
+    return _record_suppression(conn, request_id, person_name, county, applied_by)
+
+
 def apply_suppression(request_id: int, person_name: str, county: str | None,
                      applied_by: int | None = None) -> bool:
     """Write a suppression entry for an approved request.
@@ -137,36 +179,10 @@ def apply_suppression(request_id: int, person_name: str, county: str | None,
     Idempotent: re-applying the same normalized name + county is a no-op.
     Returns True if a new row was inserted.
     """
-    norm = _normalize_name(person_name)
-    if not norm:
-        return False
     conn = get_db()
     try:
-        existing = conn.execute(
-            "SELECT 1 FROM suppressed_names "
-            "WHERE person_name_normalized = ? AND (county IS NULL OR county = ?) LIMIT 1",
-            (norm, county),
-        ).fetchone()
-        if existing:
-            conn.execute(
-                "UPDATE name_suppression_requests SET applied_at=datetime('now') "
-                "WHERE id = ?",
-                (request_id,),
-            )
-            conn.commit()
-            return False
-        conn.execute(
-            "INSERT INTO suppressed_names "
-            "(person_name_normalized, county, request_id, applied_by) "
-            "VALUES (?, ?, ?, ?)",
-            (norm, county, request_id, applied_by),
-        )
-        conn.execute(
-            "UPDATE name_suppression_requests SET status='applied', "
-            "applied_at=datetime('now') WHERE id = ?",
-            (request_id,),
-        )
+        inserted = _record_suppression(conn, request_id, person_name, county, applied_by)
         conn.commit()
-        return True
+        return inserted
     finally:
         conn.close()
