@@ -90,6 +90,7 @@ from init_db import ensure_lawyer_ad_schema, ensure_treatment_center_schema
 from services.alerts.engine import get_recent_alerts_for_user
 from core.dedupe import incident_key_set
 from core.record_dates import format_display_date
+from core.record_times import format_display_time
 from services.publishing.morning_briefing import (
     build_html as build_morning_briefing_html,
     get_posts_for_date as get_morning_briefing_posts,
@@ -1932,6 +1933,12 @@ def to_iso_date(date_str):
 def display_record_date_filter(value, status=None):
     """Format a record date for humans; ambiguous/invalid values stay verbatim."""
     return format_display_date(value, status)
+
+
+@app.template_filter('display_record_time')
+def display_record_time_filter(value, status=None):
+    """Format a record time for humans; ambiguous/invalid values stay verbatim."""
+    return format_display_time(value, status)
 
 
 PUBLIC_USER_SESSION_KEY = 'public_user_id'
@@ -7871,12 +7878,14 @@ def blotter():
     total_pages = max(1, (total + per_page - 1) // per_page)
 
     sql = (
-        f"SELECT id, incident, incident_type, date, date_sort, date_parse_status, time, "
+        f"SELECT id, incident, incident_type, date, date_sort, date_parse_status, "
+        f"time_sort, time_parse_status, time, "
         f"location, details, county, cfs_number, officer "
         f"FROM records WHERE {' AND '.join(where)} {type_filter} "
-        # date_sort is canonical YYYY-MM-DD; ambiguous/invalid rows have NULL and
-        # sort last instead of interleaving with ISO/MDY text.
-        f"ORDER BY date_sort IS NULL, date_sort DESC, time DESC, id DESC "
+        # date_sort/time_sort are canonical keys; ambiguous/invalid rows have NULL
+        # and sort last instead of interleaving with raw text.
+        f"ORDER BY date_sort IS NULL, date_sort DESC, "
+        f"time_sort IS NULL, time_sort DESC, id DESC "
         f"LIMIT ? OFFSET ?"
     )
     params.extend([per_page, (page - 1) * per_page])

@@ -17,6 +17,7 @@ from services.blotter.analytics import classify_charge
 from services.alerts.dispatcher import dispatch_alerts
 from core.dedupe import incident_key_set, incident_keys
 from core.record_dates import canonical_record_values
+from core.record_times import canonical_record_time_values
 from core.pipeline_state import (
     ensure_source_document,
     increment_ingestion_retry,
@@ -57,7 +58,7 @@ _DATE_COLUMNS_ENSURED_PATHS = set()
 
 
 def _ensure_record_date_columns(conn: sqlite3.Connection) -> None:
-    """Ensure records.date_sort / date_parse_status exist before writing.
+    """Ensure records.date_sort/date_parse_status and time_sort/time_parse_status exist.
 
     Production migrations are run by ops, but ingestion can also run against an
     older schema; adding the columns once per database keeps writes working
@@ -78,6 +79,14 @@ def _ensure_record_date_columns(conn: sqlite3.Connection) -> None:
             "ALTER TABLE records ADD COLUMN date_parse_status TEXT NOT NULL DEFAULT 'ok'"
         )
         changed = True
+    if 'time_sort' not in existing:
+        conn.execute("ALTER TABLE records ADD COLUMN time_sort TEXT")
+        changed = True
+    if 'time_parse_status' not in existing:
+        conn.execute(
+            "ALTER TABLE records ADD COLUMN time_parse_status TEXT NOT NULL DEFAULT 'ok'"
+        )
+        changed = True
 
     indexes = {r[1] for r in conn.execute("PRAGMA index_list(records)")}
     if 'idx_records_date_sort' not in indexes:
@@ -87,6 +96,15 @@ def _ensure_record_date_columns(conn: sqlite3.Connection) -> None:
         conn.execute(
             'CREATE INDEX IF NOT EXISTS idx_records_date_sort_status '
             'ON records(date_sort, date_parse_status)'
+        )
+        changed = True
+    if 'idx_records_time_sort' not in indexes:
+        conn.execute('CREATE INDEX IF NOT EXISTS idx_records_time_sort ON records(time_sort)')
+        changed = True
+    if 'idx_records_time_sort_status' not in indexes:
+        conn.execute(
+            'CREATE INDEX IF NOT EXISTS idx_records_time_sort_status '
+            'ON records(time_sort, time_parse_status)'
         )
         changed = True
     if changed:
@@ -554,13 +572,16 @@ def store_parsed_pdf(
                     stored_date, date_sort, date_status = canonical_record_values(
                         incident.get('date')
                     )
+                    stored_time, time_sort, time_status = canonical_record_time_values(
+                        incident.get('time')
+                    )
                     cursor.execute(
                         '''
                         INSERT INTO records (
                             blotter_id, cfs_number, date, date_sort, date_parse_status,
-                            time, incident_type, incident, location, details, county,
-                            officer, charge_category
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            time_sort, time_parse_status, time, incident_type, incident,
+                            location, details, county, officer, charge_category
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ''',
                         (
                             batch_id,
@@ -568,7 +589,9 @@ def store_parsed_pdf(
                             stored_date,
                             date_sort,
                             date_status,
-                            incident.get('time'),
+                            time_sort,
+                            time_status,
+                            stored_time,
                             incident_type_val,
                             incident_type_val,
                             incident.get('location'),
@@ -865,13 +888,16 @@ def process_text_blotter(
             stored_date, date_sort, date_status = canonical_record_values(
                 incident.get('date')
             )
+            stored_time, time_sort, time_status = canonical_record_time_values(
+                incident.get('time')
+            )
             cursor.execute(
                 """
                 INSERT INTO records
                     (blotter_id, cfs_number, date, date_sort, date_parse_status,
-                     time, incident_type, incident, location, details, county,
-                     officer, charge_category)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     time_sort, time_parse_status, time, incident_type, incident,
+                     location, details, county, officer, charge_category)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     blotter_id,
@@ -879,7 +905,9 @@ def process_text_blotter(
                     stored_date,
                     date_sort,
                     date_status,
-                    incident.get('time'),
+                    time_sort,
+                    time_status,
+                    stored_time,
                     incident_type_val,
                     incident_type_val,  # legacy 'incident' column (NOT NULL)
                     incident.get('location'),
