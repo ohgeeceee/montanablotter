@@ -99,6 +99,8 @@ def _create_core_tables(cursor: sqlite3.Cursor) -> None:
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             date_sort TEXT,
             date_parse_status TEXT NOT NULL DEFAULT 'ok',
+            time_sort TEXT,
+            time_parse_status TEXT NOT NULL DEFAULT 'ok',
             FOREIGN KEY (blotter_id) REFERENCES blotters(id) ON DELETE CASCADE
         )
     ''')
@@ -1563,10 +1565,11 @@ def ensure_subscription_events_schema(conn):
 
 
 def _ensure_record_date_columns(cursor: sqlite3.Cursor) -> None:
-    """Add records.date_sort / date_parse_status if missing (idempotent).
+    """Add records.date_sort/date_parse_status and time_sort/time_parse_status.
 
     date_sort is the canonical YYYY-MM-DD key used for ordering; date_parse_status
-    flags ambiguous/invalid source dates that must not be guessed.
+    flags ambiguous/invalid source dates that must not be guessed.  time_sort is
+    a canonical HH:MM:SS key and time_parse_status flags ambiguous/invalid times.
     """
     existing = {row[1] for row in cursor.execute("PRAGMA table_info(records)")}
     if 'date_sort' not in existing:
@@ -1577,6 +1580,14 @@ def _ensure_record_date_columns(cursor: sqlite3.Cursor) -> None:
             "ALTER TABLE records ADD COLUMN date_parse_status TEXT NOT NULL DEFAULT 'ok'"
         )
         print("✅ Added records.date_parse_status")
+    if 'time_sort' not in existing:
+        cursor.execute("ALTER TABLE records ADD COLUMN time_sort TEXT")
+        print("✅ Added records.time_sort")
+    if 'time_parse_status' not in existing:
+        cursor.execute(
+            "ALTER TABLE records ADD COLUMN time_parse_status TEXT NOT NULL DEFAULT 'ok'"
+        )
+        print("✅ Added records.time_parse_status")
 
 
 def migrate():
@@ -1752,6 +1763,11 @@ def migrate():
     cursor.execute(
         'CREATE INDEX IF NOT EXISTS idx_records_date_sort_status '
         'ON records(date_sort, date_parse_status)'
+    )
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_records_time_sort ON records(time_sort)')
+    cursor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_records_time_sort_status '
+        'ON records(time_sort, time_parse_status)'
     )
 
     # Recreate posts table with record_id nullable (posts are now blotter-level digests)

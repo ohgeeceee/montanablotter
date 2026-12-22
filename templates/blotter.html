@@ -218,7 +218,12 @@
               ⚠ {{ 'ambiguous' if r.date_parse_status == 'ambiguous' else 'invalid' }} date — needs review
             </div>
             {% endif %}
-            <div>{{ r.time or '' }}</div>
+            <div>{{ r.time|display_record_time(r.time_parse_status) }}</div>
+            {% if r.time_parse_status in ('ambiguous', 'invalid') %}
+            <div style="font-size: 10px; color: #b45309; margin-top: 2px;">
+              ⚠ {{ 'ambiguous' if r.time_parse_status == 'ambiguous' else 'invalid' }} time — needs review
+            </div>
+            {% endif %}
           </div>
           <div class="blotter-row-value" style="font-size: var(--text-caption); color: var(--text-body); line-height: var(--leading-body);">
             <span class="blotter-row-label">Location</span>

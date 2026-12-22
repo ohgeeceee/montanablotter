@@ -23,6 +23,7 @@ import requests
 import config
 from core.dedupe import incident_key_set, incident_keys
 from core.record_dates import canonical_record_values
+from core.record_times import canonical_record_time_values
 from core.pipeline_state import (
     ensure_ingestion_job,
     ensure_source_document,
@@ -352,12 +353,14 @@ def _insert_blotter(
 
     for row in rows:
         stored_date, date_sort, date_status = canonical_record_values(row.get("date"))
+        stored_time, time_sort, time_status = canonical_record_time_values(row.get("time"))
         cursor.execute(
             """
             INSERT INTO records
                 (blotter_id, cfs_number, date, date_sort, date_parse_status,
-                 time, incident_type, incident, location, details, county, officer)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 time_sort, time_parse_status, time, incident_type, incident,
+                 location, details, county, officer)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 blotter_id,
@@ -365,7 +368,9 @@ def _insert_blotter(
                 stored_date,
                 date_sort,
                 date_status,
-                row["time"],
+                time_sort,
+                time_status,
+                stored_time,
                 row["incident_type"],
                 row["incident"],
                 row["location"],
