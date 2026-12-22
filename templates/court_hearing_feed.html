@@ -19,13 +19,13 @@
         <div class="p-6 sm:p-8 border-b" style="border-color:#E7DECF;">
             <form method="get" class="grid gap-4 md:grid-cols-[minmax(0,2fr),1fr,1fr,1fr,auto] md:items-end">
                 <div>
-                    <label class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">Search</label>
-                    <input name="q" value="{{ q }}" placeholder="Case number, caption, hearing type"
+                    <label class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500" for="court-hearings-search">Search</label>
+                    <input id="court-hearings-search" name="q" value="{{ q }}" placeholder="Case number, caption, hearing type"
                            class="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900">
                 </div>
                 <div>
-                    <label class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">County</label>
-                    <select name="county" class="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900">
+                    <label class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500" for="court-hearings-county">County</label>
+                    <select id="court-hearings-county" name="county" class="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900">
                         <option value="">All counties</option>
                         {% for county_name in counties %}
                         <option value="{{ county_name }}" {% if selected_county == county_name %}selected{% endif %}>{{ county_name }}</option>
@@ -33,8 +33,8 @@
                     </select>
                 </div>
                 <div>
-                    <label class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">Court type</label>
-                    <select name="court_type" class="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900">
+                    <label class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500" for="court-hearings-court-type">Court type</label>
+                    <select id="court-hearings-court-type" name="court_type" class="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900">
                         <option value="">All courts</option>
                         {% for value in court_types %}
                         <option value="{{ value }}" {% if selected_court_type == value|lower %}selected{% endif %}>{{ value }}</option>

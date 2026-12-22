@@ -66,16 +66,16 @@
     <aside class="public-sidebar-stack lg:sticky top-24 hidden lg:block">
         <div class="public-form-card">
             <div class="public-form-card__body">
-                <h3 class="public-card__eyebrow mb-3">Filter</h3>
+                <h2 class="public-card__eyebrow mb-3">Filter</h2>
                 <form method="GET" action="/arrests" class="space-y-3" id="arrest-filter-form">
                     <div>
-                        <label class="public-form-label">Search</label>
+                        <label class="public-form-label" for="arrest-search-input">Search</label>
                         <input type="text" name="q" value="{{ q }}"
                                placeholder="name, location..."
                                class="public-form-input" id="arrest-search-input">
                     </div>
                     <div>
-                        <label class="public-form-label">County</label>
+                        <label class="public-form-label" for="arrest-county-select">County</label>
                         <select name="county" class="public-form-select" id="arrest-county-select">
                             <option value="">All Counties</option>
                             {% for c in counties %}
@@ -121,13 +121,13 @@
         <div class="public-mobile-drawer__body">
             <form method="GET" action="/arrests" class="space-y-3" id="arrest-filter-form-mobile">
                 <div>
-                    <label class="public-form-label">Search</label>
+                    <label class="public-form-label" for="arrest-search-input-mobile">Search</label>
                     <input type="text" name="q" value="{{ q }}"
                            placeholder="name, location..."
                            class="public-form-input" id="arrest-search-input-mobile">
                 </div>
                 <div>
-                    <label class="public-form-label">County</label>
+                    <label class="public-form-label" for="arrest-county-select-mobile">County</label>
                     <select name="county" class="public-form-select" id="arrest-county-select-mobile">
                         <option value="">All Counties</option>
                         {% for c in counties %}
