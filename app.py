@@ -7276,6 +7276,12 @@ def healthz():
     return jsonify(status='ok')
 
 
+@app.route('/health')
+def health_alias():
+    """Alias for /healthz for monitors that use the shorter path."""
+    return jsonify(status='ok')
+
+
 @app.route('/status')
 def public_status_page():
     """Public status page — same data as the footer badge.

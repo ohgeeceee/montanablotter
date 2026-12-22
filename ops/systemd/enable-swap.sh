@@ -23,11 +23,11 @@ if swapon --show=NAME --noheadings 2>/dev/null | grep -qx "$SWAPFILE"; then
   exit 0
 fi
 
-if [ ! -f "$SWAPFILE" ]; then
-  fallocate -l "${SIZE_GIB}Gi" "$SWAPFILE" 2>/dev/null || true
+if [ ! -f "$SWAPFILE" ] || [ ! -s "$SWAPFILE" ]; then
+  fallocate -l "${SIZE_GIB}G" "$SWAPFILE" 2>/dev/null || true
 fi
 
-if [ -f "$SWAPFILE" ]; then
+if [ -f "$SWAPFILE" ] && [ -s "$SWAPFILE" ]; then
   chmod 600 "$SWAPFILE"
   if mkswap "$SWAPFILE" >/dev/null 2>&1 && swapon "$SWAPFILE" 2>/dev/null; then
     echo "enable-swap: activated $SWAPFILE (${SIZE_GIB} GiB)"
@@ -41,8 +41,12 @@ if [ -f "$SWAPFILE" ]; then
     echo "enable-swap: activated $SWAPFILE (${SIZE_GIB} GiB, dd layout)"
   fi
 else
-  echo "enable-swap: failed to create $SWAPFILE" >&2
-  exit 1
+  echo "enable-swap: fallocate failed; rewriting with dd" >&2
+  dd if=/dev/zero of="$SWAPFILE" bs=1M count=$((SIZE_GIB * 1024)) status=none
+  chmod 600 "$SWAPFILE"
+  mkswap "$SWAPFILE" >/dev/null
+  swapon "$SWAPFILE"
+  echo "enable-swap: activated $SWAPFILE (${SIZE_GIB} GiB, dd layout)"
 fi
 
 if ! grep -qE "^[^#].*[[:space:]]${SWAPFILE//\//\\/}[[:space:]]+swap[[:space:]]" /etc/fstab; then
