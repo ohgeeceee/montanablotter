@@ -36,6 +36,7 @@ from pathlib import Path
 import requests
 
 import config
+from core.record_dates import canonical_record_values
 from services.agents.events_bus import publish_agent_event
 
 try:
@@ -127,11 +128,13 @@ _FETCHER_TEMPLATE = textwrap.dedent("""\
         )
         blotter_id = cur.lastrowid
         for r in records:
+            stored_date, date_sort, date_status = canonical_record_values(r.get("date"))
             cur.execute(
-                "INSERT INTO records (blotter_id, cfs_number, date, time, incident_type,"
-                " incident, location, details, county, officer) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (blotter_id, r.get("cfs_number",""), r["date"], r.get("time",""),
-                 r["incident_type"], r["incident"], r["location"],
+                "INSERT INTO records (blotter_id, cfs_number, date, date_sort, "
+                "date_parse_status, time, incident_type, incident, location, details, "
+                "county, officer) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (blotter_id, r.get("cfs_number",""), stored_date, date_sort, date_status,
+                 r.get("time",""), r["incident_type"], r["incident"], r["location"],
                  r.get("details",""), COUNTY, r.get("officer","")),
             )
         conn.commit()

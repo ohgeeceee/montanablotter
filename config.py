@@ -100,7 +100,7 @@ SCOUT_HTTP_JITTER_SECONDS = float(_env('MB_SCOUT_HTTP_JITTER_SECONDS', '0.8') or
 SCOUT_INTER_PAGE_DELAY_MIN_SECONDS = float(_env('MB_SCOUT_INTER_PAGE_DELAY_MIN_SECONDS', '0.15') or '0.15')
 SCOUT_INTER_PAGE_DELAY_MAX_SECONDS = float(_env('MB_SCOUT_INTER_PAGE_DELAY_MAX_SECONDS', '1.0') or '1.0')
 
-# Proxy for court scrapers (format: http://user:pass@host:port)
+# Proxy for court scrapers (user:password@host:port)
 HTTP_PROXY = _env('MB_HTTP_PROXY')
 HTTPS_PROXY = _env('MB_HTTPS_PROXY', HTTP_PROXY)
 

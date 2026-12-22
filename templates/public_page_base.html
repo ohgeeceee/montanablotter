@@ -22,15 +22,18 @@
       }
     </style>
     <link rel="stylesheet" href="{{ url_for('static', filename='public-redesign.css') }}">
-    <title>{{ page_title }} | Montana Blotter</title>
-    <meta name="description" content="{{ meta_description }}">
+    <title>{% if page_title %}{{ page_title }} | {% endif %}Montana Blotter</title>
+    <meta name="description" content="{{ meta_description or 'Real-time Montana public records: incidents, arrests, courts, jails, and county blotters.' }}">
+    {% if noindex %}
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    {% endif %}
     {% if canonical_url %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
     {% for pr in pagination_rels %}
     <link rel="{{ pr.rel }}" href="{{ pr.href }}">
     {% endfor %}
     <meta property="og:site_name" content="Montana Blotter">
-    <meta property="og:title" content="{{ og_title or (page_title ~ ' | Montana Blotter') }}">
-    <meta property="og:description" content="{{ og_description or meta_description }}">
+    <meta property="og:title" content="{{ og_title or ((page_title ~ ' | Montana Blotter') if page_title else 'Montana Blotter') }}">
+    <meta property="og:description" content="{{ og_description or meta_description or 'Real-time Montana public records.' }}">
     <meta property="og:type" content="{{ og_type or 'website' }}">
     {% if canonical_url %}<meta property="og:url" content="{{ canonical_url }}">{% endif %}
     <meta name="twitter:card" content="{{ twitter_card or 'summary_large_image' }}">

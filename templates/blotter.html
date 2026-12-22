@@ -196,9 +196,9 @@
         <article class="blotter-row-grid" style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.4fr) minmax(0, 0.7fr); gap: var(--space-3); padding: var(--space-4); border-bottom: 1px solid var(--ink-200, #e2e8f0); align-items: start;">
           <div class="blotter-row-value">
             <span class="blotter-tag {{ tag_class }}">{{ r.incident_type or 'Other' }}</span>
-            <h3 style="font-family: var(--font-serif-display); font-size: var(--text-body-md); font-weight: var(--weight-semibold); color: var(--text-headline, #0f172a); margin: var(--space-2) 0 var(--space-1); line-height: var(--leading-snug);">
+            <h2 style="font-family: var(--font-serif-display); font-size: var(--text-body-md); font-weight: var(--weight-semibold); color: var(--text-headline, #0f172a); margin: var(--space-2) 0 var(--space-1); line-height: var(--leading-snug);">
               {{ r.incident or 'Untitled incident' }}
-            </h3>
+            </h2>
             {% if r.details %}
             <p style="font-size: var(--text-caption); color: var(--text-body); margin: 0; line-height: var(--leading-body);">
               {{ r.details[:240] }}{% if r.details|length > 240 %}&hellip;{% endif %}
@@ -212,7 +212,12 @@
           </div>
           <div class="blotter-row-value" style="font-family: var(--font-mono); font-size: var(--text-caption); color: var(--text-body); line-height: var(--leading-body);">
             <span class="blotter-row-label">When</span>
-            <div style="font-weight: var(--weight-bold); color: var(--text-headline, #0f172a);">{{ r.date or '—' }}</div>
+            <div style="font-weight: var(--weight-bold); color: var(--text-headline, #0f172a);">{{ r.date|display_record_date(r.date_parse_status) }}</div>
+            {% if r.date_parse_status in ('ambiguous', 'invalid') %}
+            <div style="font-size: 10px; color: #b45309; margin-top: 2px;">
+              ⚠ {{ 'ambiguous' if r.date_parse_status == 'ambiguous' else 'invalid' }} date — needs review
+            </div>
+            {% endif %}
             <div>{{ r.time or '' }}</div>
           </div>
           <div class="blotter-row-value" style="font-size: var(--text-caption); color: var(--text-body); line-height: var(--leading-body);">

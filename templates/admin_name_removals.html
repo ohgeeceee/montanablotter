@@ -8,63 +8,291 @@
     <div>
       <p class="text-[11px] uppercase tracking-[0.18em] font-black text-slate-600">Privacy Operations</p>
       <h1 class="text-3xl font-black text-slate-900 mt-2">Name Removal Requests</h1>
-      <p class="text-sm text-slate-500 mt-2">Paid privacy-suppression requests. Approve to redact (not delete) the name across public records.</p>
+      <p class="text-sm text-slate-500 mt-2">
+        Paid privacy-suppression requests requiring human legal review. Approve to redact (not delete) the name across public records.
+        <span class="font-black text-rose-700">Payment alone never suppresses.</span>
+      </p>
     </div>
-    <div class="flex gap-2">
-      {% for s in ['paid','pending','applied','rejected','all'] %}
-        <a href="?status={{ s }}"
-           class="rounded-lg px-3 py-1.5 text-xs font-black uppercase tracking-wide border {% if status_filter == s %}bg-slate-900 text-white border-slate-900{% else %}bg-white text-slate-600 border-slate-200{% endif %}">
-          {{ s }}
+    <div class="text-right text-[11px] text-slate-500">
+      Queue loaded {{ now }}<br>
+      72-hour review SLA · bulk limit {{ batch_limit }}
+    </div>
+  </div>
+
+  {% if counts.overdue %}
+  <div class="rounded-xl border border-rose-200 bg-rose-50 p-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <p class="text-sm text-rose-900">
+      <span class="font-black">{{ counts.overdue }}</span> unreviewed request(s) are past the 72-hour SLA.
+      Use “Oldest first” to work the queue by age.
+    </p>
+    <form method="post" action="/admin/name-removals/notify" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-black text-white hover:bg-rose-800">
+        Notify reviewers (all overdue)
+      </button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-6">
+    <div class="rounded-2xl border border-slate-200 bg-white p-3">
+      <div class="text-[10px] uppercase tracking-wide text-slate-500 font-black">Total</div>
+      <div class="text-2xl font-black text-slate-900">{{ counts.total }}</div>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-3">
+      <div class="text-[10px] uppercase tracking-wide text-slate-500 font-black">Unreviewed</div>
+      <div class="text-2xl font-black text-amber-600">{{ counts.unreviewed }}</div>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-3">
+      <div class="text-[10px] uppercase tracking-wide text-slate-500 font-black">Overdue</div>
+      <div class="text-2xl font-black text-rose-600">{{ counts.overdue }}</div>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-3">
+      <div class="text-[10px] uppercase tracking-wide text-slate-500 font-black">Flagged</div>
+      <div class="text-2xl font-black text-slate-800">{{ counts.flagged }}</div>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-3">
+      <div class="text-[10px] uppercase tracking-wide text-slate-500 font-black">Applied</div>
+      <div class="text-2xl font-black text-emerald-600">{{ counts.applied }}</div>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-3">
+      <div class="text-[10px] uppercase tracking-wide text-slate-500 font-black">Rejected</div>
+      <div class="text-2xl font-black text-slate-600">{{ counts.rejected }}</div>
+    </div>
+  </div>
+
+  <div class="rounded-2xl border border-slate-200 bg-white p-3">
+    <form method="get" action="/admin/name-removals" class="flex flex-col gap-2 lg:flex-row lg:items-end">
+      <input type="hidden" name="status" value="{{ status_filter }}">
+      <div class="flex-1">
+        <label class="text-[10px] uppercase tracking-wide text-slate-500 font-black">Search</label>
+        <input type="search" name="q" value="{{ q }}" placeholder="ID, name, email, county, Stripe ID"
+               class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+      </div>
+      <label class="flex items-center gap-1.5 pb-2 text-xs font-semibold text-slate-700">
+        <input type="checkbox" name="overdue" value="1" {% if overdue %}checked{% endif %}> Overdue only
+      </label>
+      <label class="flex items-center gap-1.5 pb-2 text-xs font-semibold text-slate-700">
+        <input type="checkbox" name="flagged" value="1" {% if flagged %}checked{% endif %}> Flagged only
+      </label>
+      <div>
+        <label class="text-[10px] uppercase tracking-wide text-slate-500 font-black">Sort</label>
+        <select name="sort" class="mt-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+          <option value="priority" {% if sort == 'priority' %}selected{% endif %}>Priority / age</option>
+          <option value="age" {% if sort == 'age' %}selected{% endif %}>Oldest first</option>
+          <option value="newest" {% if sort == 'newest' %}selected{% endif %}>Newest first</option>
+        </select>
+      </div>
+      <button class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-black text-white">Apply</button>
+      <a href="/admin/name-removals" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-black text-slate-600">Reset</a>
+    </form>
+
+    <div class="mt-3 flex flex-wrap gap-2">
+      {% set pills = [
+        ('unreviewed', 'Unreviewed', counts.unreviewed),
+        ('pending', 'Pending', pending_count),
+        ('paid', 'Paid', paid_count),
+        ('overdue', 'Overdue', counts.overdue),
+        ('flagged', 'Flagged', counts.flagged),
+        ('applied', 'Applied', counts.applied),
+        ('rejected', 'Rejected', counts.rejected),
+        ('all', 'All', counts.total)
+      ] %}
+      {% for value, label, n in pills %}
+        <a href="?status={{ value }}&q={{ q|urlencode }}{% if overdue %}&overdue=1{% endif %}{% if flagged %}&flagged=1{% endif %}&sort={{ sort|urlencode }}"
+           class="rounded-lg px-3 py-1.5 text-xs font-black uppercase tracking-wide border {% if status_filter == value %}bg-slate-900 text-white border-slate-900{% else %}bg-white text-slate-600 border-slate-200{% endif %}">
+          {{ label }} <span class="opacity-70">{{ n }}</span>
         </a>
       {% endfor %}
     </div>
   </div>
 
-  <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-    <table class="w-full text-sm">
-      <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide">
-        <tr>
-          <th class="text-left px-4 py-3">Name</th>
-          <th class="text-left px-4 py-3">County</th>
-          <th class="text-left px-4 py-3">Email</th>
-          <th class="text-left px-4 py-3">Status</th>
-          <th class="text-left px-4 py-3">Created</th>
-          <th class="text-right px-4 py-3">Action</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        {% for r in rows %}
-        <tr>
-          <td class="px-4 py-3 font-semibold text-slate-800">{{ r.person_name }}{% if r.dob %}<span class="block text-xs text-slate-400">DOB {{ r.dob }}</span>{% endif %}</td>
-          <td class="px-4 py-3 text-slate-600">{{ r.county or '—' }}</td>
-          <td class="px-4 py-3 text-slate-600">{{ r.email }}</td>
-          <td class="px-4 py-3">
-            <span class="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-black uppercase text-slate-600">{{ r.status }}</span>
-            {% if r.stripe_payment_id %}<span class="block text-[10px] text-slate-400 mt-1">paid</span>{% endif %}
-          </td>
-          <td class="px-4 py-3 text-slate-500">{{ r.created_at }}</td>
-          <td class="px-4 py-3 text-right whitespace-nowrap">
-            {% if r.status in ('paid','pending') %}
-              <form method="post" action="/admin/name-removals/{{ r.id }}/approve" class="inline">
+  <div class="rounded-2xl border border-slate-900 bg-white p-3">
+    <div class="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+      <div>
+        <div class="text-[10px] uppercase tracking-wide text-slate-500 font-black">Bulk actions (audited)</div>
+        <p class="text-xs text-slate-600">
+          Select rows, then approve or reject. Approve requires a Stripe payment id or an explicit verification attestation;
+          a request with no checkout session cannot be approved. Every request is audited individually.
+        </p>
+      </div>
+      <span class="text-[11px] text-slate-500">{{ rows|length }} row(s) in current view</span>
+    </div>
+    <form method="post" action="/admin/name-removals/bulk" class="mt-3 space-y-2">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-700">Approve</button>
-              </form>
-              <form method="post" action="/admin/name-removals/{{ r.id }}/reject" class="inline ml-1">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-black text-white hover:bg-rose-700">Reject</button>
-              </form>
-            {% elif r.status == 'rejected' and r.rejection_reason %}
-              <span class="text-xs text-rose-500">{{ r.rejection_reason }}</span>
-            {% elif r.status == 'applied' %}
-              <span class="text-xs text-emerald-600 font-black">Suppressed</span>
-            {% endif %}
-          </td>
-        </tr>
-        {% else %}
-        <tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">No requests in this state.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
+      <textarea name="reason" rows="2" maxlength="500" placeholder="Reject reason (required for reject; min 3 chars). Optional for approve."
+                class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"></textarea>
+      <label class="flex items-start gap-2 text-xs font-semibold text-slate-700">
+        <input type="checkbox" name="payment_verified" value="1">
+        <span>I verified every selected payment in Stripe. Required if any selected request has no Stripe payment id.</span>
+      </label>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" name="decision" value="approve"
+                onclick="return confirmBulk('Approve')"
+                class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-700">Approve selected</button>
+        <button type="submit" name="decision" value="reject"
+                onclick="return confirmBulk('Reject')"
+                class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-black text-white hover:bg-rose-700">Reject selected</button>
+      </div>
+    </form>
   </div>
+
+  <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm min-w-[1100px]">
+        <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide">
+          <tr>
+            <th class="text-left px-4 py-3 w-10"><input type="checkbox" id="select-all" aria-label="Select all visible"></th>
+            <th class="text-left px-4 py-3">ID / Priority</th>
+            <th class="text-left px-4 py-3">Name / DOB</th>
+            <th class="text-left px-4 py-3">County</th>
+            <th class="text-left px-4 py-3">Contact</th>
+            <th class="text-left px-4 py-3">Payment</th>
+            <th class="text-left px-4 py-3">Flags / duplicates</th>
+            <th class="text-left px-4 py-3">Age / SLA</th>
+            <th class="text-left px-4 py-3">Status</th>
+            <th class="text-left px-4 py-3">Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for r in rows %}
+          <tr>
+            <td class="px-4 py-3 align-top">
+              <input type="checkbox" class="row-select" name="ids" value="{{ r.id }}" aria-label="Select request {{ r.id }}">
+            </td>
+            <td class="px-4 py-3 align-top">
+              <div class="font-black text-slate-900">#{{ r.id }}</div>
+              <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black text-slate-700">{{ r.priority }}</span>
+              <div class="text-[10px] text-slate-500 mt-1">{{ r.tier_label }}</div>
+            </td>
+            <td class="px-4 py-3 align-top">
+              <div class="font-semibold text-slate-800">{{ r.person_name }}</div>
+              <div class="text-xs text-slate-500">DOB {{ r.dob or '—' }}</div>
+            </td>
+            <td class="px-4 py-3 align-top text-slate-600">{{ r.county or '—' }}</td>
+            <td class="px-4 py-3 align-top text-slate-600">{{ r.email }}</td>
+            <td class="px-4 py-3 align-top">
+              {% if r.payment_state == 'confirmed' %}
+                <span class="rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-black text-emerald-700">Confirmed</span>
+                <div class="text-[10px] text-slate-400 mt-1">pi …{{ r.stripe_payment_id[-6:] if r.stripe_payment_id else '—' }}</div>
+              {% elif r.payment_state == 'unconfirmed' %}
+                <span class="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-black text-amber-700">Unconfirmed</span>
+                <div class="text-[10px] text-slate-400 mt-1">checkout session only</div>
+              {% else %}
+                <span class="rounded-full bg-rose-50 px-2 py-1 text-[11px] font-black text-rose-700">No checkout</span>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 align-top">
+              <div class="flex flex-wrap gap-1">
+                {% for f in r.flags %}
+                  <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600" title="{{ f.label }}">{{ f.label }}</span>
+                {% else %}
+                  <span class="text-[11px] text-slate-400">None</span>
+                {% endfor %}
+              </div>
+              {% if r.duplicate_ids %}
+                <div class="text-[10px] text-slate-400 mt-1">duplicates: {{ r.duplicate_ids|join(', ') }}</div>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 align-top">
+              <div class="font-semibold text-slate-800">{{ r.age_hours / 24 | round(1) }}d</div>
+              <div class="text-[10px] mt-1">
+                {% if r.sla_state == 'overdue' %}
+                  <span class="font-black text-rose-600">Overdue</span>
+                {% elif r.sla_state == 'due_soon' %}
+                  <span class="font-black text-amber-600">Due soon</span>
+                {% else %}
+                  <span class="text-slate-500">Within SLA</span>
+                {% endif %}
+              </div>
+              <div class="text-[10px] text-slate-400">due {{ r.due_at[:10] if r.due_at else '—' }}</div>
+            </td>
+            <td class="px-4 py-3 align-top">
+              <span class="rounded-full px-2 py-1 text-[11px] font-black uppercase
+                {% if r.status == 'applied' %}bg-emerald-50 text-emerald-700
+                {% elif r.status == 'rejected' %}bg-rose-50 text-rose-700
+                {% else %}bg-amber-50 text-amber-800{% endif %}">{{ r.status }}</span>
+              {% if r.status == 'rejected' and r.rejection_reason %}
+                <div class="text-[10px] text-rose-500 mt-1 max-w-[12rem]">{{ r.rejection_reason }}</div>
+              {% elif r.status == 'applied' and r.applied_at %}
+                <div class="text-[10px] text-emerald-600 mt-1">applied {{ r.applied_at }}</div>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 align-top">
+              <details>
+                <summary class="cursor-pointer rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-black text-white hover:bg-slate-800">Review</summary>
+                <div class="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left">
+                  <div class="grid grid-cols-1 gap-1 text-xs text-slate-700 sm:grid-cols-2">
+                    <div>Public user: {{ r.public_user_id or '—' }}</div>
+                    <div>IP: {{ r.ip_address or '—' }}</div>
+                    <div>Created: {{ r.created_at }}</div>
+                    <div>Reviewed: {{ r.reviewed_at or '—' }}</div>
+                    <div>Session: {{ r.stripe_session_id or '—' }}</div>
+                    <div>Payment: {{ r.stripe_payment_id or '—' }}</div>
+                    <div>Notes: {{ r.notes or '—' }}</div>
+                    <div>Duplicate IDs: {{ r.duplicate_ids|join(', ') or '—' }}</div>
+                  </div>
+
+                  {% if r.status in ('pending', 'paid') %}
+                  <form method="post" action="/admin/name-removals/{{ r.id }}/approve" class="mt-3 space-y-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {% if r.payment_state != 'confirmed' %}
+                    <label class="flex items-start gap-2 text-xs font-semibold text-slate-700">
+                      <input type="checkbox" name="payment_verified" value="1">
+                      <span>I verified this payment in Stripe. Required because no Stripe payment id is on record.</span>
+                    </label>
+                    {% endif %}
+                    <button class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-700">
+                      Approve &amp; apply suppression
+                    </button>
+                  </form>
+                  <form method="post" action="/admin/name-removals/{{ r.id }}/reject" class="mt-2 flex flex-col gap-1 sm:flex-row">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input name="reason" required minlength="3" maxlength="500"
+                           placeholder="Rejection reason (min 3 chars)"
+                           class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+                    <button class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-black text-white hover:bg-rose-700">Reject</button>
+                  </form>
+                  {% elif r.status == 'applied' %}
+                    <div class="mt-3 rounded-lg bg-emerald-50 px-2 py-1.5 text-xs font-black text-emerald-800">
+                      Applied — name redacted in public views. No further action.
+                    </div>
+                  {% elif r.status == 'rejected' %}
+                    <div class="mt-3 rounded-lg bg-rose-50 px-2 py-1.5 text-xs font-black text-rose-800">
+                      Rejected — no suppression applied. Reason is recorded above.
+                    </div>
+                  {% endif %}
+                </div>
+              </details>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="10" class="px-4 py-8 text-center text-slate-400">No requests match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="text-[11px] text-slate-500">
+    SLA: {{ sla_hours }} hours from submission. “Unconfirmed” means a checkout session exists but no Stripe payment id is recorded;
+    approval requires explicit reviewer verification. Rejections require a reason and are audited.
+  </p>
 </div>
+
+<script>
+  (function () {
+    var all = document.getElementById('select-all');
+    if (all) {
+      all.addEventListener('change', function () {
+        document.querySelectorAll('.row-select').forEach(function (cb) { cb.checked = all.checked; });
+      });
+    }
+    window.confirmBulk = function (action) {
+      var n = document.querySelectorAll('.row-select:checked').length;
+      if (!n) { alert('Select at least one request first.'); return false; }
+      return confirm(action + ' ' + n + ' request(s)? Audited. Continue?');
+    };
+  })();
+</script>
 {% endblock %}
