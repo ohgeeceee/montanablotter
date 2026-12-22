@@ -55,7 +55,15 @@
                     <li class="flex items-center gap-3 text-slate-500"><i class="fas fa-times text-slate-300 w-4"></i> CSV / PDF exports</li>
                 </ul>
                 <div class="mt-auto">
-                    <span class="block w-full rounded-xl bg-slate-100 py-3.5 text-sm font-bold text-slate-400 text-center cursor-default">Current Plan</span>
+                    {% if is_logged_in and already_subscribed %}
+                    <a href="/account/subscription" class="block w-full rounded-xl bg-slate-900 py-3.5 text-sm font-black text-white text-center hover:bg-slate-700">Manage subscription</a>
+                    {% elif is_logged_in and digest_status and digest_status.subscribed %}
+                    <a href="/account" class="block w-full rounded-xl bg-slate-900 py-3.5 text-sm font-black text-white text-center hover:bg-slate-700">Manage digest</a>
+                    {% elif is_logged_in %}
+                    <a href="/account" class="block w-full rounded-xl bg-slate-900 py-3.5 text-sm font-black text-white text-center hover:bg-slate-700">Manage account</a>
+                    {% else %}
+                    <a href="/subscribe" class="block w-full rounded-xl bg-slate-900 py-3.5 text-sm font-black text-white text-center hover:bg-slate-700">Subscribe free</a>
+                    {% endif %}
                 </div>
             </div>
         </div>

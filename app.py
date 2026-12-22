@@ -2125,6 +2125,257 @@ def _upsert_digest_subscription(conn, email, counties, source='public_account'):
         )
 
 
+import secrets
+
+
+def _public_user_digest_status(conn, public_user_id=None, email=None):
+    """Return the digest-list status for a public user/email.
+
+    Status is one of: subscribed (active list row), pending (inactive row with
+    a confirmation token), unsubscribed (inactive row without a token), or
+    none (no list row).
+    """
+    if email is None:
+        user_row = conn.execute(
+            'SELECT email FROM public_users WHERE id = ?',
+            (int(public_user_id),),
+        ).fetchone()
+        if not user_row:
+            return {'status': 'none', 'subscribed': False, 'pending': False,
+                    'unsubscribed': False, 'counties': '', 'confirmed_at': None,
+                    'source': '', 'user_id': None, 'email': ''}
+        email = user_row['email']
+    email = (email or '').strip().lower()
+    row = conn.execute(
+        '''SELECT id, active, counties, confirm_token, confirmed_at, source,
+                  user_id, consent_source
+           FROM subscribers WHERE email = ?''',
+        (email,),
+    ).fetchone()
+    if row is None:
+        return {'status': 'none', 'subscribed': False, 'pending': False,
+                'unsubscribed': False, 'counties': '', 'confirmed_at': None,
+                'source': '', 'user_id': None, 'email': email}
+    if row['active']:
+        status = 'subscribed'
+    elif row['confirm_token']:
+        status = 'pending'
+    else:
+        status = 'unsubscribed'
+    return {
+        'status': status,
+        'subscribed': status == 'subscribed',
+        'pending': status == 'pending',
+        'unsubscribed': status == 'unsubscribed',
+        'counties': row['counties'] or '',
+        'confirmed_at': row['confirmed_at'],
+        'source': row['source'] or '',
+        'user_id': row['user_id'],
+        'email': email,
+    }
+
+
+def _sync_public_user_digest_counties(conn, public_user_id, counties):
+    """Mirror account county choices onto the email list without changing opt-in."""
+    user_row = conn.execute(
+        'SELECT email, subscribe_digest FROM public_users WHERE id = ?',
+        (int(public_user_id),),
+    ).fetchone()
+    if not user_row:
+        return
+    email = (user_row['email'] or '').strip().lower()
+    counties_str = ','.join(dict.fromkeys(
+        part.strip() for part in (counties or []) if part and part.strip()
+    ))
+    row = conn.execute(
+        'SELECT id, active, confirm_token FROM subscribers WHERE email = ?',
+        (email,),
+    ).fetchone()
+    if row is None:
+        if user_row['subscribe_digest']:
+            # The account opted in but the list row is missing (e.g. admin
+            # cleanup); re-create it as an active subscriber.
+            token = secrets.token_urlsafe(32)
+            conn.execute(
+                '''
+                INSERT INTO subscribers
+                    (email, counties, token, active, source, user_id,
+                     consent_source, consent_at, updated_at)
+                VALUES (?, ?, ?, 1, ?, ?, ?, datetime('now'), datetime('now'))
+                ''',
+                (email, counties_str, token, 'account', int(public_user_id), 'account'),
+            )
+        return
+    if user_row['subscribe_digest']:
+        # Preserve active/pending state; the explicit opt-in/opt-out route
+        # controls delivery, while this only updates preferences.
+        conn.execute(
+            'UPDATE subscribers SET counties = ?, updated_at = datetime(\'now\') WHERE id = ?',
+            (counties_str, row['id']),
+        )
+    else:
+        conn.execute(
+            '''UPDATE subscribers
+               SET counties = ?, active = 0, confirm_token = NULL,
+                   updated_at = datetime('now')
+               WHERE id = ?''',
+            (counties_str, row['id']),
+        )
+
+
+def _send_subscription_confirmation(conn, email, counties, confirm_token,
+                                   source='subscribe_page', user_id=None):
+    """Email a single-use confirmation link for a pending digest subscription."""
+    link = url_for('subscribe_confirm', token=confirm_token, _external=True)
+    county_text = ', '.join(counties) if counties else 'All counties'
+    html = f"""
+    <html><body style="font-family:Georgia,serif;max-width:560px;margin:0 auto;padding:24px;color:#1E1B18;background:#fff;">
+      <div style="border-bottom:3px solid #1E1B18;padding-bottom:12px;margin-bottom:20px;">
+        <p style="font-family:'Courier New',monospace;font-size:11px;font-weight:bold;text-transform:uppercase;letter-spacing:0.15em;color:#888;margin:0;">Montana Blotter &middot; Daily Digest</p>
+        <h1 style="font-size:22px;font-weight:bold;margin:8px 0 0;">Confirm your digest subscription</h1>
+      </div>
+      <p>Hi there,</p>
+      <p>Please confirm your email address so we can start sending the Montana Blotter
+      daily digest to <strong>{escape(email)}</strong>.</p>
+      <p><strong>Counties:</strong> {escape(county_text)}</p>
+      <p style="margin:24px 0;">
+        <a href="{link}" style="display:inline-block;background:#1E1B18;color:#fff;padding:12px 24px;text-decoration:none;font-weight:bold;font-size:14px;border-radius:6px;">
+          Confirm my subscription &rarr;
+        </a>
+      </p>
+      <p style="font-size:13px;line-height:1.6;color:#555;">
+        If you did not request this, you can ignore this email; you will not be added
+        to the digest until you confirm.
+      </p>
+      <hr style="border:none;border-top:1px solid #eee;margin:24px 0;">
+      <p style="font-size:11px;color:#aaa;font-family:'Courier New',monospace;">
+        Montana Blotter &middot; <a href="{url_for('privacy', _external=True)}">Privacy Policy</a>
+      </p>
+    </body></html>
+    """.strip()
+    try:
+        send_morning_briefing_email(email, 'Confirm your Montana Blotter digest subscription', html)
+        _record_subscribe_event('subscribe_confirmation_sent', source=source,
+                               page_path=request.path, email=email, conn=conn)
+        return True
+    except Exception:
+        logging.getLogger(__name__).exception('Failed to send digest confirmation to %s', email)
+        _record_subscribe_event('subscribe_confirmation_failed', source=source,
+                               page_path=request.path, email=email, conn=conn)
+        return False
+
+
+def _start_digest_subscription(conn, email, counties, source='subscribe_page',
+                              user_id=None, send_confirmation=True):
+    """Create/reactivate a pending (unconfirmed) digest subscription."""
+    email = (email or '').strip().lower()
+    if not email or '@' not in email:
+        return {'status': 'invalid', 'sent': False}
+    counties_list = [part.strip() for part in (counties or []) if part and part.strip()]
+    counties_str = ','.join(dict.fromkeys(counties_list))
+    row = conn.execute(
+        'SELECT id, active FROM subscribers WHERE email = ?',
+        (email,),
+    ).fetchone()
+    confirm_token = secrets.token_urlsafe(32)
+    if row is None:
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            '''
+            INSERT INTO subscribers
+                (email, counties, token, confirm_token, active, source, user_id,
+                 consent_source, consent_at, updated_at)
+            VALUES (?, ?, ?, ?, 0, ?, ?, ?, datetime('now'), datetime('now'))
+            ''',
+            (email, counties_str, token, confirm_token, source[:80], user_id, 'subscribe_page'),
+        )
+        subscriber_id = conn.execute(
+            'SELECT id FROM subscribers WHERE email = ?', (email,)
+        ).fetchone()['id']
+    else:
+        conn.execute(
+            '''
+            UPDATE subscribers
+               SET counties = ?, active = 0, confirm_token = ?, source = ?,
+                   user_id = COALESCE(?, user_id), consent_source = 'subscribe_page',
+                   consent_at = datetime('now'), updated_at = datetime('now')
+             WHERE id = ?
+            ''',
+            (counties_str, confirm_token, source[:80], user_id, row['id']),
+        )
+        subscriber_id = row['id']
+    sent = (_send_subscription_confirmation(conn, email, counties_list, confirm_token,
+                                           source=source, user_id=user_id)
+            if send_confirmation else False)
+    return {'status': 'pending', 'sent': sent, 'subscriber_id': subscriber_id}
+
+
+def _set_public_user_digest(conn, public_user_id, enabled, counties=None,
+                           send_confirmation=True):
+    """Toggle a public user's free digest subscription with confirmation."""
+    user_row = conn.execute(
+        'SELECT email, subscription_counties FROM public_users WHERE id = ?',
+        (int(public_user_id),),
+    ).fetchone()
+    if not user_row:
+        return {'status': 'none', 'sent': False}
+    email = (user_row['email'] or '').strip().lower()
+    if counties is None:
+        counties = [part.strip() for part in (user_row['subscription_counties'] or '').split(',') if part.strip()]
+    counties = [part.strip() for part in counties if part and part.strip()]
+    counties_str = ','.join(dict.fromkeys(counties))
+    row = conn.execute(
+        'SELECT id, active FROM subscribers WHERE email = ?',
+        (email,),
+    ).fetchone()
+    if enabled:
+        if row is not None and row['active']:
+            conn.execute('UPDATE public_users SET subscribe_digest = 1 WHERE id = ?',
+                         (int(public_user_id),))
+            return {'status': 'subscribed', 'sent': False}
+        confirm_token = secrets.token_urlsafe(32)
+        if row is None:
+            token = secrets.token_urlsafe(32)
+            conn.execute(
+                '''
+                INSERT INTO subscribers
+                    (email, counties, token, confirm_token, active, source, user_id,
+                     consent_source, consent_at, updated_at)
+                VALUES (?, ?, ?, ?, 0, 'account', ?, ?, datetime('now'), datetime('now'))
+                ''',
+                (email, counties_str, token, confirm_token, int(public_user_id), 'account'),
+            )
+        else:
+            conn.execute(
+                '''
+                UPDATE subscribers
+                   SET counties = ?, active = 0, confirm_token = ?,
+                       source = COALESCE(NULLIF(source, ''), 'account'),
+                       user_id = ?, consent_source = 'account',
+                       consent_at = datetime('now'), updated_at = datetime('now')
+                 WHERE id = ?
+                ''',
+                (counties_str, confirm_token, int(public_user_id), row['id']),
+            )
+        sent = (_send_subscription_confirmation(conn, email, counties, confirm_token,
+                                               source='account',
+                                               user_id=int(public_user_id))
+                if send_confirmation else False)
+        conn.execute('UPDATE public_users SET subscribe_digest = 1 WHERE id = ?',
+                     (int(public_user_id),))
+        return {'status': 'pending', 'sent': sent}
+    conn.execute('UPDATE public_users SET subscribe_digest = 0 WHERE id = ?',
+                 (int(public_user_id),))
+    if row is not None:
+        conn.execute(
+            '''UPDATE subscribers
+                  SET active = 0, confirm_token = NULL, updated_at = datetime('now')
+                WHERE id = ?''',
+            (row['id'],),
+        )
+    return {'status': 'unsubscribed', 'sent': False}
+
+
 def _load_public_user(user_id, conn=None):
     if not user_id:
         return None
@@ -6200,6 +6451,18 @@ def _ensure_subscriber_schema(conn):
         except sqlite3.Error:
             present = set()
         if {'subscribers', 'subscribe_events'} <= present:
+            try:
+                columns = _table_columns(conn, 'subscribers')
+                missing = {
+                    'confirm_token', 'confirmed_at', 'user_id',
+                    'consent_source', 'consent_at',
+                } - set(columns)
+            except sqlite3.Error:
+                missing = set({})
+            if not missing:
+                _SUBSCRIBER_SCHEMA_READY = True
+                return
+            _bootstrap_subscriber_schema(conn)
             _SUBSCRIBER_SCHEMA_READY = True
             return
         _bootstrap_subscriber_schema(conn)
@@ -6237,6 +6500,11 @@ def _bootstrap_subscriber_schema(conn):
         ('subscriber_plan', "TEXT NOT NULL DEFAULT 'free'"),
         ('wants_notifications', 'INTEGER NOT NULL DEFAULT 0'),
         ('notification_channels', "TEXT NOT NULL DEFAULT 'email'"),
+        ('confirm_token', 'TEXT'),
+        ('confirmed_at', 'TEXT'),
+        ('user_id', 'INTEGER'),
+        ('consent_source', 'TEXT'),
+        ('consent_at', 'TEXT'),
     ]:
         if col not in existing_columns:
             conn.execute(f'ALTER TABLE subscribers ADD COLUMN {col} {definition}')
@@ -6249,6 +6517,15 @@ def _bootstrap_subscriber_schema(conn):
             WHERE updated_at IS NULL OR updated_at = ''
             '''
         )
+    # Existing confirmed subscribers predate double opt-in; backfill their
+    # confirmation timestamp so they are not treated as pending.
+    conn.execute(
+        '''
+        UPDATE subscribers
+        SET confirmed_at = COALESCE(NULLIF(confirmed_at, ''), created_at, datetime('now'))
+        WHERE active = 1 AND (confirmed_at IS NULL OR confirmed_at = '')
+        '''
+    )
 
     conn.execute(
         '''
@@ -10072,8 +10349,9 @@ def subscribe():
                                    error='Please enter a valid email address.',
                                    current_year=datetime.now().year)
 
-        token = secrets.token_urlsafe(32)
-        counties_str = ','.join(selected)
+        counties_str = ','.join(dict.fromkeys(
+            part.strip() for part in selected if part and part.strip()
+        ))
 
         # Close any read snapshot left over from the county list before writing,
         # then retry transient lock contention from cron writers.
@@ -10082,35 +10360,115 @@ def subscribe():
         except sqlite3.Error:
             pass
 
+        # Resend flow: keep the existing counties and issue a fresh token.
+        if request.form.get('resend') == '1':
+            try:
+                existing = conn.execute(
+                    'SELECT id, active, counties FROM subscribers WHERE email = ?',
+                    (email,),
+                ).fetchone()
+                if existing is not None and not existing['active']:
+                    confirm_token = secrets.token_urlsafe(32)
+                    conn.execute(
+                        'UPDATE subscribers SET confirm_token = ?, '
+                        "updated_at = datetime('now') WHERE id = ?",
+                        (confirm_token, existing['id']),
+                    )
+                    sent = _send_subscription_confirmation(
+                        conn, email,
+                        [part.strip() for part in (existing['counties'] or '').split(',') if part.strip()],
+                        confirm_token, source=source, user_id=None,
+                    )
+                    _record_subscribe_event('subscribe_pending', source=source,
+                                           page_path=request.path, email=email, conn=conn)
+                    conn.commit()
+                    conn.close()
+                    return render_template('subscribe.html', counties=all_counties,
+                                           source=source, pending=True, email=email,
+                                           send_error=not sent,
+                                           current_year=datetime.now().year)
+                if existing is not None and existing['active']:
+                    conn.close()
+                    return render_template('subscribe.html', counties=all_counties,
+                                           source=source, success=True, email=email,
+                                           updated=True, current_year=datetime.now().year)
+                # No row (or invalid) — fall through to a normal signup.
+            except sqlite3.Error:
+                pass
+
         try:
-            write_with_retry(
-                conn,
-                'INSERT INTO subscribers (email, counties, token, source, updated_at) '
-                "VALUES (?, ?, ?, ?, datetime('now'))",
-                (email, counties_str, token, source),
-                operation='subscribe_insert',
+            existing = conn.execute(
+                'SELECT id, active FROM subscribers WHERE email = ?',
+                (email,),
+            ).fetchone()
+            if existing is not None and existing['active']:
+                # Already confirmed: update preferences and keep the subscription.
+                conn.execute(
+                    '''UPDATE subscribers
+                          SET counties = ?, active = 1, source = ?,
+                              updated_at = datetime('now')
+                        WHERE id = ?''',
+                    (counties_str, source[:80], existing['id']),
+                )
+                _record_subscribe_event('subscribe_update', source=source,
+                                       page_path=request.path, email=email, conn=conn)
+                conn.commit()
+                conn.close()
+                return render_template('subscribe.html', counties=all_counties,
+                                       source=source, success=True, email=email,
+                                       updated=True, current_year=datetime.now().year)
+
+            # New or unsubscribed: create a pending row and email a confirmation.
+            result = _start_digest_subscription(
+                conn, email, selected, source=source, user_id=None, send_confirmation=True,
             )
-            _record_subscribe_event('subscribe_success', source=source, page_path=request.path, email=email)
+            _record_subscribe_event('subscribe_pending', source=source,
+                                   page_path=request.path, email=email, conn=conn)
+            conn.commit()
             conn.close()
             return render_template('subscribe.html', counties=all_counties,
-                                   source=source,
-                                   success=True, email=email,
+                                   source=source, pending=True, email=email,
+                                   send_error=not result['sent'],
                                    current_year=datetime.now().year)
         except sqlite3.IntegrityError:
-            # Email already subscribed — update preferences instead of inserting.
-            write_with_retry(
-                conn,
-                "UPDATE subscribers SET counties=?, active=1, source=?, "
-                "updated_at=datetime('now') WHERE email=?",
-                (counties_str, source, email),
-                operation='subscribe_update',
-            )
-            _record_subscribe_event('subscribe_update', source=source, page_path=request.path, email=email)
-            conn.close()
-            return render_template('subscribe.html', counties=all_counties,
-                                   source=source,
-                                   success=True, email=email, updated=True,
-                                   current_year=datetime.now().year)
+            # A concurrent signup won the race; re-read and treat it as existing.
+            try:
+                existing = conn.execute(
+                    'SELECT id, active FROM subscribers WHERE email = ?',
+                    (email,),
+                ).fetchone()
+                if existing is not None and existing['active']:
+                    conn.execute(
+                        '''UPDATE subscribers
+                              SET counties = ?, active = 1, source = ?,
+                                  updated_at = datetime('now')
+                            WHERE id = ?''',
+                        (counties_str, source[:80], existing['id']),
+                    )
+                    _record_subscribe_event('subscribe_update', source=source,
+                                           page_path=request.path, email=email, conn=conn)
+                    conn.commit()
+                    conn.close()
+                    return render_template('subscribe.html', counties=all_counties,
+                                           source=source, success=True, email=email,
+                                           updated=True, current_year=datetime.now().year)
+                result = _start_digest_subscription(
+                    conn, email, selected, source=source, user_id=None, send_confirmation=True,
+                )
+                _record_subscribe_event('subscribe_pending', source=source,
+                                       page_path=request.path, email=email, conn=conn)
+                conn.commit()
+                conn.close()
+                return render_template('subscribe.html', counties=all_counties,
+                                       source=source, pending=True, email=email,
+                                       send_error=not result['sent'],
+                                       current_year=datetime.now().year)
+            except sqlite3.Error:
+                conn.close()
+                return render_template('subscribe.html', counties=all_counties,
+                                       source=source,
+                                       error='We could not save that subscription. Please try again.',
+                                       current_year=datetime.now().year)
         except sqlite3.OperationalError as exc:
             if not is_lock_error(exc):
                 raise
@@ -10132,6 +10490,7 @@ def subscribe():
     return render_template('subscribe.html', counties=all_counties,
                            source=source,
                            subscriber_count=subscriber_count,
+                           confirmed=request.args.get('confirmed') == '1',
                            current_year=datetime.now().year)
 
 
@@ -10343,6 +10702,57 @@ def unsubscribe():
     return render_template('subscribe.html', counties=[],
                            error='Invalid or expired unsubscribe link.',
                            current_year=datetime.now().year)
+
+
+@app.route('/subscribe/confirm/<token>')
+def subscribe_confirm(token):
+    """Activate a digest subscription after the emailed confirmation link."""
+    token = (token or '').strip()
+    if not token:
+        return render_template('subscribe.html', counties=[],
+                               error='This confirmation link is invalid.',
+                               current_year=datetime.now().year)
+    conn = get_db()
+    _ensure_subscriber_schema(conn)
+    try:
+        row = conn.execute(
+            'SELECT id, email, active FROM subscribers WHERE confirm_token = ?',
+            (token,),
+        ).fetchone()
+        if row is None:
+            conn.close()
+            return render_template('subscribe.html', counties=[],
+                                   error='This confirmation link is invalid or has expired.',
+                                   current_year=datetime.now().year)
+        if row['active']:
+            conn.execute(
+                '''UPDATE subscribers
+                      SET confirm_token = NULL,
+                          confirmed_at = COALESCE(NULLIF(confirmed_at, ''), datetime('now')),
+                          updated_at = datetime('now')
+                    WHERE id = ?''',
+                (row['id'],),
+            )
+            conn.commit()
+            conn.close()
+            return redirect('/subscribe?confirmed=1')
+        conn.execute(
+            '''UPDATE subscribers
+                  SET active = 1, confirm_token = NULL,
+                      confirmed_at = datetime('now'), updated_at = datetime('now')
+                WHERE id = ?''',
+            (row['id'],),
+        )
+        _record_subscribe_event('subscribe_confirmed', source='confirmation_link',
+                               page_path=request.path, email=row['email'], conn=conn)
+        conn.commit()
+        conn.close()
+        return redirect('/subscribe?confirmed=1')
+    except sqlite3.Error:
+        conn.close()
+        return render_template('subscribe.html', counties=[],
+                               error='We could not confirm that subscription. Please try again.',
+                               current_year=datetime.now().year)
 
 
 # ==========================================

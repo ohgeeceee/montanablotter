@@ -240,6 +240,11 @@ def _bootstrap_subscriber_schema(conn):
         ('phone', 'TEXT'),
         ('wants_notifications', 'INTEGER NOT NULL DEFAULT 0'),
         ('notification_channels', "TEXT NOT NULL DEFAULT 'email'"),
+        ('confirm_token', 'TEXT'),
+        ('confirmed_at', 'TEXT'),
+        ('user_id', 'INTEGER'),
+        ('consent_source', 'TEXT'),
+        ('consent_at', 'TEXT'),
     ]:
         if col not in existing_columns:
             conn.execute(f'ALTER TABLE subscribers ADD COLUMN {col} {definition}')
@@ -252,6 +257,13 @@ def _bootstrap_subscriber_schema(conn):
             WHERE updated_at IS NULL OR updated_at = ''
             '''
         )
+    conn.execute(
+        '''
+        UPDATE subscribers
+        SET confirmed_at = COALESCE(NULLIF(confirmed_at, ''), created_at, datetime('now'))
+        WHERE active = 1 AND (confirmed_at IS NULL OR confirmed_at = '')
+        '''
+    )
 
     conn.execute(
         '''
@@ -290,7 +302,7 @@ def _subscriber_admin_context(conn, q='', status_filter='active', county_filter=
     _ensure_subscriber_schema(conn)
     q = (q or '').strip()[:120]
     status_filter = (status_filter or 'active').strip().lower()
-    if status_filter not in {'active', 'inactive', 'all'}:
+    if status_filter not in {'active', 'pending', 'inactive', 'all'}:
         status_filter = 'active'
     county_filter = (county_filter or '').strip()[:80]
     source_filter = (source_filter or '').strip()[:80]
@@ -302,6 +314,11 @@ def _subscriber_admin_context(conn, q='', status_filter='active', county_filter=
             s.email,
             s.counties,
             COALESCE(s.active, 1) AS active,
+            s.confirm_token,
+            s.confirmed_at,
+            s.consent_source,
+            s.user_id,
+            s.consent_at,
             s.created_at,
             COALESCE(s.updated_at, s.created_at) AS updated_at,
             COALESCE(NULLIF(s.source, ''), '(unknown)') AS source,
@@ -327,6 +344,12 @@ def _subscriber_admin_context(conn, q='', status_filter='active', county_filter=
             (email_hash,),
         ).fetchone()
         item = dict(subscriber)
+        if subscriber['active']:
+            item['status'] = 'subscribed'
+        elif subscriber['confirm_token']:
+            item['status'] = 'pending'
+        else:
+            item['status'] = 'unsubscribed'
         item['last_event_type'] = last_event['event_type'] if last_event else None
         item['last_event_source'] = last_event['source'] if last_event else None
         item['last_event_at'] = last_event['created_at'] if last_event else None
@@ -345,6 +368,9 @@ def _subscriber_admin_context(conn, q='', status_filter='active', county_filter=
                 row['source'] or '',
                 row['last_event_type'] or '',
                 row['last_event_source'] or '',
+                row['status'] or '',
+                row['confirmed_at'] or '',
+                row['consent_source'] or '',
                 row['counties_label'] or '',
                 row['notes'] or '',
             ]).lower()
@@ -352,7 +378,9 @@ def _subscriber_admin_context(conn, q='', status_filter='active', county_filter=
                 continue
         if status_filter == 'active' and not row['active']:
             continue
-        if status_filter == 'inactive' and row['active']:
+        if status_filter == 'pending' and (row['active'] or not row['confirm_token']):
+            continue
+        if status_filter == 'inactive' and (row['active'] or row['confirm_token']):
             continue
         if county_filter:
             if row['county_list'] and county_filter not in row['county_list']:
@@ -364,7 +392,8 @@ def _subscriber_admin_context(conn, q='', status_filter='active', county_filter=
     summary = {
         'total': len(rows),
         'active': sum(1 for row in rows if row['active']),
-        'inactive': sum(1 for row in rows if not row['active']),
+        'pending': sum(1 for row in rows if not row['active'] and row['confirm_token']),
+        'inactive': sum(1 for row in rows if not row['active'] and not row['confirm_token']),
         'all_counties': sum(1 for row in rows if not row['counties']),
     }
     return {
@@ -1681,6 +1710,53 @@ def admin_subscriber_notes(subscriber_id):
     return redirect(url_for('admin.admin_subscribers'))
 
 
+@admin_bp.route('/audience/subscribers/<int:subscriber_id>/resend', methods=['POST'])
+@login_required
+@require_role(*AUDIENCE_MANAGEMENT_ROLES)
+def admin_subscriber_resend(subscriber_id):
+    conn = get_db()
+    _ensure_subscriber_schema(conn)
+    subscriber = conn.execute(
+        'SELECT id, email, active, confirm_token, counties, user_id FROM subscribers WHERE id = ?',
+        (subscriber_id,),
+    ).fetchone()
+    if not subscriber:
+        conn.close()
+        flash('Subscriber not found.', 'error')
+        return redirect(url_for('admin.admin_subscribers'))
+    if subscriber['active']:
+        conn.close()
+        flash('That subscriber is already active.', 'success')
+        return redirect(url_for('admin.admin_subscribers'))
+
+    import app as _app_module
+    import secrets
+    confirm_token = secrets.token_urlsafe(48)
+    conn.execute(
+        "UPDATE subscribers SET confirm_token = ?, updated_at = datetime('now') WHERE id = ?",
+        (confirm_token, subscriber['id']),
+    )
+    sent = _app_module._send_subscription_confirmation(
+        conn,
+        subscriber['email'],
+        [c.strip() for c in (subscriber['counties'] or '').split(',') if c.strip()],
+        confirm_token,
+        source='admin_resend',
+        user_id=subscriber['user_id'],
+    )
+    _log_admin_action(
+        'subscriber.confirmation_resent',
+        target_type='subscriber',
+        target_id=subscriber['id'],
+        metadata={'email': subscriber['email'], 'sent': sent},
+        conn=conn,
+    )
+    conn.commit()
+    conn.close()
+    flash('Confirmation email resent.' if sent else 'Confirmation email could not be sent. Please try again later.', 'success' if sent else 'error')
+    return redirect(url_for('admin.admin_subscribers'))
+
+
 @admin_bp.route('/audience/subscribers/export.csv')
 @login_required
 @require_role(*AUDIENCE_MANAGEMENT_ROLES)
@@ -1699,6 +1775,10 @@ def admin_subscribers_export():
         'id',
         'email',
         'active',
+        'status',
+        'confirmed_at',
+        'consent_source',
+        'user_id',
         'counties',
         'source',
         'notes',
@@ -1713,6 +1793,10 @@ def admin_subscribers_export():
             row['id'],
             row['email'],
             int(row['active']),
+            row['status'],
+            row['confirmed_at'] or '',
+            row['consent_source'] or '',
+            row['user_id'] or '',
             row['counties'],
             row['source'],
             row['notes'],
