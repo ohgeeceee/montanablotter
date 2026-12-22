@@ -488,6 +488,19 @@ def ensure_jail_booking_schema(conn: sqlite3.Connection) -> None:
         'CREATE INDEX IF NOT EXISTS idx_jail_booking_runs_source '
         'ON jail_booking_runs(source_id, started_at)'
     )
+    # /jail-bookings shows the six most recent ingest runs. Ordering by
+    # completed_at without this scanned and sorted the whole runs table
+    # (~90k rows) on every page view.
+    cursor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_jail_booking_runs_completed '
+        'ON jail_booking_runs(datetime(completed_at), id)'
+    )
+    # In-progress syncs are ordered by started_at in the recent-runs query.
+    # The partial index keeps that lookup cheap even when the table is huge.
+    cursor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_jail_booking_runs_incomplete '
+        'ON jail_booking_runs(started_at, id) WHERE completed_at IS NULL'
+    )
 
     for col, definition in [
         ('coverage_tier', "TEXT NOT NULL DEFAULT 'standard'"),

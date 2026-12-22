@@ -11059,7 +11059,14 @@ def _sync_jail_booking_sources(conn):
     conn.commit()
 
 
-def _decorate_jail_booking_row(row):
+def _load_suppression_index(conn):
+    """Load suppression rules once per request instead of per row."""
+    from services.monetization.name_suppression import load_suppression_index
+
+    return load_suppression_index(conn)
+
+
+def _decorate_jail_booking_row(row, suppression_index=None):
     item = dict(row)
     if item.get('photo_sha'):
         item['has_photo'] = True
@@ -11074,12 +11081,20 @@ def _decorate_jail_booking_row(row):
     # Paid privacy suppression: redact the person's name (and name within charges)
     # without deleting the underlying public record.
     try:
-        from services.monetization.name_suppression import redact_person_name, redact_text
+        from services.monetization.name_suppression import (
+            WITHHELD_LABEL,
+            is_name_suppressed_index,
+            redact_person_name,
+            redact_text,
+        )
         if item.get('person_name'):
             county = item.get('county_name') or item.get('county_slug')
-            redacted = redact_person_name(item['person_name'], county)
-            if redacted != item['person_name']:
-                item['person_name'] = redacted
+            if suppression_index is None:
+                suppressed = redact_person_name(item['person_name'], county) != item['person_name']
+            else:
+                suppressed = is_name_suppressed_index(item['person_name'], county, suppression_index)
+            if suppressed:
+                item['person_name'] = WITHHELD_LABEL
                 if item.get('charges_summary'):
                     item['charges_summary'] = redact_text(item['charges_summary'], county)
     except Exception:
@@ -11200,6 +11215,71 @@ def _jail_booking_map_counties(conn):
             'href': f'/jail-bookings/{slug}?status=current' if is_available else None,
         })
     return sorted(counties, key=lambda item: item['name'])
+
+
+def _jail_booking_recent_runs(conn, county_filter=''):
+    """Return the 6 most recent ingest runs.
+
+    The old query filtered with ``(? = '' OR s.county_slug = ?)`` and ordered
+    by ``datetime(COALESCE(completed_at, started_at))``, which forced a scan
+    and sort of all 90k+ ``jail_booking_runs`` rows on every page view.
+
+    Runs are fetched from two index-backed buckets (completed and in-progress)
+    and merged in Python, which keeps the exact "newest by completion time,
+    falling back to start time for unfinished runs" ordering without a
+    full-table sort.
+    """
+    join_clause = (
+        'JOIN jail_booking_sources s ON s.id = r.source_id'
+        if county_filter
+        else 'LEFT JOIN jail_booking_sources s ON s.id = r.source_id'
+    )
+
+    def select_recent(completed_column: str, limit: int):
+        where = [f'r.{completed_column} IS NOT NULL']
+        params_local: list = []
+        if county_filter:
+            where.append('s.county_slug = ?')
+            params_local.append(county_filter)
+        sql = f'''
+            SELECT
+                r.*,
+                s.county_name
+            FROM jail_booking_runs r
+            {join_clause}
+            WHERE {' AND '.join(where)}
+            ORDER BY datetime(r.{completed_column}) DESC, r.id DESC
+            LIMIT ?
+        '''
+        return conn.execute(sql, params_local + [limit]).fetchall()
+
+    completed = select_recent('completed_at', 6)
+
+    incomplete_where = ['r.completed_at IS NULL']
+    incomplete_params: list = []
+    if county_filter:
+        incomplete_where.append('s.county_slug = ?')
+        incomplete_params.append(county_filter)
+    incomplete = conn.execute(
+        f'''
+            SELECT
+                r.*,
+                s.county_name
+            FROM jail_booking_runs r
+            {join_clause}
+            WHERE {' AND '.join(incomplete_where)}
+            ORDER BY datetime(r.started_at) DESC, r.id DESC
+            LIMIT ?
+        ''',
+        incomplete_params + [6],
+    ).fetchall()
+
+    recent = list(completed) + list(incomplete)
+    recent.sort(
+        key=lambda row: (str(row['completed_at'] or row['started_at'] or ''), row['id']),
+        reverse=True,
+    )
+    return recent[:6]
 
 
 def _jail_booking_public_context(
@@ -11341,20 +11421,8 @@ def _jail_booking_public_context(
     map_counties = _jail_booking_map_counties(conn)
     available_map_counties = [row for row in map_counties if row['is_available']]
     tracked_counties = 1 if county_page and selected_source else len(available_map_counties)
-    recent_runs = conn.execute(
-        '''
-        SELECT
-            r.*,
-            s.county_name
-        FROM jail_booking_runs r
-        LEFT JOIN jail_booking_sources s ON s.id = r.source_id
-        WHERE (? = '' OR s.county_slug = ?)
-        ORDER BY datetime(COALESCE(r.completed_at, r.started_at)) DESC, r.id DESC
-        LIMIT 6
-        ''',
-        (county_filter, county_filter),
-    ).fetchall()
-
+    recent_runs = _jail_booking_recent_runs(conn, county_filter)
+    suppression_index = _load_suppression_index(conn)
     decorated_sources = [_decorate_jail_booking_source_row(row) for row in sources]
     decorated_runs = [_decorate_jail_booking_run_row(row) for row in recent_runs]
     selected_source = next((row for row in decorated_sources if row['county_slug'] == county_filter), None) if county_filter else None
@@ -11392,7 +11460,7 @@ def _jail_booking_public_context(
         breadcrumb_label = f"{selected_source['county_name']} County Jail Bookings"
 
     return {
-        'rows': [_decorate_jail_booking_row(row) for row in rows],
+        'rows': [_decorate_jail_booking_row(row, suppression_index) for row in rows],
         'sources': decorated_sources,
         'featured_sources': [row for row in decorated_sources if row['county_slug'] in MAJOR_JAIL_BOOKING_COUNTIES],
         'map_counties': map_counties,
