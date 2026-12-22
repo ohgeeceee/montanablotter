@@ -852,6 +852,7 @@ def public_account():
     jail_digest['county_list'] = [
         item.strip() for item in (jail_digest.get('counties') or '').split(',') if item.strip()
     ]
+    digest_status = m._public_user_digest_status(conn, public_user.id)
     conn.commit()
     conn.close()
     g.public_user = refreshed_user
@@ -862,6 +863,7 @@ def public_account():
         'public_account.html',
         account_user=refreshed_user,
         counties=counties,
+        digest_status=digest_status,
         has_warrant_access=has_warrant_access,
         jail_digest=jail_digest,
         jail_digest_counties=jail_digest_counties,
@@ -924,10 +926,43 @@ def public_account_update_counties():
         'UPDATE public_users SET subscription_counties = ? WHERE id = ?',
         (','.join(selected), public_user.id),
     )
+    m._sync_public_user_digest_counties(conn, public_user.id, selected)
+    conn.commit()
+    digest_status = m._public_user_digest_status(conn, public_user.id)
+    conn.close()
+    m._set_public_user_session(public_user.id)
+    if digest_status['status'] == 'pending':
+        flash('Digest counties updated. Check your email to confirm your subscription.', 'info')
+    elif digest_status['status'] == 'unsubscribed':
+        flash('Digest counties updated. You are not subscribed to the daily digest yet.', 'info')
+    else:
+        flash('Digest counties updated.', 'success')
+    return redirect('/account#digest')
+
+
+@auth_bp.route('/account/update-digest-subscription', methods=['POST'])
+def public_account_update_digest_subscription():
+    """Toggle the free daily digest with a confirmation email for new opt-ins."""
+    m = _app()
+    public_user = m._get_public_user()
+    if not public_user:
+        return redirect(url_for('.public_login', next='/account'))
+
+    conn = get_db()
+    enabled = (request.form.get('enabled') or '') == '1'
+    result = m._set_public_user_digest(conn, public_user.id, enabled, counties=None)
     conn.commit()
     conn.close()
     m._set_public_user_session(public_user.id)
-    flash('Digest counties updated.', 'success')
+    if enabled:
+        if result.get('status') == 'subscribed':
+            flash('You are subscribed to the daily digest.', 'success')
+        elif result.get('sent'):
+            flash('Check your email to confirm your daily digest subscription.', 'info')
+        else:
+            flash('We saved your digest subscription, but could not send the confirmation email. Please try again.', 'error')
+    else:
+        flash('Daily digest unsubscribed.', 'success')
     return redirect('/account#digest')
 
 
@@ -1038,3 +1073,108 @@ def public_account_update_password():
     conn.close()
     flash('Password changed successfully.', 'success')
     return redirect('/account#password-settings')
+
+
+@auth_bp.route('/account/subscription')
+def public_account_subscription():
+    """Plan/status page with self-service cancel/resume and billing links."""
+    m = _app()
+    public_user = m._get_public_user()
+    if not public_user:
+        return redirect(url_for('.public_login', next=request.full_path))
+
+    conn = get_db()
+    try:
+        events = conn.execute(
+            '''SELECT event_type, created_at FROM subscription_events
+               WHERE user_id = ?
+               ORDER BY datetime(created_at) DESC, id DESC LIMIT 20''',
+            (public_user.id,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    stripe_subscription = None
+    if public_user.stripe_subscription_id:
+        import logging
+        import stripe
+        keys = m._stripe_keys()
+        stripe.api_key = keys['secret_key']
+        try:
+            sub = stripe.Subscription.retrieve(public_user.stripe_subscription_id)
+            stripe_subscription = {
+                'id': public_user.stripe_subscription_id,
+                'status': sub.get('status'),
+                'current_period_end': sub.get('current_period_end'),
+                'cancel_at_period_end': bool(sub.get('cancel_at_period_end')),
+                'canceled_at': sub.get('canceled_at'),
+            }
+        except Exception:
+            logging.getLogger(__name__).exception(
+                'Could not load Stripe subscription %s',
+                public_user.stripe_subscription_id,
+            )
+
+    return render_template(
+        'account_subscription.html',
+        account_user=public_user,
+        stripe_subscription=stripe_subscription,
+        events=events,
+        page_title='Subscription & Billing',
+        meta_description='Manage your Montana Blotter subscription and billing.',
+        canonical_url=f'{m.BASE_URL}/account/subscription',
+        active_nav='account',
+        current_year=datetime.now().year,
+    )
+
+
+@auth_bp.route('/account/subscription/cancel', methods=['POST'])
+def public_account_subscription_cancel():
+    """Schedule cancellation at the end of the current billing period."""
+    m = _app()
+    public_user = m._get_public_user()
+    if not public_user:
+        return redirect(url_for('.public_login', next='/account'))
+    subscription_id = (public_user.stripe_subscription_id or '').strip()
+    if not subscription_id:
+        flash('No subscription found on this account yet.', 'error')
+        return redirect('/account/subscription')
+
+    import logging
+    import stripe
+    keys = m._stripe_keys()
+    stripe.api_key = keys['secret_key']
+    try:
+        stripe.Subscription.modify(subscription_id, cancel_at_period_end=True)
+        flash('Your subscription will cancel at the end of the current billing period.', 'success')
+    except Exception:
+        logging.getLogger(__name__).exception(
+            'Could not cancel subscription %s', subscription_id)
+        flash('We could not cancel that subscription right now. Please use “Manage billing” or reply to our emails.', 'error')
+    return redirect('/account/subscription')
+
+
+@auth_bp.route('/account/subscription/resume', methods=['POST'])
+def public_account_subscription_resume():
+    """Resume a subscription that was canceled at period end."""
+    m = _app()
+    public_user = m._get_public_user()
+    if not public_user:
+        return redirect(url_for('.public_login', next='/account'))
+    subscription_id = (public_user.stripe_subscription_id or '').strip()
+    if not subscription_id:
+        flash('No subscription found on this account yet.', 'error')
+        return redirect('/account/subscription')
+
+    import logging
+    import stripe
+    keys = m._stripe_keys()
+    stripe.api_key = keys['secret_key']
+    try:
+        stripe.Subscription.modify(subscription_id, cancel_at_period_end=False)
+        flash('Your subscription has been resumed.', 'success')
+    except Exception:
+        logging.getLogger(__name__).exception(
+            'Could not resume subscription %s', subscription_id)
+        flash('We could not resume that subscription right now. Please use “Manage billing” or reply to our emails.', 'error')
+    return redirect('/account/subscription')

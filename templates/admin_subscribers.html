@@ -34,6 +34,10 @@
                 <p class="text-2xl font-black text-slate-900 mt-1">{{ summary.inactive }}</p>
             </div>
             <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+                <p class="text-[10px] uppercase tracking-[0.14em] font-black text-slate-500">Pending</p>
+                <p class="text-2xl font-black text-slate-900 mt-1">{{ summary.pending }}</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
                 <p class="text-[10px] uppercase tracking-[0.14em] font-black text-slate-500">All Counties</p>
                 <p class="text-2xl font-black text-slate-900 mt-1">{{ summary.all_counties }}</p>
             </div>
@@ -55,6 +59,7 @@
                 <label class="block text-[11px] uppercase tracking-[0.14em] font-black text-slate-500 mb-2">Status</label>
                 <select name="status" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-800">
                     <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+                    <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending confirmation</option>
                     <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive</option>
                     <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
                 </select>
@@ -108,8 +113,8 @@
                             <p class="text-xs text-slate-400 mt-1">Updated {{ row.updated_at or '-' }}</p>
                         </td>
                         <td class="px-5 py-4">
-                            <span class="inline-flex rounded-full px-3 py-1 text-xs font-black uppercase tracking-[0.12em] {% if row.active %}bg-emerald-100 text-emerald-700{% else %}bg-slate-200 text-slate-700{% endif %}">
-                                {{ 'Active' if row.active else 'Suppressed' }}
+                            <span class="inline-flex rounded-full px-3 py-1 text-xs font-black uppercase tracking-[0.12em] {% if row.active %}bg-emerald-100 text-emerald-700{% elif row.status == 'pending' %}bg-amber-100 text-amber-700{% else %}bg-slate-200 text-slate-700{% endif %}">
+                                {{ 'Active' if row.active else ('Pending confirmation' if row.status == 'pending' else 'Suppressed') }}
                             </span>
                         </td>
                         <td class="px-5 py-4 text-sm text-slate-700">{{ row.counties_label }}</td>
@@ -136,6 +141,14 @@
                         </td>
                         <td class="px-5 py-4">
                             <div class="flex justify-end">
+                                {% if not row.active and row.status == 'pending' %}
+                                <form method="post" action="/admin/audience/subscribers/{{ row.id }}/resend" class="mb-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="rounded-lg bg-amber-600 px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-white hover:bg-amber-700 transition">
+                                        Resend confirmation
+                                    </button>
+                                </form>
+                                {% endif %}
                                 <form method="post" action="/admin/audience/subscribers/{{ row.id }}/status">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <input type="hidden" name="active" value="{{ 0 if row.active else 1 }}">

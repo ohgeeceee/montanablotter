@@ -30,6 +30,56 @@
         </a>
     </div>
 
+    {% elif pending %}
+    <div class="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center shadow-sm">
+        <div class="w-14 h-14 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-envelope text-amber-600 text-xl"></i>
+        </div>
+        <h1 class="text-2xl font-black text-slate-900 mb-2">Check your email to confirm</h1>
+        <p class="text-slate-600 text-sm mb-2">
+            We sent a confirmation link to <strong>{{ email }}</strong>. Click it to finish your digest subscription.
+        </p>
+        <p class="text-slate-500 text-xs mb-6">
+            Nothing is delivered until you confirm. If the message doesn't arrive, check spam or resend below.
+        </p>
+        {% if send_error %}
+        <div class="mx-auto mb-6 max-w-xl rounded-xl border border-red-200 bg-white px-4 py-3 text-sm text-red-700">
+            We couldn't send the confirmation email right now. Please try again in a moment.
+        </div>
+        {% endif %}
+        <form method="post" action="/subscribe" class="flex flex-col items-center gap-3">
+            <input type="hidden" name="email" value="{{ email }}">
+            <input type="hidden" name="resend" value="1">
+            <input type="hidden" name="source" value="{{ source or 'subscribe_page' }}">
+            <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-slate-900 px-5 py-3 text-sm font-black uppercase tracking-[0.14em] text-white hover:bg-slate-700">
+                <i class="fas fa-envelope mr-2"></i>Resend confirmation email
+            </button>
+        </form>
+        <p class="mt-4 text-xs text-slate-500">
+            Wrong email? <a href="/subscribe" class="font-bold text-blue-700 hover:underline">Start over</a>
+        </p>
+    </div>
+
+    {% elif confirmed %}
+    <div class="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <div class="w-14 h-14 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-check text-green-600 text-xl"></i>
+        </div>
+        <h1 class="text-2xl font-black text-slate-900 mb-2">You're confirmed!</h1>
+        <p class="text-slate-500 text-sm mb-2">
+            Daily briefings will be sent to <strong>{{ email }}</strong> each morning at 7am MT.
+        </p>
+        <p class="text-slate-400 text-xs mb-6">Unsubscribe any time via the link in each email.</p>
+        <div class="flex items-center justify-center gap-2 flex-wrap">
+            <a href="/" class="inline-flex items-center justify-center rounded-2xl bg-slate-900 px-5 py-3 text-sm font-black uppercase tracking-[0.14em] text-white hover:bg-slate-700">
+                View Latest Reports
+            </a>
+            <a href="/donate?source=subscribe_success" class="inline-flex items-center justify-center rounded-2xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-white">
+                Support With Donation
+            </a>
+        </div>
+    </div>
+
     {% elif success %}
     <div class="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
         <div class="w-14 h-14 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">

@@ -143,9 +143,10 @@
                     </p>
                     {% endif %}
                 </div>
-                <form method="post" action="/subscribe" class="space-y-3">
+                <form method="post" action="/subscribe" id="newsletter-form" class="space-y-3">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="source" value="newsletter_landing">
+                    <input type="hidden" name="g-recaptcha-response" id="newsletter-recaptcha-token">
                     <label class="block text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">Email address</label>
                     <input type="email" name="email" required placeholder="you@example.com"
                            class="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400">
@@ -186,4 +187,27 @@
     </section>
 
 </main>
+{% endblock %}
+
+{% block extra_scripts %}
+{% if recaptcha_site_key %}
+<script>
+document.getElementById('newsletter-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    var form = this;
+    if (!window.grecaptcha || typeof grecaptcha.ready !== 'function' || typeof grecaptcha.execute !== 'function') {
+        form.submit();
+        return;
+    }
+    grecaptcha.ready(function() {
+        grecaptcha.execute('{{ recaptcha_site_key }}', {action: 'subscribe'}).then(function(token) {
+            document.getElementById('newsletter-recaptcha-token').value = token;
+            form.submit();
+        }).catch(function() {
+            form.submit();
+        });
+    });
+});
+</script>
+{% endif %}
 {% endblock %}

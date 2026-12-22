@@ -2892,6 +2892,13 @@ def pricing_page():
     already_subscribed = is_logged_in and user_has_warrant_access()
     black_friday_eligible = not public_user_id or is_new_customer(public_user_id)
     next_url = request.args.get('next', '/subscribe')
+    digest_status = None
+    if public_user_id:
+        conn = get_db()
+        try:
+            digest_status = _app()._public_user_digest_status(conn, int(public_user_id))
+        finally:
+            conn.close()
     return render_template(
         'pricing.html',
         active_nav='subscribe',
@@ -2903,6 +2910,7 @@ def pricing_page():
         already_subscribed=already_subscribed,
         black_friday_eligible=black_friday_eligible,
         next_url=next_url,
+        digest_status=digest_status,
     )
 
 

@@ -1,0 +1,176 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = "Subscription & Billing" %}
+{% set meta_description = "Manage your Montana Blotter subscription, billing, and cancellation." %}
+{% set canonical_url = "https://mtblotter.com/account/subscription" %}
+{% set active_nav = "account" %}
+
+{% block body_class %}public-account-page{% endblock %}
+
+{% block breadcrumb %}
+<span class="mx-2">/</span>
+<a href="/account" class="text-slate-500 hover:text-slate-800">Account</a>
+<span class="mx-2">/</span>
+<span class="text-slate-900 font-semibold">Subscription &amp; Billing</span>
+{% endblock %}
+
+{% block hero %}
+<section class="public-hero">
+    <div class="public-hero__frame">
+        <div class="max-w-5xl mx-auto">
+            <p class="public-eyebrow">Account</p>
+            <h1 class="public-title mt-4">Subscription &amp; Billing</h1>
+            <p class="public-copy mt-4 max-w-2xl">
+                Review your plan, billing status, and cancellation options. Updates here
+                sync with your account and the daily digest settings.
+            </p>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block content %}
+{% set plan = account_user.subscriber_plan or 'free' %}
+{% set plan_labels = {
+    'plus': 'Blotter Plus',
+    'pro': 'Blotter Pro',
+    'warrant_access': 'Warrant Access',
+    'free': 'Free plan'
+} %}
+{% set plan_label = plan_labels.get(plan, plan|replace('_', ' ')|title) %}
+
+<section class="public-section public-section--narrow">
+    <div class="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+        <aside class="public-card p-6">
+            <p class="public-card__eyebrow">Current plan</p>
+            <div class="mt-3 flex items-center gap-3">
+                <span class="public-user-avatar" style="width:42px; height:42px; font-size:18px; flex-shrink:0;">{{ account_user.display_name[:1].upper() }}</span>
+                <h2 class="text-2xl font-black text-slate-900">{{ account_user.display_name }}</h2>
+            </div>
+            <dl class="mt-6 space-y-4 text-sm text-slate-600">
+                <div>
+                    <dt class="font-black uppercase tracking-[0.16em] text-[10px] text-slate-400">Email</dt>
+                    <dd class="mt-1">{{ account_user.email }}</dd>
+                </div>
+                <div>
+                    <dt class="font-black uppercase tracking-[0.16em] text-[10px] text-slate-400">Plan</dt>
+                    <dd class="mt-1">{{ plan_label }}</dd>
+                </div>
+                <div>
+                    <dt class="font-black uppercase tracking-[0.16em] text-[10px] text-slate-400">Status</dt>
+                    <dd class="mt-1">
+                        {% if account_user.is_subscribed %}
+                        <span class="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">Active</span>
+                        {% else %}
+                        <span class="rounded-full bg-slate-200 px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-slate-700">Free account</span>
+                        {% endif %}
+                        {% if account_user.subscription_status %}
+                        <span class="ml-2 text-xs text-slate-500">{{ account_user.subscription_status|replace('_', ' ')|title }}</span>
+                        {% endif %}
+                    </dd>
+                </div>
+                {% if account_user.subscription_activated_at %}
+                <div>
+                    <dt class="font-black uppercase tracking-[0.16em] text-[10px] text-slate-400">Activated</dt>
+                    <dd class="mt-1">{{ account_user.subscription_activated_at }}</dd>
+                </div>
+                {% endif %}
+                {% if account_user.subscription_canceled_at %}
+                <div>
+                    <dt class="font-black uppercase tracking-[0.16em] text-[10px] text-slate-400">Canceled</dt>
+                    <dd class="mt-1">{{ account_user.subscription_canceled_at }}</dd>
+                </div>
+                {% endif %}
+            </dl>
+            <div class="mt-6 flex flex-wrap gap-3">
+                <a href="/account" class="public-btn public-btn--secondary">Back to account</a>
+                <a href="/pricing" class="public-btn public-btn--primary">View plans</a>
+            </div>
+        </aside>
+
+        <div class="public-card p-6">
+            <p class="public-card__eyebrow">Billing</p>
+            <div class="mt-4">
+                {% if account_user.is_subscribed %}
+                <p class="text-sm leading-6 text-slate-600">
+                    Your subscription is active. You can update your payment method, change plan,
+                    or schedule cancellation at the end of the current billing period.
+                </p>
+
+                <div class="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+                    {% if stripe_subscription %}
+                    {% if stripe_subscription.current_period_end %}
+                    <p><span class="font-black text-slate-900">Current period ends:</span> {{ stripe_subscription.current_period_end }}</p>
+                    {% endif %}
+                    {% if stripe_subscription.cancel_at_period_end %}
+                    <p><span class="font-black text-slate-900">Cancellation:</span> scheduled for the end of the current period.</p>
+                    {% elif stripe_subscription.canceled_at %}
+                    <p><span class="font-black text-slate-900">Canceled:</span> {{ stripe_subscription.canceled_at }}</p>
+                    {% else %}
+                    <p><span class="font-black text-slate-900">Cancellation:</span> none scheduled.</p>
+                    {% endif %}
+                    {% else %}
+                    {% if account_user.subscription_activated_at %}
+                    <p><span class="font-black text-slate-900">Activated:</span> {{ account_user.subscription_activated_at }}</p>
+                    {% endif %}
+                    {% if account_user.subscription_canceled_at %}
+                    <p><span class="font-black text-slate-900">Canceled:</span> {{ account_user.subscription_canceled_at }}</p>
+                    {% endif %}
+                    <p class="mt-2 text-xs text-slate-500">Stripe details are unavailable right now; use “Manage billing” below.</p>
+                    {% endif %}
+                </div>
+
+                <div class="mt-5 flex flex-wrap gap-3">
+                    <a href="/billing" class="public-btn public-btn--primary">
+                        <i class="fas fa-credit-card mr-2"></i>Update payment method
+                    </a>
+                    <a href="/pricing" class="public-btn public-btn--secondary">Change plan</a>
+                    {% if stripe_subscription and stripe_subscription.cancel_at_period_end %}
+                    <form method="post" action="/account/subscription/resume" class="inline-flex">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="public-btn public-btn--primary">Resume subscription</button>
+                    </form>
+                    {% else %}
+                    <form method="post" action="/account/subscription/cancel" class="inline-flex">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="public-btn public-btn--secondary">Cancel subscription</button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% else %}
+                <p class="text-sm leading-6 text-slate-600">
+                    You're on the free plan. Upgrade to Blotter Plus or Pro for 12 months of
+                    searchable history, county/statewide alerts, watchlists, exports, and more.
+                </p>
+                <div class="mt-5 flex flex-wrap gap-3">
+                    <a href="/pricing" class="public-btn public-btn--primary">Upgrade to Plus or Pro</a>
+                    <a href="/account#digest" class="public-btn public-btn--secondary">Manage free digest</a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <section class="public-card p-6 mt-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <p class="public-card__eyebrow">Subscription history</p>
+                <h2 class="mt-2 text-2xl font-black text-slate-900">Recent activity</h2>
+            </div>
+            <a href="/billing" class="text-sm font-bold text-blue-700 hover:underline">Open billing portal &rarr;</a>
+        </div>
+        {% if events %}
+        <ul class="mt-4 divide-y divide-slate-100 text-sm">
+            {% for event in events %}
+            <li class="flex flex-wrap items-center justify-between gap-2 py-3">
+                <span class="font-semibold text-slate-900">{{ event.event_type|replace('_', ' ')|title }}</span>
+                <span class="text-xs text-slate-500">{{ event.created_at }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="mt-2 text-sm text-slate-500">No subscription history yet.</p>
+        {% endif %}
+    </section>
+</section>
+{% endblock %}
