@@ -76,6 +76,57 @@ def redact_person_name(name: str | None, county: str | None = None,
     return name
 
 
+def load_suppression_index(conn) -> tuple[set[str], dict[str, set[str]]]:
+    """Load every active suppression in one query.
+
+    Returns ``(county_wide_names, names_by_county)`` keyed by the normalized
+    name used by :func:`_normalize_name`. Callers decorate many rows in a
+    loop; looking each name up with :func:`is_name_suppressed` instead opens
+    and closes a SQLite connection per row (the old /jail-bookings path did
+    that for every row on the page).
+
+    An empty/unavailable table yields empty sets so callers degrade to
+    "nothing suppressed" rather than failing the page.
+    """
+    county_wide: set[str] = set()
+    by_county: dict[str, set[str]] = {}
+    try:
+        rows = conn.execute(
+            "SELECT person_name_normalized, county FROM suppressed_names"
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return county_wide, by_county
+    for row in rows:
+        norm = row["person_name_normalized"]
+        if not norm:
+            continue
+        county = row["county"]
+        if county:
+            by_county.setdefault(county, set()).add(norm)
+        else:
+            county_wide.add(norm)
+    return county_wide, by_county
+
+
+def is_name_suppressed_index(
+    name: str | None,
+    county: str | None,
+    index: tuple[set[str], dict[str, set[str]]],
+) -> bool:
+    """Cheaper in-memory equivalent of :func:`is_name_suppressed`.
+
+    ``index`` must come from :func:`load_suppression_index` for the same
+    connection/dataset. Returns False for empty/unknown input.
+    """
+    if not name:
+        return False
+    county_wide, by_county = index
+    norm = _normalize_name(name)
+    if not norm:
+        return False
+    return norm in county_wide or norm in by_county.get(county, ())
+
+
 def _active_suppressions(county: str | None = None) -> list[tuple[str, str | None]]:
     """Return list of (normalized_name, county) currently suppressed."""
     conn = get_db()
