@@ -34,6 +34,7 @@ from typing import Optional
 import requests
 import config
 from core.dedupe import incident_key_set, incident_keys
+from core.record_dates import canonical_record_values
 
 logger = logging.getLogger(__name__)
 DB_TIMEOUT_SECONDS = float(getattr(config, "DB_TIMEOUT_SECONDS", 30))
@@ -577,16 +578,17 @@ def ingest_crimemapping(
     blotter_id = cursor.lastrowid
 
     for rec in rows:
+        stored_date, date_sort, date_status = canonical_record_values(rec.get("date"))
         cursor.execute(
             """
             INSERT INTO records
-                (blotter_id, cfs_number, date, time, incident_type,
-                 incident, location, details, county, officer)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (blotter_id, cfs_number, date, date_sort, date_parse_status,
+                 time, incident_type, incident, location, details, county, officer)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 blotter_id,
-                rec["cfs_number"], rec["date"], rec["time"],
+                rec["cfs_number"], stored_date, date_sort, date_status, rec["time"],
                 rec["incident_type"], rec["incident"],
                 rec["location"], rec["details"],
                 rec["county"], rec["officer"],

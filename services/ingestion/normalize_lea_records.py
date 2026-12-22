@@ -2,6 +2,7 @@
 import json
 import logging
 from db import get_db
+from core.record_dates import canonical_record_values
 
 logger = logging.getLogger(__name__)
 
@@ -51,13 +52,18 @@ def normalize_and_publish(draft, conn=None):
         blotter_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
 
         # Insert into public records table
+        stored_date, date_sort, date_status = canonical_record_values(
+            draft.get('incident_date', '')
+        )
         conn.execute(
-            "INSERT INTO records (county, date, time, incident_type, cfs_number, "
-            "incident, location, officer, blotter_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO records (county, date, date_sort, date_parse_status, time, "
+            "incident_type, cfs_number, incident, location, officer, blotter_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 county_slug,
-                draft.get('incident_date', ''),
+                stored_date,
+                date_sort,
+                date_status,
                 draft.get('incident_time', ''),
                 incident_type,
                 draft.get('cad_number', ''),
