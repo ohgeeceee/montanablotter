@@ -16,6 +16,7 @@ import services.blotter.auditor as blotter_auditor
 from services.blotter.analytics import classify_charge
 from services.alerts.dispatcher import dispatch_alerts
 from core.dedupe import incident_key_set, incident_keys
+from core.record_dates import canonical_record_values
 from core.pipeline_state import (
     ensure_source_document,
     increment_ingestion_retry,
@@ -50,6 +51,48 @@ def _table_has_column(conn: sqlite3.Connection, table_name: str, column_name: st
         return False
     rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
     return any(r[1] == column_name for r in rows)
+
+
+_DATE_COLUMNS_ENSURED_PATHS = set()
+
+
+def _ensure_record_date_columns(conn: sqlite3.Connection) -> None:
+    """Ensure records.date_sort / date_parse_status exist before writing.
+
+    Production migrations are run by ops, but ingestion can also run against an
+    older schema; adding the columns once per database keeps writes working
+    without a separate migration step.
+    """
+    row = conn.execute("PRAGMA database_list").fetchone()
+    db_path = row[2] if row and len(row) > 2 else ''
+    if db_path and db_path in _DATE_COLUMNS_ENSURED_PATHS:
+        return
+
+    existing = {r[1] for r in conn.execute("PRAGMA table_info(records)")}
+    changed = False
+    if 'date_sort' not in existing:
+        conn.execute("ALTER TABLE records ADD COLUMN date_sort TEXT")
+        changed = True
+    if 'date_parse_status' not in existing:
+        conn.execute(
+            "ALTER TABLE records ADD COLUMN date_parse_status TEXT NOT NULL DEFAULT 'ok'"
+        )
+        changed = True
+
+    indexes = {r[1] for r in conn.execute("PRAGMA index_list(records)")}
+    if 'idx_records_date_sort' not in indexes:
+        conn.execute('CREATE INDEX IF NOT EXISTS idx_records_date_sort ON records(date_sort)')
+        changed = True
+    if 'idx_records_date_sort_status' not in indexes:
+        conn.execute(
+            'CREATE INDEX IF NOT EXISTS idx_records_date_sort_status '
+            'ON records(date_sort, date_parse_status)'
+        )
+        changed = True
+    if changed:
+        conn.commit()
+    if db_path:
+        _DATE_COLUMNS_ENSURED_PATHS.add(db_path)
 
 
 def _post_count_for_blotter(blotter_id: int) -> int:
@@ -453,6 +496,7 @@ def store_parsed_pdf(
         return existing_id
 
     conn = _connect_db()
+    _ensure_record_date_columns(conn)
     cursor = conn.cursor()
     batch_id: Optional[int] = None
 
@@ -507,17 +551,23 @@ def store_parsed_pdf(
                 chunk = incidents[i : i + batch_size]
                 for incident in chunk:
                     incident_type_val = incident.get('incident_type') or ''
+                    stored_date, date_sort, date_status = canonical_record_values(
+                        incident.get('date')
+                    )
                     cursor.execute(
                         '''
                         INSERT INTO records (
-                            blotter_id, cfs_number, date, time, incident_type,
-                            incident, location, details, county, officer, charge_category
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            blotter_id, cfs_number, date, date_sort, date_parse_status,
+                            time, incident_type, incident, location, details, county,
+                            officer, charge_category
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ''',
                         (
                             batch_id,
                             incident.get('cfs_number'),
-                            incident.get('date'),
+                            stored_date,
+                            date_sort,
+                            date_status,
                             incident.get('time'),
                             incident_type_val,
                             incident_type_val,
@@ -743,6 +793,7 @@ def process_text_blotter(
     logging.info(f"Text blotter: county={county}, incidents={result['total_count']}")
 
     conn = _connect_db()
+    _ensure_record_date_columns(conn)
     cursor = conn.cursor()
 
     try:
@@ -811,17 +862,23 @@ def process_text_blotter(
 
         for incident in incidents:
             incident_type_val = incident.get('incident_type') or ''
+            stored_date, date_sort, date_status = canonical_record_values(
+                incident.get('date')
+            )
             cursor.execute(
                 """
                 INSERT INTO records
-                    (blotter_id, cfs_number, date, time, incident_type,
-                     incident, location, details, county, officer, charge_category)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (blotter_id, cfs_number, date, date_sort, date_parse_status,
+                     time, incident_type, incident, location, details, county,
+                     officer, charge_category)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     blotter_id,
                     incident.get('cfs_number'),
-                    incident.get('date'),
+                    stored_date,
+                    date_sort,
+                    date_status,
                     incident.get('time'),
                     incident_type_val,
                     incident_type_val,  # legacy 'incident' column (NOT NULL)

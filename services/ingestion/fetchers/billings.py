@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from core.record_dates import canonical_record_values
+
 import requests
 
 import config
@@ -344,17 +346,20 @@ def _insert_blotter(
     blotter_id = int(cursor.lastrowid)
 
     for row in rows:
+        stored_date, date_sort, date_status = canonical_record_values(row.get("date"))
         cursor.execute(
             """
             INSERT INTO records
-                (blotter_id, cfs_number, date, time, incident_type,
-                 incident, location, details, county, officer)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (blotter_id, cfs_number, date, date_sort, date_parse_status,
+                 time, incident_type, incident, location, details, county, officer)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 blotter_id,
                 row["cfs_number"],
-                row["date"],
+                stored_date,
+                date_sort,
+                date_status,
                 row["time"],
                 row["incident_type"],
                 row["incident"],
