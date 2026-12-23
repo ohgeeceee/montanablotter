@@ -244,7 +244,13 @@ class NameRemovalCheckoutTestCase(unittest.TestCase):
                     },
                     follow_redirects=False,
                 )
-        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_data(as_text=True)
+        # The form must not 302 to Stripe: the site CSP's form-action 'self'
+        # blocks cross-origin redirects from form submissions in Chromium.
+        # Instead it renders a same-origin handoff page that navigates to Stripe.
+        self.assertIn('https://checkout.stripe.com/c/pay/cs_test_abc', body)
+        self.assertIn('window.location.replace', body)
         self.assertEqual(create_mock.call_args.kwargs['mode'], 'payment')
         self.assertEqual(create_mock.call_args.kwargs['line_items'][0]['price'], 'price_test_name')
         md = create_mock.call_args.kwargs['metadata']

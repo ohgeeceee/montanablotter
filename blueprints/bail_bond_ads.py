@@ -2832,7 +2832,17 @@ def remove_my_name():
                     conn.close()
                 checkout_url = _checkout_redirect_url(checkout_session)
                 if checkout_url:
-                    return redirect(checkout_url)
+                    # Do not 302 straight to Stripe: the site CSP's
+                    # form-action 'self' blocks the cross-origin redirect from
+                    # this form POST in Chromium. Hand off from a same-origin
+                    # page via a normal navigation instead.
+                    return render_template(
+                        'checkout_name_removal_redirect.html',
+                        checkout_url=checkout_url,
+                        active_nav='remove-name',
+                        page_title='Redirecting to Secure Payment',
+                        current_year=datetime.now().year,
+                    )
                 raise RuntimeError('Stripe checkout session did not return a URL')
             except Exception:
                 log.exception('name-removal checkout: Stripe session creation failed for request %s', request_id)
