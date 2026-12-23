@@ -59,6 +59,10 @@ body.mb-newspaper-off .mb-newspaper-stage { display: none !important; }
   max-width: 1380px;
   margin: 0 auto;
   isolation: isolate; /* keeps paper above substrate pseudo-elements */
+  /* The decorative stacked-paper rules are rotated fractions of a degree and
+     full-height; at some viewport widths their bounding boxes jut past the
+     stage and create a horizontal scrollbar. Clip, don't scroll. */
+  overflow-x: clip;
 }
 
 /* Two thin sheets peeking out behind the broadsheet (stack-of-papers hint) */
@@ -1495,5 +1499,16 @@ article.mb-newspaper.mb-newspaper--dark-inset > .grid {
   }
   .mb-np-nav a {
     padding: 4px 8px;
+  }
+  /* The decorative paper-stack rules are full-height and rotated by a
+     fraction of a degree. On a phone that rotation throws their bounding
+     box ~200px past the viewport and forces horizontal scrolling. Keep the
+     sheets flat on small screens and clip the emblem's oversized SVG. */
+  .mb-newspaper-stage::before,
+  .mb-newspaper-stage::after {
+    transform: none;
+  }
+  .mb-np-masthead__emblem {
+    overflow: hidden;
   }
 }
