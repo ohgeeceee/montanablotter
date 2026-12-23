@@ -131,14 +131,14 @@ class JailBookingsPerfTests(unittest.TestCase):
 
     def test_api_contract_limit_summary_and_filters(self):
         data = self._api()
-        self.assertEqual(len(data["bookings"]), 150)  # page limit unchanged
+        self.assertEqual(len(data["bookings"]), 50)  # page size is 50; "Load more" paginates
         self.assertEqual(data["summary"]["current_bookings"], 291)  # 249+3 yellow, 39 cascade
         self.assertEqual(set(data["filters"]), {"county", "status", "q"})
         self.assertEqual(set(data["summary"]), {"tracked_counties", "current_bookings", "new_24h", "featured_sources", "live_counties", "coverage"})
 
         yellow = self._api("?county=yellowstone")
         self.assertTrue(all(r["county_slug"] == "yellowstone" for r in yellow["bookings"]))
-        self.assertEqual(len(yellow["bookings"]), 150)
+        self.assertEqual(len(yellow["bookings"]), 50)  # same 50-row page
 
         smith = self._api("?q=smith")
         self.assertEqual(len(smith["bookings"]), 2)

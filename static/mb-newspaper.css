@@ -1511,4 +1511,8 @@ article.mb-newspaper.mb-newspaper--dark-inset > .grid {
   .mb-np-masthead__emblem {
     overflow: hidden;
   }
+  /* The county directory reads better as one card per row on a phone. */
+  #county-cards {
+    grid-template-columns: 1fr;
+  }
 }

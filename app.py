@@ -1339,6 +1339,8 @@ _SIGNIN_WALL_EXEMPT_EXACT = {
     '/guides',
     '/annual-roundups',
     '/how-to-use',
+    '/pricing',
+    '/plans',
     '/resources',
     '/laws',
     '/corrections',
@@ -11788,11 +11790,16 @@ def _jail_booking_public_context(
     q='',
     county_page=False,
     date_filter='',
+    offset=0,
 ):
     _sync_jail_booking_sources(conn)
     county_filter = (county_filter or '').strip().lower()
     q = (q or '').strip()[:120]
     date_filter = (date_filter or '').strip()
+    try:
+        offset = max(0, int(offset))
+    except (TypeError, ValueError):
+        offset = 0
     if date_filter:
         try:
             datetime.strptime(date_filter, '%Y-%m-%d')
@@ -11892,10 +11899,23 @@ def _jail_booking_public_context(
         LEFT JOIN jail_booking_sources s ON s.id = jb.source_id
         WHERE {' AND '.join(where)}
         ORDER BY datetime(COALESCE(jb.booking_at, jb.first_seen_at, jb.created_at)) DESC, jb.id DESC
-        LIMIT 150
+        LIMIT 51 OFFSET ?
         ''',
-        params,
+        params + [50, offset],
     ).fetchall()
+    has_more = len(rows) > 50
+    rows = rows[:50]
+    next_href = None
+    if has_more:
+        next_params = {'status': status_filter, 'offset': offset + 50}
+        if q:
+            next_params['q'] = q
+        if date_filter:
+            next_params['date'] = date_filter
+        if county_filter:
+            next_params['county'] = county_filter
+        base = f'/jail-bookings/{county_filter}' if county_page and county_filter else '/jail-bookings'
+        next_href = f'{base}?{urllib.parse.urlencode(next_params)}'
 
     selected_source = next((row for row in sources if row['county_slug'] == county_filter), None) if county_filter else None
 
@@ -11919,13 +11939,19 @@ def _jail_booking_public_context(
 
     map_counties = _jail_booking_map_counties(conn)
     available_map_counties = [row for row in map_counties if row['is_available']]
+    fresh_with_current = [row for row in map_counties if row['is_available'] and row['current_count'] > 0]
+    stale_with_current = [row for row in map_counties if (not row['is_available']) and row['current_count'] > 0]
+    feed_current = [row for row in map_counties if row['is_available'] and row['current_count'] == 0]
+    no_feed = [row for row in map_counties if (not row['is_available']) and row['current_count'] == 0]
     coverage_summary = {
         'total': len(map_counties),
-        'live': sum(1 for row in map_counties if row['state'] in {'live', 'live-empty', 'recent', 'live-archive'}),
+        'live': len(fresh_with_current),
+        'with_current': len(fresh_with_current) + len(stale_with_current),
+        'feed_current': len(feed_current),
+        'stale': len(stale_with_current),
+        'unavailable': len(no_feed),
         'current': sum(int(row['current_count']) for row in map_counties),
         'new_24h': sum(int(row['new_24h_count']) for row in map_counties),
-        'stale': sum(1 for row in map_counties if row['state'] == 'stale'),
-        'unavailable': sum(1 for row in map_counties if row['state'] == 'unavailable'),
     }
     tracked_counties = 1 if county_page and selected_source else len(available_map_counties)
     recent_runs = _jail_booking_recent_runs(conn, county_filter)
@@ -11968,6 +11994,8 @@ def _jail_booking_public_context(
 
     return {
         'rows': [_decorate_jail_booking_row(row, suppression_index) for row in rows],
+        'has_more': has_more,
+        'next_href': next_href,
         'sources': decorated_sources,
         'featured_sources': [row for row in decorated_sources if row['county_slug'] in MAJOR_JAIL_BOOKING_COUNTIES],
         'map_counties': map_counties,

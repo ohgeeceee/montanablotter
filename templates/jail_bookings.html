@@ -68,7 +68,7 @@
       <div class="rounded-2xl border border-white/10 bg-white/5 px-5 py-4">
         <p class="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Counties With Live Rosters</p>
         <p class="mt-2 text-3xl font-black">{{ summary.live_counties }}<span class="text-base font-bold text-slate-400"> / 56</span></p>
-        <p class="mt-1 text-[11px] leading-4 text-slate-400">{{ summary.coverage.unavailable }} without a current feed</p>
+        <p class="mt-1 text-[11px] leading-4 text-slate-400">{{ summary.coverage.unavailable }} without a feed · {{ summary.coverage.stale }} stale</p>
       </div>
       <div class="rounded-2xl border border-white/10 bg-white/5 px-5 py-4">
         <p class="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Current Listings</p>
@@ -204,7 +204,14 @@
         <p class="mt-3 text-sm leading-7 text-slate-600">Try “Currently held,” clear the search, or <a href="/jail-bookings" class="font-bold text-blue-700">choose another county on the map</a>.</p>
       </div>
       {% endfor %}
-      {% if rows|length >= 150 %}<p class="text-center text-xs text-slate-500">Showing the 150 most recent matching records. Use search or choose a county to narrow the list.</p>{% endif %}
+      {% if next_href %}
+      <div class="mt-6 text-center">
+        <a href="{{ next_href }}" class="inline-flex items-center justify-center rounded-xl bg-orange-600 px-5 py-3 text-sm font-black text-white hover:bg-orange-700">Load more bookings</a>
+        <p class="mt-2 text-xs text-slate-500">Showing {{ rows|length }} of the latest matching records.</p>
+      </div>
+      {% elif rows|length >= 50 %}
+      <p class="text-center text-xs text-slate-500">Showing the 50 most recent matching records. Use search or choose a county to narrow the list.</p>
+      {% endif %}
     </section>
 
     <aside class="space-y-5">
@@ -248,8 +255,10 @@
         <h2 id="coverage-heading" class="mt-2 text-2xl font-black text-slate-900">All 56 Montana counties</h2>
       </div>
       <p class="max-w-xl text-sm leading-6 text-slate-600">
-        {{ coverage_summary.live }} with a live roster, {{ coverage_summary.current }} current listings,
-        and {{ coverage_summary.unavailable }} with no feed right now. A county can be tracked and still have no active listings.
+        {{ coverage_summary.live }} with current listings on a live feed,
+        {{ coverage_summary.stale }} with current listings on a stale feed,
+        {{ coverage_summary.feed_current }} with a current feed but no active listings,
+        and {{ coverage_summary.unavailable }} with no feed. A county can be tracked and still have no active listings.
       </p>
     </div>
     <div class="mt-4">
