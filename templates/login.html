@@ -29,6 +29,7 @@
             <div>
                 <label class="public-form-label">Email</label>
                 <input type="email" name="email" value="{{ email_value }}" required maxlength="255"
+                       autocomplete="email"
                        class="public-form-input"
                        placeholder="name@example.com">
             </div>
@@ -39,6 +40,7 @@
                     <a href="/forgot-password" class="text-sm text-amber-700 hover:text-amber-900">Forgot password?</a>
                 </div>
                 <input type="password" name="password" required
+                       autocomplete="current-password"
                        class="public-form-input"
                        placeholder="Your password">
             </div>

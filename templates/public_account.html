@@ -27,6 +27,119 @@
 
 {% block content %}
 <section class="public-section public-section--narrow">
+    {% if is_new_account %}
+    <div class="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+        <p class="text-[11px] font-black uppercase tracking-[0.18em] text-amber-700">Welcome to Montana Blotter</p>
+        <p class="mt-2 text-sm leading-6 text-amber-900">
+            Your account is ready. Pick your digest counties, save a few records, and adjust alerts when you need them.
+        </p>
+        <a href="/welcome" class="mt-3 inline-flex items-center gap-2 rounded-xl bg-amber-900 px-4 py-2 text-xs font-black text-white transition hover:bg-amber-800">
+            Open your quick-start checklist <i class="fas fa-arrow-right text-[10px]"></i>
+        </a>
+    </div>
+    {% endif %}
+
+    <div class="mb-6 flex flex-wrap items-center gap-2">
+        <a href="#name-settings" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">Profile</a>
+        <a href="#digest" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">Email alerts</a>
+        <a href="#jail-roster-digest" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">Jail roster</a>
+        <a href="#password-settings" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">Password</a>
+        <a href="/account/saved" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">Saved items ({{ activity.saved_count }})</a>
+        <a href="/account/comments" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">Comments ({{ activity.comment_count }})</a>
+        <a href="/my-alerts" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">Alert profiles ({{ activity.alert_profile_count }})</a>
+        <a href="/account/subscription" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">Subscription</a>
+    </div>
+
+    <section class="public-card p-6 mb-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <p class="public-card__eyebrow">Your activity</p>
+                <h2 class="mt-2 text-2xl font-black text-slate-900">Recent account activity</h2>
+            </div>
+            <a href="/account/saved" class="text-sm font-black text-amber-700 hover:text-amber-900">
+                Saved items &rarr;
+            </a>
+        </div>
+
+        <div class="mt-5 grid gap-4 sm:grid-cols-3">
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <p class="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Comments</p>
+                <p class="mt-2 text-3xl font-black text-slate-900">{{ activity.comment_count }}</p>
+                <p class="mt-1 text-xs text-slate-600">
+                    {% if activity.pending_comment_count %}
+                    {{ activity.pending_comment_count }} awaiting moderation
+                    {% else %}
+                    No comments awaiting review
+                    {% endif %}
+                </p>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <p class="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Saved items</p>
+                <p class="mt-2 text-3xl font-black text-slate-900">{{ activity.saved_count }}</p>
+                <p class="mt-1 text-xs text-slate-600">
+                    {% if activity.saved_count %}Records kept for quick return{% else %}Save a record to get started{% endif %}
+                </p>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <p class="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Alert profiles</p>
+                <p class="mt-2 text-3xl font-black text-slate-900">{{ activity.alert_profile_count }}</p>
+                <p class="mt-1 text-xs text-slate-600">
+                    {% if activity.alert_profile_count %}Custom alerts are active{% else %}Create an alert to get notified{% endif %}
+                </p>
+            </div>
+        </div>
+
+        {% if activity.latest_comments %}
+        <div class="mt-6 border-t border-slate-200 pt-5">
+            <p class="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">Latest comments</p>
+            <div class="mt-3 space-y-3">
+                {% for comment in activity.latest_comments[:3] %}
+                <div class="rounded-2xl border border-slate-200 bg-white p-4">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em]
+                            {{ 'bg-amber-100 text-amber-800' if comment.status == 'pending' else 'bg-emerald-100 text-emerald-800' }}">
+                            {{ comment.status }}
+                        </span>
+                        <span class="text-xs text-slate-500">{{ comment.created_at }}</span>
+                    </div>
+                    <p class="mt-2 text-sm leading-6 text-slate-700">
+                        {{ comment.body[:180] }}{% if comment.body|length > 180 %}&hellip;{% endif %}
+                    </p>
+                    <a href="{{ comment.path }}" class="mt-2 inline-flex items-center gap-2 text-xs font-black text-amber-700 hover:text-amber-900">
+                        View post <i class="fas fa-arrow-right text-[10px]"></i>
+                    </a>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if activity.latest_saved_posts %}
+        <div class="mt-6 border-t border-slate-200 pt-5">
+            <p class="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">Latest saves</p>
+            <div class="mt-3 divide-y divide-slate-100">
+                {% for post in activity.latest_saved_posts[:3] %}
+                <div class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                    <div class="min-w-0">
+                        <a href="/post/{{ post.id }}" class="block truncate text-sm font-black text-slate-900 transition hover:text-amber-700">{{ post.title }}</a>
+                        <p class="mt-1 text-xs text-slate-500">
+                            {{ post.county or 'Montana' }}{% if post.date %} &middot; {{ post.date }}{% endif %}
+                        </p>
+                    </div>
+                    <a href="/post/{{ post.id }}" class="text-xs font-black text-amber-700 hover:text-amber-900">Open &rarr;</a>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if not activity.latest_comments and not activity.latest_saved_posts %}
+        <p class="mt-5 text-sm text-slate-600">
+            Nothing yet. Comment on a record or save one from the feed, and it will show up here.
+        </p>
+        {% endif %}
+    </section>
+
     <div class="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
         <aside class="public-card p-6">
             <p class="public-card__eyebrow">Profile</p>

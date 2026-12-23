@@ -18,7 +18,9 @@
         <div class="public-detail-frame__header">
             <p class="public-card__eyebrow" style="color: var(--public-amber);">Public Account</p>
             <h1 class="public-detail-title mt-2">Create one account for comments and alerts</h1>
-            <p class="public-detail-subtitle mt-3">This first version gives readers a single login for commenting and optional daily digest subscriptions. Comments are moderated before they appear publicly.</p>
+            <p class="public-detail-subtitle mt-3">
+                Create one account for comments, saved records, and optional daily digests. You&rsquo;ll be signed in right away and taken to a quick setup checklist. Comments are moderated before they appear publicly.
+            </p>
         </div>
 
         <form method="post" action="/register" id="register-form" class="public-detail-frame__body space-y-6">
@@ -30,24 +32,28 @@
                 <div class="sm:col-span-2">
                     <label class="public-form-label">Display name</label>
                     <input type="text" name="display_name" value="{{ form_values.display_name }}" required maxlength="120"
+                           autocomplete="name"
                            class="public-form-input"
                            placeholder="How your comments should appear">
                 </div>
                 <div class="sm:col-span-2">
                     <label class="public-form-label">Email</label>
                     <input type="email" name="email" value="{{ form_values.email }}" required maxlength="255"
+                           autocomplete="email"
                            class="public-form-input"
                            placeholder="name@example.com">
                 </div>
                 <div>
                     <label class="public-form-label">Password</label>
                     <input type="password" name="password" required minlength="8"
+                           autocomplete="new-password"
                            class="public-form-input"
                            placeholder="At least 8 characters">
                 </div>
                 <div>
                     <label class="public-form-label">Confirm password</label>
                     <input type="password" name="confirm_password" required minlength="8"
+                           autocomplete="new-password"
                            class="public-form-input"
                            placeholder="Repeat password">
                 </div>
@@ -74,6 +80,15 @@
                     {% endfor %}
                 </div>
             </section>
+
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <p class="text-sm font-black text-slate-900">What happens next</p>
+                <ol class="mt-2 list-decimal pl-5 space-y-1 text-sm leading-6 text-slate-600">
+                    <li>You&rsquo;ll be signed in and taken to your quick-start checklist.</li>
+                    <li>Choose your daily digest counties when you&rsquo;re ready &mdash; or skip for now.</li>
+                    <li>Save records as you browse and manage everything from your account page.</li>
+                </ol>
+            </div>
 
             <button type="submit" class="public-btn public-btn--primary inline-flex">
                 Create Account

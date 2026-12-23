@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import secrets
 import smtplib
@@ -274,11 +275,11 @@ def _app():
 def public_register():
     m = _app()
     if m._get_public_user():
-        return redirect(m._safe_next_url(request.values.get('next'), fallback='/'))
+        return redirect(m._safe_next_url(request.values.get('next'), fallback='/account'))
 
     conn = get_db()
     counties = m._all_subscription_counties(conn)
-    next_url = m._safe_next_url(request.values.get('next'), fallback='/')
+    next_url = m._safe_next_url(request.values.get('next'), fallback='/welcome')
     form_values = {
         'display_name': '',
         'email': '',
@@ -389,9 +390,27 @@ def public_register():
                     ),
                 )
                 m._sync_public_user_subscription_from_donations(conn, cursor.lastrowid, email)
+                digest_result = None
                 if subscribe_digest:
-                    m._upsert_digest_subscription(conn, email, selected_counties, source='account_registration')
-                    m._record_subscribe_event('subscribe_success', source='account_registration', page_path=request.path, email=email, conn=conn)
+                    # Double opt-in: create a pending subscriber and email a
+                    # confirmation link instead of silently adding the address.
+                    m._ensure_subscriber_schema(conn)
+                    digest_result = m._start_digest_subscription(
+                        conn,
+                        email,
+                        selected_counties,
+                        source='account_registration',
+                        user_id=cursor.lastrowid,
+                        send_confirmation=True,
+                    )
+                    conn.execute(
+                        'UPDATE public_users SET subscribe_digest = 1 WHERE id = ?',
+                        (cursor.lastrowid,),
+                    )
+                conn.execute(
+                    "UPDATE public_users SET last_login_at = datetime('now') WHERE id = ?",
+                    (cursor.lastrowid,),
+                )
                 conn.commit()
                 try:
                     conn.execute(
@@ -403,9 +422,22 @@ def public_register():
                 except Exception:
                     pass
                 m._set_public_user_session(cursor.lastrowid)
-                flash('Account created. Your comments will enter moderation before they go live.', 'success')
+                if digest_result and digest_result.get('status') == 'pending':
+                    flash(
+                        'Account created. Check your email to confirm your free daily digest.',
+                        'success',
+                    )
+                elif digest_result and not digest_result.get('sent'):
+                    flash(
+                        'Account created. We saved your digest request, but the confirmation email did not send. Try again from your account.',
+                        'info',
+                    )
+                else:
+                    flash('Account created. Your comments will enter moderation before they go live.', 'success')
                 conn.close()
-                return redirect(next_url)
+                if next_url not in ('/', '/welcome'):
+                    return redirect('/welcome?next=' + urllib.parse.quote(next_url, safe=''))
+                return redirect('/welcome')
 
     conn.close()
     return render_template(
@@ -428,9 +460,9 @@ def public_register():
 def public_login():
     m = _app()
     if m._get_public_user():
-        return redirect(m._safe_next_url(request.values.get('next'), fallback='/'))
+        return redirect(m._safe_next_url(request.values.get('next'), fallback='/account'))
 
-    next_url = m._safe_next_url(request.values.get('next'), fallback='/')
+    next_url = m._safe_next_url(request.values.get('next'), fallback='/account')
     email_value = (request.form.get('email') or request.args.get('email') or '').strip().lower()
     if request.method == 'POST':
         # reCAPTCHA v3 verification
@@ -642,6 +674,132 @@ def public_logout():
     return redirect(m._safe_next_url(request.args.get('next'), fallback='/'))
 
 
+def _account_activity(conn, public_user_id, limit=5):
+    """Counts and recent items shown on the account/welcome control panel."""
+    comment_count = conn.execute(
+        'SELECT COUNT(*) FROM public_comments WHERE public_user_id = ?',
+        (int(public_user_id),),
+    ).fetchone()[0]
+    pending_comment_count = conn.execute(
+        "SELECT COUNT(*) FROM public_comments WHERE public_user_id = ? AND status = 'pending'",
+        (int(public_user_id),),
+    ).fetchone()[0]
+    saved_count = conn.execute(
+        'SELECT COUNT(*) FROM public_user_saved_posts WHERE public_user_id = ?',
+        (int(public_user_id),),
+    ).fetchone()[0]
+    alert_profile_count = conn.execute(
+        'SELECT COUNT(*) FROM user_alert_profiles WHERE user_id = ? AND is_active = 1',
+        (int(public_user_id),),
+    ).fetchone()[0]
+
+    latest_comments = []
+    for row in conn.execute(
+        '''
+        SELECT id, body, status, created_at, content_type, content_id
+        FROM public_comments
+        WHERE public_user_id = ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+        ''',
+        (int(public_user_id), int(limit)),
+    ):
+        latest_comments.append(
+            {
+                'id': row['id'],
+                'body': row['body'],
+                'status': row['status'],
+                'created_at': row['created_at'],
+                'path': _app()._public_comment_target_path(
+                    conn, row['content_type'], row['content_id']
+                ),
+            }
+        )
+
+    latest_saved_posts = []
+    for row in conn.execute(
+        '''
+        SELECT p.id, p.title, p.county, p.incident_date, p.incident_type,
+               s.created_at AS saved_at
+        FROM public_user_saved_posts s
+        JOIN posts p ON p.id = s.post_id
+        WHERE s.public_user_id = ?
+          AND COALESCE(p.audit_status, 'pending') = 'clean'
+        ORDER BY s.created_at DESC, p.id DESC
+        LIMIT ?
+        ''',
+        (int(public_user_id), int(limit)),
+    ):
+        latest_saved_posts.append(
+            {
+                'id': row['id'],
+                'title': row['title'] or 'Untitled record',
+                'county': row['county'] or '',
+                'date': row['incident_date'] or row['created_at'] or '',
+                'type': row['incident_type'] or '',
+                'saved_at': row['saved_at'],
+            }
+        )
+
+    return {
+        'comment_count': int(comment_count or 0),
+        'pending_comment_count': int(pending_comment_count or 0),
+        'saved_count': int(saved_count or 0),
+        'alert_profile_count': int(alert_profile_count or 0),
+        'latest_comments': latest_comments,
+        'latest_saved_posts': latest_saved_posts,
+    }
+
+
+def _is_recent_account(created_at, days=7):
+    """True when the account was created within the onboarding window."""
+    if not created_at:
+        return False
+    try:
+        created = datetime.fromisoformat(str(created_at).replace(' ', 'T'))
+    except ValueError:
+        return False
+    if created.tzinfo is not None:
+        created = created.astimezone().replace(tzinfo=None)
+    return (datetime.utcnow() - created).days <= days
+
+
+@auth_bp.route('/welcome')
+def public_welcome():
+    """Post-registration home: a short setup checklist plus account shortcuts."""
+    m = _app()
+    public_user = m._get_public_user()
+    if not public_user:
+        return redirect(url_for('.public_login', next=request.path))
+
+    conn = get_db()
+    m._sync_public_user_subscription_from_donations(conn, public_user.id, public_user.email)
+    refreshed_user = m._load_public_user(public_user.id, conn=conn)
+    m._ensure_subscriber_schema(conn)
+    digest_status = m._public_user_digest_status(conn, public_user.id)
+    activity = _account_activity(conn, public_user.id)
+    next_url = m._safe_next_url(request.args.get('next'), fallback='/')
+    conn.close()
+    g.public_user = refreshed_user
+
+    return render_template(
+        'welcome.html',
+        account_user=refreshed_user,
+        digest_status=digest_status,
+        activity=activity,
+        next_url=next_url,
+        is_new_account=_is_recent_account(refreshed_user.created_at, days=7),
+        page_title='Your Home',
+        meta_description='Your Montana Blotter account home: setup checklist, saved items, alerts, and account shortcuts.',
+        canonical_url=f'{m.BASE_URL}/welcome',
+        og_title='Your Home | Montana Blotter',
+        og_description='Finish setting up your Montana Blotter account and get back to the records you care about.',
+        active_nav='account',
+        noindex=True,
+        current_year=datetime.now().year,
+    )
+
+
 @auth_bp.route('/dashboard')
 def public_dashboard():
     m = _app()
@@ -821,7 +979,7 @@ def public_account():
     m = _app()
     public_user = m._get_public_user()
     if not public_user:
-        return redirect(url_for('.public_login', next=request.full_path))
+        return redirect(url_for('.public_login', next=request.path))
 
     conn = get_db()
     m._sync_public_user_subscription_from_donations(conn, public_user.id, public_user.email)
@@ -829,6 +987,7 @@ def public_account():
     from init_db import ensure_jail_roster_digest_schema
 
     ensure_jail_roster_digest_schema(conn)
+    m._ensure_subscriber_schema(conn)
     jail_digest_counties = _jail_digest_counties(conn)
     counties = sorted(set(m._all_subscription_counties(conn)) | set(jail_digest_counties))
     jail_digest_row = conn.execute(
@@ -853,6 +1012,7 @@ def public_account():
         item.strip() for item in (jail_digest.get('counties') or '').split(',') if item.strip()
     ]
     digest_status = m._public_user_digest_status(conn, public_user.id)
+    activity = _account_activity(conn, public_user.id)
     conn.commit()
     conn.close()
     g.public_user = refreshed_user
@@ -868,12 +1028,204 @@ def public_account():
         jail_digest=jail_digest,
         jail_digest_counties=jail_digest_counties,
         jail_digest_plan=paid_jail_digest_plan,
+        activity=activity,
+        is_new_account=_is_recent_account(refreshed_user.created_at, days=7),
         page_title='Account',
         meta_description='Review your Montana Blotter account and subscriber access status.',
         canonical_url=f'{m.BASE_URL}/account',
         og_title='Account | Montana Blotter',
         og_description='Review your Montana Blotter account and subscriber access status.',
         active_nav='account',
+        noindex=True,
+        current_year=datetime.now().year,
+    )
+
+
+@auth_bp.route('/account/saved')
+def public_account_saved():
+    """List the daily posts a signed-in user has saved from the feed."""
+    m = _app()
+    public_user = m._get_public_user()
+    if not public_user:
+        return redirect(url_for('.public_login', next=request.path))
+
+    page = max(1, request.args.get('page', 1, type=int))
+    per_page = 24
+    conn = get_db()
+    total = conn.execute(
+        '''
+        SELECT COUNT(*)
+        FROM public_user_saved_posts s
+        JOIN posts p ON p.id = s.post_id
+        WHERE s.public_user_id = ?
+          AND COALESCE(p.audit_status, 'pending') = 'clean'
+        ''',
+        (public_user.id,),
+    ).fetchone()[0]
+    total_pages = max(1, (int(total) + per_page - 1) // per_page)
+    if page > total_pages:
+        page = total_pages
+    rows = conn.execute(
+        '''
+        SELECT p.id, p.title, p.county, p.incident_date, p.incident_type,
+               p.agency_name, p.created_at, s.created_at AS saved_at
+        FROM public_user_saved_posts s
+        JOIN posts p ON p.id = s.post_id
+        WHERE s.public_user_id = ?
+          AND COALESCE(p.audit_status, 'pending') = 'clean'
+        ORDER BY s.created_at DESC, p.id DESC
+        LIMIT ? OFFSET ?
+        ''',
+        (public_user.id, per_page, (page - 1) * per_page),
+    ).fetchall()
+    conn.close()
+    g.public_user = public_user
+
+    return render_template(
+        'account_saved.html',
+        saved_posts=rows,
+        total=int(total),
+        page=page,
+        total_pages=total_pages,
+        page_title='Saved Items',
+        meta_description='Records you have saved while browsing Montana Blotter.',
+        canonical_url=f'{m.BASE_URL}/account/saved',
+        og_title='Saved Items | Montana Blotter',
+        og_description='Review the Montana records and posts you have saved.',
+        active_nav='account',
+        noindex=True,
+        current_year=datetime.now().year,
+    )
+
+
+@auth_bp.route('/account/saved/add/<int:post_id>', methods=['POST'])
+def public_account_saved_add(post_id: int):
+    """Save a clean daily report to the signed-in user's saved items."""
+    m = _app()
+    public_user = m._get_public_user()
+    if not public_user:
+        return redirect(url_for('.public_login', next=request.path))
+
+    submitted_token = request.form.get('csrf_token') or ''
+    expected_token = session.get('_csrf_token') or ''
+    if not expected_token or not submitted_token or not hmac.compare_digest(expected_token, submitted_token):
+        flash('Security token validation failed. Refresh the page and try again.', 'error')
+        return redirect(f'/post/{post_id}')
+
+    conn = get_db()
+    post = conn.execute(
+        "SELECT id FROM posts WHERE id = ? AND COALESCE(audit_status, 'pending') = 'clean'",
+        (int(post_id),),
+    ).fetchone()
+    if not post:
+        conn.close()
+        flash('That report is no longer available.', 'error')
+        return redirect('/account/saved')
+
+    cursor = conn.execute(
+        '''
+        INSERT OR IGNORE INTO public_user_saved_posts (public_user_id, post_id)
+        VALUES (?, ?)
+        ''',
+        (public_user.id, int(post_id)),
+    )
+    conn.commit()
+    added = cursor.rowcount > 0
+    conn.close()
+    m._set_public_user_session(public_user.id)
+    return_to = m._safe_next_url(
+        request.form.get('next'), fallback=f'/post/{post_id}'
+    )
+    if added:
+        flash('Report saved to your saved items.', 'success')
+    else:
+        flash('That report is already in your saved items.', 'info')
+    return redirect(return_to)
+
+
+@auth_bp.route('/account/saved/<int:post_id>/remove', methods=['POST'])
+def public_account_saved_remove(post_id: int):
+    """Remove one saved item from the signed-in user's list."""
+    m = _app()
+    public_user = m._get_public_user()
+    if not public_user:
+        return redirect(url_for('.public_login', next='/account/saved'))
+
+    submitted_token = request.form.get('csrf_token') or ''
+    expected_token = session.get('_csrf_token') or ''
+    if not expected_token or not submitted_token or not hmac.compare_digest(expected_token, submitted_token):
+        flash('Security token validation failed. Refresh the page and try again.', 'error')
+        return redirect('/account/saved')
+
+    conn = get_db()
+    conn.execute(
+        'DELETE FROM public_user_saved_posts WHERE public_user_id = ? AND post_id = ?',
+        (public_user.id, int(post_id)),
+    )
+    conn.commit()
+    conn.close()
+    m._set_public_user_session(public_user.id)
+    flash('Removed from your saved items.', 'success')
+    return redirect('/account/saved')
+
+
+@auth_bp.route('/account/comments')
+def public_account_comments():
+    """List every comment submitted by the signed-in user, with moderation state."""
+    m = _app()
+    public_user = m._get_public_user()
+    if not public_user:
+        return redirect(url_for('.public_login', next=request.path))
+
+    page = max(1, request.args.get('page', 1, type=int))
+    per_page = 25
+    conn = get_db()
+    total = conn.execute(
+        'SELECT COUNT(*) FROM public_comments WHERE public_user_id = ?',
+        (public_user.id,),
+    ).fetchone()[0]
+    total_pages = max(1, (int(total) + per_page - 1) // per_page)
+    if page > total_pages:
+        page = total_pages
+    rows = conn.execute(
+        '''
+        SELECT id, body, status, created_at, content_type, content_id
+        FROM public_comments
+        WHERE public_user_id = ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT ? OFFSET ?
+        ''',
+        (public_user.id, per_page, (page - 1) * per_page),
+    ).fetchall()
+    comments = []
+    for row in rows:
+        comments.append(
+            {
+                'id': row['id'],
+                'body': row['body'],
+                'status': row['status'],
+                'created_at': row['created_at'],
+                'path': _app()._public_comment_target_path(
+                    conn, row['content_type'], row['content_id']
+                ),
+            }
+        )
+    conn.close()
+    g.public_user = public_user
+
+    return render_template(
+        'account_comments.html',
+        comments=comments,
+        total=int(total),
+        page=page,
+        total_pages=total_pages,
+        page_title='Your Comments',
+        meta_description='Comments you have submitted on Montana Blotter and their moderation status.',
+        canonical_url=f'{m.BASE_URL}/account/comments',
+        og_title='Your Comments | Montana Blotter',
+        og_description='Review your comment submissions and moderation status.',
+        active_nav='account',
+        noindex=True,
         current_year=datetime.now().year,
     )
 

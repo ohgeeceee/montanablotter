@@ -1,0 +1,104 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = "Your Comments" %}
+{% set meta_description = "Comments you have submitted on Montana Blotter and their moderation status." %}
+{% set canonical_url = "https://mtblotter.com/account/comments" %}
+
+{% block body_class %}public-account-page{% endblock %}
+
+{% block breadcrumb %}
+<span class="mx-2">/</span>
+<a href="/account" class="hover:text-slate-700">Account</a>
+<span class="mx-2">/</span>
+<span>Your Comments</span>
+{% endblock %}
+
+{% block hero %}
+<section class="public-hero">
+    <div class="public-hero__frame">
+        <div class="max-w-5xl mx-auto px-4 py-10 sm:px-6 sm:py-12">
+            <p class="public-eyebrow">Public Account</p>
+            <h1 class="public-title mt-4">Your Comments</h1>
+            <p class="public-copy mt-4 max-w-3xl">
+                Every comment you have submitted, with its current moderation status. New comments are reviewed before they appear publicly.
+            </p>
+            <div class="mt-6 flex flex-wrap gap-3">
+                <a href="/dashboard" class="public-btn public-btn--primary inline-flex">
+                    <i class="fas fa-search text-xs"></i> Find a record
+                </a>
+                <a href="/account" class="public-btn public-btn--secondary inline-flex">Back to account</a>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<section class="public-section">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6">
+
+        {% if total %}
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-slate-600">
+                Showing <span class="font-black text-slate-900">{{ (page - 1) * 25 + 1 }}–{{ page * 25 if page * 25 < total else total }}</span>
+                of <span class="font-black text-slate-900">{{ total }}</span> comment{{ '' if total == 1 else 's' }}.
+            </p>
+            <a href="/account" class="text-sm font-black text-amber-700 hover:text-amber-900">Manage your account</a>
+        </div>
+
+        <div class="space-y-4">
+            {% for comment in comments %}
+            <article class="public-card p-5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em]
+                        {{ 'bg-amber-100 text-amber-800' if comment.status == 'pending' else ('bg-emerald-100 text-emerald-800' if comment.status == 'approved' else 'bg-slate-200 text-slate-700') }}">
+                        {{ comment.status }}
+                    </span>
+                    <span class="text-xs text-slate-500">{{ comment.created_at }}</span>
+                    <span class="text-xs text-slate-400">#{{ comment.id }}</span>
+                </div>
+                <p class="mt-3 text-sm leading-7 text-slate-700" style="white-space: pre-line;">
+                    {{ comment.body }}
+                </p>
+                <div class="mt-4">
+                    <a href="{{ comment.path }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-black text-slate-700 transition hover:bg-slate-50">
+                        View post <i class="fas fa-arrow-right text-[10px]"></i>
+                    </a>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+
+        {% if total_pages > 1 %}
+        <div class="mt-6 flex flex-col items-center justify-between gap-3 sm:flex-row">
+            <p class="text-sm text-slate-500">Page {{ page }} of {{ total_pages }}</p>
+            <div class="flex items-center gap-3">
+                {% if page > 1 %}
+                <a href="/account/comments?page={{ page - 1 }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100">
+                    <i class="fas fa-arrow-left text-xs"></i> Previous
+                </a>
+                {% endif %}
+                {% if page < total_pages %}
+                <a href="/account/comments?page={{ page + 1 }}" class="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white transition hover:bg-slate-800">
+                    Next <i class="fas fa-arrow-right text-xs"></i>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% else %}
+        <section class="public-card p-10 text-center">
+            <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                <i class="fas fa-comment-slash text-2xl"></i>
+            </div>
+            <h2 class="serif mt-6 text-3xl font-black text-slate-900">No comments yet</h2>
+            <p class="mx-auto mt-3 max-w-2xl text-sm leading-7 text-slate-600">
+                When you comment on a record, daily report, case journey, or blog article, it will show up here with its moderation status.
+            </p>
+            <a href="/dashboard" class="public-btn public-btn--primary mt-6 inline-flex">Find a record to comment on</a>
+        </section>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,124 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = "Saved Items" %}
+{% set meta_description = "Records you have saved while browsing Montana Blotter." %}
+{% set canonical_url = "https://mtblotter.com/account/saved" %}
+
+{% block body_class %}public-account-page{% endblock %}
+
+{% block breadcrumb %}
+<span class="mx-2">/</span>
+<a href="/account" class="hover:text-slate-700">Account</a>
+<span class="mx-2">/</span>
+<span>Saved Items</span>
+{% endblock %}
+
+{% block hero %}
+<section class="public-hero">
+    <div class="public-hero__frame">
+        <div class="max-w-6xl mx-auto px-4 py-10 sm:px-6 sm:py-12">
+            <p class="public-eyebrow">Public Account</p>
+            <h1 class="public-title mt-4">Saved Items</h1>
+            <p class="public-copy mt-4 max-w-3xl">
+                Every record and post you have bookmarked while browsing. Open one to read it, or remove it when you no longer need it.
+            </p>
+            <div class="mt-6 flex flex-wrap gap-3">
+                <a href="/dashboard" class="public-btn public-btn--primary inline-flex">
+                    <i class="fas fa-search text-xs"></i> Find more records
+                </a>
+                <a href="/account" class="public-btn public-btn--secondary inline-flex">Back to account</a>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<section class="public-section">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6">
+
+        {% if total %}
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-slate-600">
+                Showing <span class="font-black text-slate-900">{{ (page - 1) * 24 + 1 }}–{{ page * 24 if page * 24 < total else total }}</span>
+                of <span class="font-black text-slate-900">{{ total }}</span> saved {{ 'item' if total == 1 else 'items' }}.
+            </p>
+            <a href="/account" class="text-sm font-black text-amber-700 hover:text-amber-900">Manage your account</a>
+        </div>
+
+        <div class="space-y-4">
+            {% for post in saved_posts %}
+            <article class="public-card p-5">
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-slate-600">
+                                {{ post.incident_type or 'Record' }}
+                            </span>
+                            {% if post.county %}
+                            <span class="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-sky-800">
+                                {{ post.county }}
+                            </span>
+                            {% endif %}
+                            <span class="text-xs text-slate-500">
+                                Saved {{ post.saved_at[:10] if post.saved_at else '' }}
+                            </span>
+                        </div>
+                        <h2 class="mt-3 text-xl font-black leading-snug text-slate-900">
+                            <a href="/post/{{ post.id }}" class="transition hover:text-amber-700">{{ post.title }}</a>
+                        </h2>
+                        <p class="mt-2 text-sm text-slate-600">
+                            {% if post.agency_name %}{{ post.agency_name }} &middot; {% endif %}
+                            {% if post.incident_date %}{{ post.incident_date }}{% elif post.created_at %}{{ post.created_at[:10] }}{% endif %}
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a href="/post/{{ post.id }}" class="public-btn public-btn--primary text-xs">Open record</a>
+                        <form method="post" action="/account/saved/{{ post.id }}/remove">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-black text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700">
+                                <i class="fas fa-trash text-[10px]"></i> Remove
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+
+        {% if total_pages > 1 %}
+        <div class="mt-6 flex flex-col items-center justify-between gap-3 sm:flex-row">
+            <p class="text-sm text-slate-500">Page {{ page }} of {{ total_pages }}</p>
+            <div class="flex items-center gap-3">
+                {% if page > 1 %}
+                <a href="/account/saved?page={{ page - 1 }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100">
+                    <i class="fas fa-arrow-left text-xs"></i> Previous
+                </a>
+                {% endif %}
+                {% if page < total_pages %}
+                <a href="/account/saved?page={{ page + 1 }}" class="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white transition hover:bg-slate-800">
+                    Next <i class="fas fa-arrow-right text-xs"></i>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% else %}
+        <section class="public-card p-10 text-center">
+            <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                <i class="fas fa-bookmark text-2xl"></i>
+            </div>
+            <h2 class="serif mt-6 text-3xl font-black text-slate-900">No saved items yet</h2>
+            <p class="mx-auto mt-3 max-w-2xl text-sm leading-7 text-slate-600">
+                When you open a record, use the bookmark button to save it. Saved items will show up here so you can come back to them without searching again.
+            </p>
+            <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <a href="/dashboard" class="public-btn public-btn--primary inline-flex">Browse records</a>
+                <a href="/blog" class="public-btn public-btn--secondary inline-flex">Read the blog</a>
+            </div>
+        </section>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

@@ -85,7 +85,7 @@ class PublicRegistrationTestCase(unittest.TestCase):
     def test_valid_registration_creates_user_and_session(self):
         response = self._register()
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers['Location'], '/')
+        self.assertEqual(response.headers['Location'], '/welcome')
 
         rows = self._query(
             "SELECT id, email, display_name, is_active, password_hash "
@@ -142,7 +142,31 @@ class PublicRegistrationTestCase(unittest.TestCase):
     def test_next_param_is_sanitized(self):
         response = self._register(next='https://evil.example.com/steal')
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers['Location'], '/')
+        self.assertEqual(response.headers['Location'], '/welcome')
+
+    def test_safe_next_param_is_preserved_on_welcome(self):
+        response = self._register(next='/post/123')
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.headers['Location'].startswith('/welcome?next='))
+
+    def test_registration_lands_on_home_with_setup_checklist(self):
+        response = self._register()
+        self.assertEqual(response.status_code, 302)
+        page = self.client.get('/welcome')
+        self.assertEqual(page.status_code, 200)
+        body = page.get_data(as_text=True)
+        self.assertIn('Welcome, New Customer', body)
+        self.assertIn('Finish setting up', body)
+
+    def test_account_pages_are_accessible_after_registration(self):
+        self._register()
+        account = self.client.get('/account')
+        self.assertEqual(account.status_code, 200)
+        self.assertIn('Recent account activity', account.get_data(as_text=True))
+
+        saved = self.client.get('/account/saved')
+        self.assertEqual(saved.status_code, 200)
+        self.assertIn('No saved items yet', saved.get_data(as_text=True))
 
     def test_digest_opt_in_creates_subscription_and_event(self):
         response = self._register(
@@ -152,17 +176,19 @@ class PublicRegistrationTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
 
         subs = self._query(
-            "SELECT counties, active, source FROM subscribers WHERE email = ?",
+            "SELECT counties, active, confirm_token, source FROM subscribers WHERE email = ?",
             ('new-customer@example.com',),
         )
         self.assertEqual(len(subs), 1)
         self.assertEqual(subs[0]['counties'], 'Gallatin,Flathead')
-        self.assertEqual(subs[0]['active'], 1)
+        # Double opt-in: the address is pending until the emailed link is used.
+        self.assertEqual(subs[0]['active'], 0)
+        self.assertTrue(subs[0]['confirm_token'])
         self.assertEqual(subs[0]['source'], 'account_registration')
 
         events = self._query(
             "SELECT event_type, source FROM subscribe_events "
-            "WHERE event_type = 'subscribe_success' AND source = 'account_registration'"
+            "WHERE event_type = 'subscribe_confirmation_sent' AND source = 'account_registration'"
         )
         self.assertEqual(len(events), 1)
 
@@ -171,6 +197,22 @@ class PublicRegistrationTestCase(unittest.TestCase):
             ('new-customer@example.com',),
         )[0]
         self.assertEqual(user['subscribe_digest'], 1)
+
+    def test_digest_confirmation_activates_subscription(self):
+        self._register(subscribe_digest='1', counties=['Gallatin'])
+        subscriber = self._query(
+            "SELECT id, confirm_token FROM subscribers WHERE email = ?",
+            ('new-customer@example.com',),
+        )[0]
+        response = self.client.get(f"/subscribe/confirm/{subscriber['confirm_token']}", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+
+        subscriber = self._query(
+            "SELECT active, confirm_token FROM subscribers WHERE email = ?",
+            ('new-customer@example.com',),
+        )[0]
+        self.assertEqual(subscriber['active'], 1)
+        self.assertIsNone(subscriber['confirm_token'])
 
     def test_already_signed_in_user_is_redirected_away(self):
         # A successful registration leaves the client signed in; the register

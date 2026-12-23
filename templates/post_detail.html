@@ -145,6 +145,28 @@
                     </span>
                 </p>
                 {% endif %}
+                <div class="mt-4 flex flex-wrap items-center gap-3">
+                    {% if public_user %}
+                        {% if is_saved %}
+                        <span class="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-black text-emerald-800">
+                            <i class="fas fa-check"></i> Saved
+                        </span>
+                        {% else %}
+                        <form method="post" action="/account/saved/add/{{ post.id }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="next" value="{{ request.path }}">
+                            <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-black text-slate-700 transition hover:border-amber-300 hover:text-amber-800">
+                                <i class="fas fa-bookmark"></i> Save this report
+                            </button>
+                        </form>
+                        {% endif %}
+                    {% else %}
+                    <a href="/login?next={{ request.path | urlencode }}"
+                       class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-black text-slate-700 transition hover:border-amber-300 hover:text-amber-800">
+                        <i class="fas fa-bookmark"></i> Sign in to save this report
+                    </a>
+                    {% endif %}
+                </div>
             </div>
 
             <div class="public-detail-frame__body">

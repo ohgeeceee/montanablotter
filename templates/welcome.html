@@ -1,0 +1,360 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = "Your Home" %}
+{% set meta_description = "Your Montana Blotter account home: setup checklist, saved items, alerts, and account shortcuts." %}
+{% set canonical_url = "https://mtblotter.com/welcome" %}
+
+{% block body_class %}public-account-page{% endblock %}
+
+{% block breadcrumb %}
+<span class="mx-2">/</span>
+<span>Your Home</span>
+{% endblock %}
+
+{% block hero %}
+<section class="public-hero">
+    <div class="public-hero__frame">
+        <div class="max-w-6xl mx-auto px-4 py-10 sm:px-6 sm:py-12">
+            <div class="flex flex-wrap items-center gap-3">
+                <p class="public-eyebrow">Public Account</p>
+                {% if is_new_account %}
+                <span class="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-amber-800">New member</span>
+                {% endif %}
+            </div>
+            <h1 class="public-title mt-4">Welcome, {{ account_user.display_name }}</h1>
+            <p class="public-copy mt-4 max-w-3xl">
+                Your account is ready. Finish the quick setup below, then get back to the records that matter to you.
+            </p>
+            <div class="mt-6 flex flex-wrap gap-3">
+                <a href="/dashboard" class="public-btn public-btn--primary inline-flex">
+                    <i class="fas fa-search text-xs"></i> Browse records
+                </a>
+                <a href="/account" class="public-btn public-btn--secondary inline-flex">
+                    Manage your account
+                </a>
+                {% if next_url not in ('/', '/welcome') %}
+                <a href="{{ next_url }}" class="public-btn public-btn--ghost inline-flex">
+                    Continue where you left off
+                    <i class="fas fa-arrow-right text-xs"></i>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<section class="public-section">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 grid gap-6 lg:grid-cols-[1.45fr_0.95fr]">
+
+        <div class="space-y-6">
+
+            <!-- Quick-start checklist -->
+            <section class="public-card p-6">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <p class="public-card__eyebrow">Quick start</p>
+                        <h2 class="mt-2 text-2xl font-black text-slate-900">Finish setting up</h2>
+                        <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                            A couple of minutes to make the blotter work for the counties and topics you follow.
+                        </p>
+                    </div>
+                    <span class="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-slate-600">
+                        {% if digest_status.subscribed or activity.saved_count %}Setup started{% else %}Let&rsquo;s go{% endif %}
+                    </span>
+                </div>
+
+                <div class="mt-5 space-y-3">
+                    <div class="flex flex-wrap items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                            <i class="fas fa-check text-xs"></i>
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-black text-slate-900">Account created</p>
+                            <p class="mt-1 text-sm text-slate-600">
+                                Signed in as <strong>{{ account_user.email }}</strong>.
+                                Member since {{ account_user.created_at[:10] if account_user.created_at else 'this week' }}.
+                            </p>
+                        </div>
+                    </div>
+
+                    {% if digest_status.subscribed %}
+                    <div class="flex flex-wrap items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-200 text-emerald-800">
+                            <i class="fas fa-check text-xs"></i>
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-black text-emerald-900">Daily digest is on</p>
+                            <p class="mt-1 text-sm text-emerald-900/80">
+                                Counties: {{ digest_status.counties or 'All counties (statewide)' }}.
+                                You can change this anytime in your account.
+                            </p>
+                        </div>
+                        <a href="/account#digest" class="public-btn public-btn--secondary text-xs">Edit counties</a>
+                    </div>
+                    {% elif digest_status.pending %}
+                    <div class="flex flex-wrap items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-200 text-amber-900">
+                            <i class="fas fa-envelope text-xs"></i>
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-black text-amber-900">Confirm your digest email</p>
+                            <p class="mt-1 text-sm text-amber-900/80">
+                                We sent a confirmation link to <strong>{{ account_user.email }}</strong>.
+                                If it hasn&rsquo;t arrived, send another one.
+                            </p>
+                        </div>
+                        <form method="post" action="/account/update-digest-subscription">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="enabled" value="1">
+                            <button type="submit" class="public-btn public-btn--secondary text-xs">Resend confirmation</button>
+                        </form>
+                    </div>
+                    {% else %}
+                    <div class="flex flex-wrap items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-slate-400 ring-1 ring-slate-200">
+                            <i class="fas fa-envelope text-xs"></i>
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-black text-slate-900">Choose your free daily digest</p>
+                            <p class="mt-1 text-sm text-slate-600">
+                                Get a morning summary of blotter, court, warrant, and missing-person updates for the counties you select.
+                            </p>
+                        </div>
+                        <a href="/account#digest" class="public-btn public-btn--primary text-xs">Set up digest</a>
+                    </div>
+                    {% endif %}
+
+                    <div class="flex flex-wrap items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full {{ 'bg-emerald-100 text-emerald-700' if activity.saved_count else 'bg-white text-slate-400 ring-1 ring-slate-200' }}">
+                            <i class="fas fa-bookmark text-xs"></i>
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-black text-slate-900">
+                                {% if activity.saved_count %}
+                                You have {{ activity.saved_count }} saved {{ 'item' if activity.saved_count == 1 else 'items' }}.
+                                {% else %}
+                                Save your first record
+                                {% endif %}
+                            </p>
+                            <p class="mt-1 text-sm text-slate-600">
+                                {% if activity.saved_count %}
+                                Your latest saves are below. Open any item to read the full record.
+                                {% else %}
+                                Open a record and use the bookmark button to keep it for later.
+                                {% endif %}
+                            </p>
+                        </div>
+                        <a href="{{ '/account/saved' if activity.saved_count else '/dashboard' }}" class="public-btn {{ 'public-btn--secondary' if activity.saved_count else 'public-btn--primary' }} text-xs">
+                            {{ 'View saved items' if activity.saved_count else 'Browse records' }}
+                        </a>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Latest saved items -->
+            <section class="public-card p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <p class="public-card__eyebrow">Saved items</p>
+                        <h2 class="mt-2 text-2xl font-black text-slate-900">Latest on your list</h2>
+                    </div>
+                    <a href="/account/saved" class="text-sm font-black text-amber-700 hover:text-amber-900">
+                        View all ({{ activity.saved_count }})
+                    </a>
+                </div>
+
+                {% if activity.latest_saved_posts %}
+                <div class="mt-4 divide-y divide-slate-100">
+                    {% for post in activity.latest_saved_posts[:3] %}
+                    <div class="flex flex-wrap items-start justify-between gap-3 py-4 first:pt-0 last:pb-0">
+                        <div class="min-w-0 flex-1">
+                            <a href="/post/{{ post.id }}" class="block font-black text-slate-900 transition hover:text-amber-700">
+                                {{ post.title }}
+                            </a>
+                            <p class="mt-1 text-xs text-slate-500">
+                                {{ post.county or 'Montana' }}
+                                {% if post.date %} &middot; {{ post.date }}{% endif %}
+                                {% if post.type %} &middot; {{ post.type }}{% endif %}
+                                &middot; Saved {{ post.saved_at[:10] if post.saved_at else '' }}
+                            </p>
+                        </div>
+                        <a href="/post/{{ post.id }}" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-black text-slate-700 transition hover:bg-slate-50">
+                            Open <i class="fas fa-arrow-right text-[10px]"></i>
+                        </a>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="mt-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+                    <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white text-slate-400">
+                        <i class="fas fa-bookmark"></i>
+                    </div>
+                    <p class="mt-4 text-sm font-bold text-slate-900">Nothing saved yet</p>
+                    <p class="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
+                        When you open a record, tap the bookmark button to keep it here.
+                    </p>
+                    <a href="/dashboard" class="public-btn public-btn--primary mt-5 inline-flex">Browse records</a>
+                </div>
+                {% endif %}
+            </section>
+
+            <!-- Comments and moderation -->
+            <section class="public-card p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <p class="public-card__eyebrow">Your comments</p>
+                        <h2 class="mt-2 text-2xl font-black text-slate-900">Submitted for review</h2>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-slate-600">
+                            {{ activity.comment_count }} total
+                            {% if activity.pending_comment_count %} &middot; {{ activity.pending_comment_count }} pending{% endif %}
+                        </span>
+                        {% if activity.comment_count %}
+                        <a href="/account/comments" class="text-sm font-black text-amber-700 hover:text-amber-900">View all &rarr;</a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if activity.latest_comments %}
+                <div class="mt-4 space-y-3">
+                    {% for comment in activity.latest_comments[:5] %}
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em]
+                                {{ 'bg-amber-100 text-amber-800' if comment.status == 'pending' else 'bg-emerald-100 text-emerald-800' }}">
+                                {{ comment.status }}
+                            </span>
+                            <span class="text-xs text-slate-500">{{ comment.created_at }}</span>
+                        </div>
+                        <p class="mt-2 text-sm leading-6 text-slate-700">
+                            {{ comment.body[:220] }}{% if comment.body|length > 220 %}&hellip;{% endif %}
+                        </p>
+                        <a href="{{ comment.path }}" class="mt-2 inline-flex items-center gap-2 text-xs font-black text-amber-700 hover:text-amber-900">
+                            View post <i class="fas fa-arrow-right text-[10px]"></i>
+                        </a>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="mt-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+                    <p class="text-sm font-bold text-slate-900">No comments yet</p>
+                    <p class="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
+                        Comments are welcome on records, daily posts, case journeys, and blog articles. New submissions are reviewed before they go public.
+                    </p>
+                    <a href="/dashboard" class="public-btn public-btn--secondary mt-4 inline-flex">Find a record to comment on</a>
+                </div>
+                {% endif %}
+            </section>
+        </div>
+
+        <aside class="space-y-6">
+
+            <!-- Account snapshot -->
+            <section class="public-card p-6">
+                <p class="public-card__eyebrow">Account snapshot</p>
+                <div class="mt-4 flex items-center gap-3">
+                    <span class="public-user-avatar" style="width:48px;height:48px;font-size:20px;">
+                        {{ account_user.display_name[:1] | upper }}
+                    </span>
+                    <div class="min-w-0">
+                        <p class="truncate font-black text-slate-900">{{ account_user.display_name }}</p>
+                        <p class="truncate text-sm text-slate-500">{{ account_user.email }}</p>
+                    </div>
+                </div>
+                <dl class="mt-5 space-y-3 text-sm">
+                    <div class="flex items-start justify-between gap-4">
+                        <dt class="text-slate-500">Member since</dt>
+                        <dd class="text-right font-semibold text-slate-900">
+                            {{ account_user.created_at[:10] if account_user.created_at else '—' }}
+                        </dd>
+                    </div>
+                    <div class="flex items-start justify-between gap-4">
+                        <dt class="text-slate-500">Last login</dt>
+                        <dd class="text-right font-semibold text-slate-900">
+                            {{ account_user.last_login_at or 'Just now' }}
+                        </dd>
+                    </div>
+                    <div class="flex items-start justify-between gap-4">
+                        <dt class="text-slate-500">Plan</dt>
+                        <dd class="text-right font-semibold text-slate-900">
+                            {{ account_user.subscriber_plan|replace('_', ' ')|title }}
+                            {% if not account_user.is_subscribed %}
+                            <span class="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">Free</span>
+                            {% endif %}
+                        </dd>
+                    </div>
+                </dl>
+                <a href="/account" class="public-btn public-btn--secondary mt-4 inline-flex">Edit profile</a>
+            </section>
+
+            <!-- Digest snapshot -->
+            <section class="public-card p-6">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="public-card__eyebrow">Daily digest</p>
+                        <h2 class="mt-2 text-lg font-black text-slate-900">Morning blotter summary</h2>
+                    </div>
+                    {% if digest_status.subscribed %}
+                    <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-700">On</span>
+                    {% elif digest_status.pending %}
+                    <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-amber-800">Pending</span>
+                    {% else %}
+                    <span class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-slate-700">Off</span>
+                    {% endif %}
+                </div>
+                <p class="mt-3 text-sm leading-6 text-slate-600">
+                    Counties: <strong>{{ digest_status.counties or 'All counties (statewide)' }}</strong>.
+                </p>
+                <a href="/account#digest" class="public-btn public-btn--secondary mt-4 inline-flex">Manage digest</a>
+            </section>
+
+            <!-- Alert profiles -->
+            <section class="public-card p-6">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="public-card__eyebrow">Alert profiles</p>
+                        <h2 class="mt-2 text-lg font-black text-slate-900">Custom alerts</h2>
+                    </div>
+                    <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-slate-600">
+                        {{ activity.alert_profile_count }}
+                    </span>
+                </div>
+                <p class="mt-3 text-sm leading-6 text-slate-600">
+                    Create alerts by county, city, incident type, or location and choose how you want them delivered.
+                </p>
+                <a href="/my-alerts" class="public-btn public-btn--secondary mt-4 inline-flex">
+                    {% if activity.alert_profile_count %}Manage alerts{% else %}Create an alert{% endif %}
+                </a>
+            </section>
+
+            <!-- Explore shortcuts -->
+            <section class="rounded-3xl bg-slate-900 p-6 text-white">
+                <p class="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Keep exploring</p>
+                <h2 class="serif mt-3 text-2xl font-bold">The blotter, by the numbers</h2>
+                <div class="mt-4 grid grid-cols-2 gap-3">
+                    <a href="/jail-bookings" class="rounded-2xl bg-white/10 p-3 transition hover:bg-white/15">
+                        <span class="block text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">Bookings</span>
+                        <span class="mt-1 block text-sm font-bold">Jail rosters</span>
+                    </a>
+                    <a href="/warrants" class="rounded-2xl bg-white/10 p-3 transition hover:bg-white/15">
+                        <span class="block text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">Warrants</span>
+                        <span class="mt-1 block text-sm font-bold">Search database</span>
+                    </a>
+                    <a href="/counties" class="rounded-2xl bg-white/10 p-3 transition hover:bg-white/15">
+                        <span class="block text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">Counties</span>
+                        <span class="mt-1 block text-sm font-bold">All 56</span>
+                    </a>
+                    <a href="/dashboard" class="rounded-2xl bg-white/10 p-3 transition hover:bg-white/15">
+                        <span class="block text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">Records</span>
+                        <span class="mt-1 block text-sm font-bold">Search feed</span>
+                    </a>
+                </div>
+            </section>
+
+        </aside>
+    </div>
+</section>
+{% endblock %}

@@ -1967,6 +1967,7 @@ class PublicUser:
         subscription_canceled_at=None,
         is_active=True,
         last_login_at=None,
+        created_at=None,
     ):
         self.id = id
         self.email = email or ''
@@ -1981,6 +1982,7 @@ class PublicUser:
         self.subscription_canceled_at = subscription_canceled_at
         self.is_active = bool(is_active)
         self.last_login_at = last_login_at
+        self.created_at = created_at
 
     @property
     def county_list(self):
@@ -2002,6 +2004,7 @@ class PublicUser:
             subscription_canceled_at=row['subscription_canceled_at'] if 'subscription_canceled_at' in row.keys() else None,
             is_active=bool(row['is_active']) if 'is_active' in row.keys() else True,
             last_login_at=row['last_login_at'] if 'last_login_at' in row.keys() else None,
+            created_at=row['created_at'] if 'created_at' in row.keys() else None,
         )
 
 
@@ -11068,6 +11071,14 @@ def public_post_detail(post_id):
     except sqlite3.OperationalError:
         # lawyer_arrest_alert_deliveries migration not yet applied to this DB.
         represented_by = None
+    is_saved = False
+    public_user = _get_public_user()
+    if public_user:
+        saved = conn.execute(
+            'SELECT 1 FROM public_user_saved_posts WHERE public_user_id = ? AND post_id = ?',
+            (public_user.id, int(post_id)),
+        ).fetchone()
+        is_saved = bool(saved)
     conn.close()
 
     public_records = [_public_record_dict(record) for record in records]
@@ -11094,6 +11105,7 @@ def public_post_detail(post_id):
         related_posts=related_posts,
         bail_ad_placements=bail_ad_placements,
         represented_by=represented_by,
+        is_saved=is_saved,
         current_year=datetime.now().year,
         canonical_url=post_canonical,
         og_image=post_og_image,
@@ -11190,6 +11202,15 @@ def public_record_detail(record_id):
     public_record = _public_record_dict(record)
     public_logs = [_public_log_dict(log) for log in logs]
     public_sibling_records = [_public_record_dict(row) for row in sibling_records]
+
+    public_user = _get_public_user()
+    is_saved = False
+    if public_user and record['post_id']:
+        saved = conn.execute(
+            'SELECT 1 FROM public_user_saved_posts WHERE public_user_id = ? AND post_id = ?',
+            (public_user.id, int(record['post_id'])),
+        ).fetchone()
+        is_saved = bool(saved)
     conn.close()
 
     paywall_allowed, paywall_counts = preview_allowed(resource_type='incident', resource_id=record_id)
@@ -11228,6 +11249,8 @@ def public_record_detail(record_id):
         current_year=datetime.now().year,
         paywall_blocked=paywall_blocked,
         paywall_counts=paywall_counts,
+        public_user=public_user,
+        is_saved=is_saved,
         parent_post_url=parent_post_url,
         parent_post_title=record['post_title'],
         jsonld_item_page=jsonld_item_page,

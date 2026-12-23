@@ -242,17 +242,22 @@
                   <svg class="mb-np-user-chip__caret" viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </button>
                 <div id="user-dropdown" class="mb-np-user-menu" role="menu" hidden>
+                  <a href="/welcome" class="mb-np-user-menu__link" role="menuitem">Your Home</a>
                   <a href="/account" class="mb-np-user-menu__link" role="menuitem">My Account</a>
+                  <a href="/account/saved" class="mb-np-user-menu__link" role="menuitem">Saved Items</a>
+                  <a href="/account/comments" class="mb-np-user-menu__link" role="menuitem">Your Comments</a>
                   <a href="/account#digest" class="mb-np-user-menu__link" role="menuitem">Email Alerts</a>
+                  <a href="/my-alerts" class="mb-np-user-menu__link" role="menuitem">Alert Profiles</a>
+                  <a href="/account/subscription" class="mb-np-user-menu__link" role="menuitem">Subscription</a>
                   <a href="/account#password-settings" class="mb-np-user-menu__link" role="menuitem">Change Password</a>
-                  <a href="/logout?next={{ request.full_path | urlencode }}" class="mb-np-user-menu__link mb-np-user-menu__link--danger" role="menuitem">Sign Out</a>
+                  <a href="/logout?next={{ request.path | urlencode }}" class="mb-np-user-menu__link mb-np-user-menu__link--danger" role="menuitem">Sign Out</a>
                 </div>
               </div>
               {% else %}
               <div class="mb-np-account mb-np-account--signed-out">
-                <a href="/login?next={{ request.full_path | urlencode }}" class="mb-np-account__link">Sign In</a>
+                <a href="/login?next={{ request.path | urlencode }}" class="mb-np-account__link">Sign In</a>
                 <span class="mb-np-account__sep" aria-hidden="true">/</span>
-                <a href="/register?next={{ request.full_path | urlencode }}" class="mb-np-account__link mb-np-account__link--cta">Create Account</a>
+                <a href="/register?next={{ request.path | urlencode }}" class="mb-np-account__link mb-np-account__link--cta">Create Account</a>
               </div>
               {% endif %}
               <div class="mb-np-masthead__est-label">Established 2026</div>
