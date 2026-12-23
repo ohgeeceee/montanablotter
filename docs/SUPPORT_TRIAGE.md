@@ -11,6 +11,11 @@ Every 5 minutes, `poll_support_imap.py` checks the support inbox for unread
 mail and:
 
 1. Leaves county blotter/roster mail alone for the existing ingestion worker.
+   This includes attachment-only messages (empty body) such as HCSO's daily
+   DOCX roster and Havre PD media logs; they are detected by sender domain +
+   PDF/DOCX attachment + blotter wording, left in INBOX (the ingestion worker
+   scans SINCE, not UNSEEN), and marked read so the poller does not rescan
+   them every five minutes.
 2. Leaves bounces and site-generated notifications alone.
 3. Classifies each remaining message into exactly one category:
    `removal_request`, `factual_correction`, `legal_threat`, `b2b_inquiry`,
@@ -21,8 +26,9 @@ mail and:
    record match.
 6. Auto-replies only to clean `general_faq` or `b2b_inquiry` messages with no
    attachments and no escalation language. Everything else is queued for Jon.
-7. Moves the message to an `INBOX.Support.*` folder so the ingestion worker
-   cannot process it as a blotter.
+7. Moves normal support mail to an `INBOX.Support.*` folder. County
+   blotter/roster mail is left in INBOX (see step 1) so the ingestion worker
+   can process it.
 
 ## Files
 

@@ -2,11 +2,16 @@
 """Poll the support@mtblotter.com inbox and triage new messages.
 
 Design notes:
-- This mailbox is separate from the county-blotter ingestion path. We claim
-  unread messages by moving them to an IMAP folder, so ``email_worker.py``
-  (which polls UNSEEN) cannot ingest the same message as a blotter.
-- Messages that look like county blotters are left untouched for the existing
-  ingestion worker.
+- This mailbox is separate from the county-blotter ingestion path. Normal
+  support mail is claimed by moving it to an IMAP folder, so
+  ``email_worker.py`` cannot re-ingest it as a blotter.
+- County blotters/rosters are left in INBOX for the existing ingestion
+  worker. That includes attachment-only messages (empty body) such as HCSO's
+  daily DOCX roster and Havre PD media logs, which the body-only heuristic
+  would miss. They are detected by sender domain + PDF/DOCX attachment +
+  blotter wording, then marked read so the poller does not rescan them every
+  five minutes. ``email_worker.py`` scans SINCE, not UNSEEN, so the messages
+  are still picked up.
 - Anything touching a removal, correction, legal threat, bug, or attachment is
   logged and escalated; only clean general FAQs and B2B notes can be
   auto-replied, and only with the strict guards in support_triage.classify().
@@ -15,6 +20,7 @@ Design notes:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import logging
@@ -244,6 +250,78 @@ def _looks_like_blotter(subject: str, sender: str, body: str, sender_email: str 
         return False
 
 
+def _has_pdf_or_docx(msg: Any) -> bool:
+    """True when the message carries at least one .pdf or .docx attachment."""
+    for part in msg.walk():
+        if part.get_content_maintype() == "multipart":
+            continue
+        filename = part.get_filename()
+        if filename and filename.lower().endswith((".pdf", ".docx")):
+            return True
+    return False
+
+
+# Hill County Sheriff's Office (hillso.org) and Havre PD (ci.havre.mt.us)
+# publish the jail rosters and media logs that the email worker ingests. Their
+# blotters are often attachment-only with an empty body (the DOCX/PDF carries
+# the data), so a body-only heuristic misses them and the support poller
+# claims them as tickets. Sender domain + attachment is the reliable signal.
+COUNTY_BLOTTER_DOMAINS = ("hillso.org", "ci.havre.mt.us")
+COUNTY_BLOTTER_MARKERS = (
+    "roster",
+    "inmate",
+    "booking",
+    "jail",
+    "detention",
+    "media log",
+    "daily log",
+    "calls for service",
+    "blotter",
+    "media",
+)
+
+
+def _looks_like_county_blotter(
+    msg: Any,
+    subject: str,
+    sender_raw: str,
+    sender_email: str = "",
+) -> bool:
+    """True when a message is a county public-safety blotter/roster.
+
+    These belong to the email worker's ingestion path, not support triage.
+    Requires a known county sender, a PDF/DOCX attachment, and a blotter-ish
+    subject or sender line. Sensitive matters (removal/correction/legal) are
+    handled by the caller via its own category check.
+    """
+    sender = (sender_email or sender_raw or "").lower()
+    if not any(domain in sender for domain in COUNTY_BLOTTER_DOMAINS):
+        return False
+    if not _has_pdf_or_docx(msg):
+        return False
+    text = f"{subject}\n{sender_raw}".lower()
+    return any(marker in text for marker in COUNTY_BLOTTER_MARKERS)
+
+
+def _looks_like_roster_attachment(
+    msg: Any,
+    subject: str,
+    sender_raw: str,
+) -> bool:
+    """True for forwarded rosters from any sender that carry a DOCX roster."""
+    text = f"{subject}\n{sender_raw}".lower()
+    if not any(
+        marker in text
+        for marker in ("roster", "inmate", "booking", "jail", "detention")
+    ):
+        return False
+    for part in msg.walk():
+        filename = part.get_filename()
+        if filename and filename.lower().endswith(".docx"):
+            return True
+    return False
+
+
 def _looks_like_threat(subject: str, body: str) -> bool:
     text = f"{subject}\n{body}".lower()
     return any(re.search(rf"\b{re.escape(term)}\b", text) for term in st._THREAT)
@@ -331,9 +409,21 @@ def _handle_raw(
 
     # County blotters belong to the existing ingestion pipeline, unless the
     # message itself is a removal/correction/legal matter with attachments.
+    # Attachment-only rosters (empty body) are detected by sender domain +
+    # attachment, because the body-only heuristic misses them.
     sensitive = category in {"removal_request", "factual_correction", "legal_threat"}
-    if _looks_like_blotter(subject, sender_raw, body, sender_email) and not sensitive:
-        log.info("Skipping blotter-looking email for support triage: %r", subject[:120])
+    blotter_like = (
+        _looks_like_blotter(subject, sender_raw, body, sender_email)
+        or _looks_like_county_blotter(msg, subject, sender_raw, sender_email)
+        or _looks_like_roster_attachment(msg, subject, sender_raw)
+    )
+    if blotter_like and not sensitive:
+        log.info("Skipping county blotter email for support triage: %r", subject[:120])
+        if not dry_run:
+            # Leave it in INBOX for email_worker.py (which scans SINCE, not
+            # UNSEEN), but stop re-scanning it every 5 minutes.
+            with contextlib.suppress(Exception):
+                mail.uid("STORE", num, "+FLAGS", "\\Seen")
         return "skipped_blotter"
 
     entities = st.extract_entities(f"{subject}\n{body}")
