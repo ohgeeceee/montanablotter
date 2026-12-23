@@ -388,7 +388,7 @@ I'd like to offer your firm direct access to our Pro tier:
   - Watchlists with status-change notifications
   - CSV and PDF exports for case files
 
-The Pro plan runs $19.99/month or $199/year - and you can start with a free 7-day trial.
+The Pro plan runs $26/month or $260/year - and you can start with a free 7-day trial.
 
 Would you like me to set up a trial for your firm? Reply to this email and I'll get you set up today.
 
@@ -419,7 +419,7 @@ I'm reaching out because bail bondsmen and agencies use our data to:
   - Track repeat offenders and case status changes
   - Find defendants who need bonding assistance faster
 
-Our Pro plan ($19.99/month or $199/year) includes:
+Our Pro plan ($26/month or $260/year) includes:
 
   - Daily email digests for every county you choose
   - Real-time alerts when someone is booked in a monitored jail
@@ -449,14 +449,14 @@ Here's what you can do today, for free:
   - Set up free daily email digests for the counties you care about
   - Follow missing persons alerts and public safety notices
 
-Upgrade to Blotter Plus ($5.99/month or $59/year) when you need:
+Upgrade to Blotter Plus ($7.99/month or $79/year) when you need:
 
   - 12 months of history instead of 7 days
   - Up to 5 counties with county, city, and agency alerts
   - 5 name or keyword watchlists
   - 10 saved searches
 
-Go Pro ($19.99/month or $199/year) for:
+Go Pro ($26/month or $260/year) for:
 
   - Unlimited counties and statewide alerts
   - Full archive access and case tracking
@@ -487,9 +487,9 @@ What's new on Montana Blotter:
 
 Your current plan: [Plan Name]
 
-If you're on Free and want more, Blotter Plus adds 12 months of history, up to 5 counties with alerts, watchlists, and saved searches for $5.99/month.
+If you're on Free and want more, Blotter Plus adds 12 months of history, up to 5 counties with alerts, watchlists, and saved searches for $7.99/month.
 
-If you want the full picture - statewide alerts, full archive, CSV exports, and case tracking - Pro is $19.99/month.
+If you want the full picture - statewide alerts, full archive, CSV exports, and case tracking - Pro is $26/month.
 
 Log in anytime: https://mtblotter.com/login
 

@@ -710,7 +710,7 @@ COUNTY_DIRECTORY = {
     'blaine': {'name': 'Blaine', 'roster_url': None, 'phone': '406-357-3260', 'has_online_roster': False},
     'broadwater': {'name': 'Broadwater', 'roster_url': 'https://www.broadwatercountysheriff.org/roster.php', 'phone': '406-266-3445', 'has_online_roster': True},
     'carbon': {'name': 'Carbon', 'roster_url': 'https://carbonmt.gov/sheriff/', 'phone': '406-446-1234', 'has_online_roster': True},
-    'carter': {'name': 'Carter', 'roster_url': 'https://cartercountysheriff.us/inmate-search', 'phone': '406-775-8741', 'has_online_roster': True},
+    'carter': {'name': 'Carter', 'roster_url': None, 'phone': '406-775-8741', 'has_online_roster': False, 'roster_note': 'No online roster. cartercountysheriff.us is Carter County, Oklahoma (Ardmore), not Carter County, Montana (Ekalaka).'},
     'cascade': {'name': 'Cascade', 'roster_url': 'https://www.cascadecountymt.gov/314/Inmate-Roster', 'phone': '406-454-6840', 'has_online_roster': True},
     'chouteau': {'name': 'Chouteau', 'roster_url': 'https://chouteaucountysheriff.com/', 'phone': '406-622-3660', 'has_online_roster': True},
     'custer': {'name': 'Custer', 'roster_url': 'https://ccmtgov-my.sharepoint.com/:b:/g/personal/jailroster_cascadecountymt_gov', 'phone': '406-874-3300', 'has_online_roster': True},
@@ -721,7 +721,7 @@ COUNTY_DIRECTORY = {
     'fergus': {'name': 'Fergus', 'roster_url': 'https://fergusmt.gov/detention-center-roster', 'phone': '406-535-3860', 'has_online_roster': True},
     'flathead': {'name': 'Flathead', 'roster_url': 'https://apps.flathead.mt.gov/jailroster/', 'phone': '406-758-5610', 'has_online_roster': True},
     'gallatin': {'name': 'Gallatin', 'roster_url': 'https://gallatin-so-mt.zuercherportal.com/#/inmates', 'phone': '406-582-2100', 'has_online_roster': True},
-    'garfield': {'name': 'Garfield', 'roster_url': 'https://www.garcosheriff.com/PDFs/current_inmates.pdf', 'phone': '406-557-2540', 'has_online_roster': True},
+    'garfield': {'name': 'Garfield', 'roster_url': None, 'phone': '406-557-2540', 'has_online_roster': False, 'roster_note': 'No online roster and no county jail. garcosheriff.com is Garfield County, Colorado (Glenwood Springs), not Garfield County, Montana (Jordan).'},
     'glacier': {'name': 'Glacier', 'roster_url': 'https://glaciercountymt.gov/category/jail-roster/', 'phone': '406-873-4600', 'has_online_roster': True},
     'golden-valley': {'name': 'Golden Valley', 'roster_url': None, 'phone': '406-568-2321', 'has_online_roster': False},
     'granite': {'name': 'Granite', 'roster_url': 'https://granitecountyjail.org/', 'phone': '406-859-3771', 'has_online_roster': True},
@@ -740,11 +740,11 @@ COUNTY_DIRECTORY = {
     'musselshell': {'name': 'Musselshell', 'roster_url': None, 'phone': '406-323-1122', 'has_online_roster': False},
     'park': {'name': 'Park', 'roster_url': 'https://www.parkcounty.org/Government-Departments/Sheriff-s-Office/Inmates-Housed/', 'phone': '406-222-4172', 'has_online_roster': True},
     'petroleum': {'name': 'Petroleum', 'roster_url': None, 'phone': '406-429-6551', 'has_online_roster': False},
-    'phillips': {'name': 'Phillips', 'roster_url': 'https://phillipscosheriff.com/inmates/', 'phone': '406-654-2020', 'has_online_roster': True},
+    'phillips': {'name': 'Phillips', 'roster_url': None, 'phone': '406-654-2020', 'has_online_roster': False, 'roster_note': 'No online roster; the jail is a 72-hour holding facility. phillipscosheriff.com is Phillips County, Kansas (Phillipsburg), not Phillips County, Montana (Malta).'},
     'pondera': {'name': 'Pondera', 'roster_url': 'https://ponderacountyjail.org/inmate-search/', 'phone': '406-271-4100', 'has_online_roster': True},
     'powder-river': {'name': 'Powder River', 'roster_url': None, 'phone': '406-436-2260', 'has_online_roster': False},
     'powell': {'name': 'Powell', 'roster_url': 'https://www.powellcountymt.gov/sheriff/page/detention-facility', 'phone': '406-846-2711', 'has_online_roster': True},
-    'prairie': {'name': 'Prairie', 'roster_url': 'https://www.myr2m.com/PrairieCoRoster/NewInmates.aspx', 'phone': '406-635-5738', 'has_online_roster': True},
+    'prairie': {'name': 'Prairie', 'roster_url': None, 'phone': '406-635-5738', 'has_online_roster': False, 'roster_note': 'No online roster. myr2m.com/PrairieCoRoster is Prairie County, Arkansas (De Valls Bluff), not Prairie County, Montana (Terry).'},
     'ravalli': {'name': 'Ravalli', 'roster_url': 'https://ravallicounty.gov/239/Adult-Detention-Center', 'phone': '406-375-4060', 'has_online_roster': True},
     'richland': {'name': 'Richland', 'roster_url': None, 'phone': '406-433-2919', 'has_online_roster': False},
     'roosevelt': {'name': 'Roosevelt', 'roster_url': 'https://www.rooseveltcountymt.gov/sheriff-coroner/', 'phone': '406-653-6230', 'has_online_roster': True},
@@ -3017,10 +3017,10 @@ def _apply_subscription_stripe_event(conn, event):
     data_object = (event.get('data') or {}).get('object') or {}
     metadata = data_object.get('metadata') or {}
     plan = (metadata.get('plan') or '').strip().lower()
-    # Backward compat: map legacy plan names to new tiers
-    if plan == 'warrant_access':
-        plan = 'plus'
-    elif plan == 'insider':
+    # Backward compat: map legacy plan names to new tiers.
+    # warrant_access is NOT remapped (owner decision 2026-11-19): it is a
+    # standalone warrants-only add-on plan and is stored as-is.
+    if plan == 'insider':
         plan = 'plus'
     elif plan == 'professional':
         plan = 'pro'
@@ -3037,7 +3037,7 @@ def _apply_subscription_stripe_event(conn, event):
     if event_type in {'checkout.session.completed', 'checkout.session.async_payment_succeeded'}:
         subscription_id = (data_object.get('subscription') or '').strip()
         customer_id = (data_object.get('customer') or '').strip()
-        if public_user_id.isdigit() and plan in {'plus', 'pro'}:
+        if public_user_id.isdigit() and plan in {'plus', 'pro', 'warrant_access'}:
             conn.execute(
                 '''
                 UPDATE public_users
@@ -11292,6 +11292,16 @@ def public_record_source(record_id):
     if not record or record['post_id'] is None:
         return render_template('404.html'), 404
 
+    # Paywall: source PDFs are the pre-redaction originals — full-detail
+    # content. Enforce the same preview gate as /record/<id> and bounce
+    # exhausted viewers to the gated record page (audit 2026-11-19, bypass H2).
+    paywall_allowed, _paywall_counts = preview_allowed(
+        resource_type='source_pdf', resource_id=record_id,
+    )
+    if not paywall_allowed:
+        flash('You have reached your free preview limit. Subscribe for full access.', 'info')
+        return redirect(f'/record/{record_id}')
+
     record_title = record['incident_type'] or record['incident'] or 'Incident Record'
     pdf_url = f"/uploads/{source_pdf_name}" if source_pdf_name else None
     return render_template(
@@ -11645,7 +11655,7 @@ def _jail_booking_map_counties(conn):
         FROM jail_booking_sources s
         ORDER BY s.county_name ASC
         '''
-    ).fetchall()
+    )
     source_by_slug = {
         row['county_slug']: row
         for row in source_rows
@@ -11658,17 +11668,33 @@ def _jail_booking_map_counties(conn):
         current_count = int(source['current_count'] or 0) if source else 0
         new_24h_count = int(source['new_24h_count'] or 0) if source else 0
         last_success = _coerce_jail_booking_datetime(source['last_success_at']) if source else None
+        is_enabled = bool(source and source['is_enabled'])
         is_fresh = bool(last_success and timedelta(0) <= (now - last_success) <= timedelta(days=3))
-        is_available = bool(source and is_fresh)
-        if is_available and new_24h_count:
+        recently_active = bool(last_success and timedelta(0) <= (now - last_success) <= timedelta(days=7))
+        is_available = False
+        if not is_enabled:
+            # A disabled roster source can still be the home of a current,
+            # recently refreshed list (Hill's DOCX email pipeline, Lincoln's
+            # portal snapshot). Show those as live instead of hiding inmates.
+            if current_count > 0 and recently_active:
+                state = 'live-archive'
+                status_label = f'{current_count} currently listed · archive/email'
+                is_available = True
+            else:
+                state = 'unavailable'
+                status_label = 'Source disabled'
+        elif is_fresh and new_24h_count:
             state = 'recent'
             status_label = f'{new_24h_count} added in 24 hours'
-        elif is_available and current_count:
+            is_available = True
+        elif is_fresh and current_count:
             state = 'live'
             status_label = f'{current_count} currently listed'
-        elif is_available:
+            is_available = True
+        elif is_fresh:
             state = 'live-empty'
             status_label = 'Feed current; no active listings'
+            is_available = True
         elif source and last_success:
             state = 'stale'
             status_label = 'Feed needs an update'
@@ -11683,6 +11709,8 @@ def _jail_booking_map_counties(conn):
             'state': state,
             'status_label': status_label,
             'is_available': is_available,
+            'is_enabled': is_enabled,
+            'latest_error': (source['latest_error'] if source else '') or '',
             'href': f'/jail-bookings/{slug}?status=current' if is_available else None,
         })
     return sorted(counties, key=lambda item: item['name'])
@@ -11891,6 +11919,14 @@ def _jail_booking_public_context(
 
     map_counties = _jail_booking_map_counties(conn)
     available_map_counties = [row for row in map_counties if row['is_available']]
+    coverage_summary = {
+        'total': len(map_counties),
+        'live': sum(1 for row in map_counties if row['state'] in {'live', 'live-empty', 'recent', 'live-archive'}),
+        'current': sum(int(row['current_count']) for row in map_counties),
+        'new_24h': sum(int(row['new_24h_count']) for row in map_counties),
+        'stale': sum(1 for row in map_counties if row['state'] == 'stale'),
+        'unavailable': sum(1 for row in map_counties if row['state'] == 'unavailable'),
+    }
     tracked_counties = 1 if county_page and selected_source else len(available_map_counties)
     recent_runs = _jail_booking_recent_runs(conn, county_filter)
     suppression_index = _load_suppression_index(conn)
@@ -11957,8 +11993,11 @@ def _jail_booking_public_context(
             'tracked_counties': tracked_counties,
             'current_bookings': current_count,
             'new_24h': new_24h_count,
+            'live_counties': coverage_summary['live'],
+            'coverage': coverage_summary,
             'featured_sources': len([row for row in sources if row['county_slug'] in MAJOR_JAIL_BOOKING_COUNTIES]),
         },
+        'coverage_summary': coverage_summary,
     }
 
 
@@ -16243,15 +16282,10 @@ def my_alerts():
     return render_template('alert_profiles.html')
 
 
-@app.route('/pricing')
-def pricing_page():
-    keys = _stripe_keys()
-    return render_template(
-        'pricing.html',
-        stripe_publishable_key=keys['publishable_key'],
-        monthly_subscription_link=_monthly_subscription_link(),
-        current_year=datetime.now().year,
-    )
+# NOTE: /pricing is served by blueprints/bail_bond_ads.py::pricing_page —
+# blueprints register before app.py routes, so a shadowed duplicate
+# @app.route('/pricing') here (removed 2026-11-19, paywall audit) never ran.
+# Do not re-add it; edit the blueprint version.
 
 
 # ---------------------------------------------------------------------------

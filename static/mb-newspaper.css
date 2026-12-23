@@ -250,7 +250,25 @@ article.mb-newspaper {
   margin-top: 2px;
 }
 
-/* ---- Secondary nav: top-of-paper row of section links ---- */
+/* ---- County directory: compact cards with an expandable description ---- */
+.county-filter-input {
+  width: 100%;
+  max-width: 28rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  color: #0f172a;
+  background: #fff;
+}
+.county-filter-input:focus {
+  outline: 2px solid #96261f;
+  outline-offset: 1px;
+  border-color: #96261f;
+}
+.county-card[hidden] {
+  display: none;
+}
 .mb-np-nav {
   display: flex;
   flex-wrap: wrap;
@@ -1428,4 +1446,54 @@ article.mb-newspaper.mb-newspaper--dark-inset > .grid {
   .mb-np-user-chip { padding: 3px 8px 3px 3px; }
   .mb-np-user-chip__avatar { width: 24px; height: 24px; font-size: 13px; }
   .mb-np-user-menu { right: -8px; min-width: 180px; }
+}
+
+/* The desktop masthead is a three-column newspaper lockup. On a phone the
+   fixed account column plus the oversized title force the page to a 680px
+   layout viewport. Stack the title full-width and let the nav groups wrap.
+   Kept last so it overrides the base .mb-np-nav/.mb-np-masthead rules. */
+@media (max-width: 720px) {
+  .mb-np-masthead {
+    grid-template-columns: auto 1fr;
+    gap: 10px 14px;
+    padding: 16px 0 12px;
+  }
+  .mb-np-masthead__emblem {
+    width: 48px;
+    height: 48px;
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .mb-np-masthead__est {
+    grid-row: 1;
+    grid-column: 2;
+    padding-right: 0;
+    font-size: 9px;
+  }
+  .mb-np-masthead__center {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .mb-np-masthead__title {
+    font-size: clamp(32px, 10vw, 46px);
+  }
+  .mb-np-masthead__tag {
+    font-size: 11px;
+    max-width: none;
+  }
+  .mb-np-stamp {
+    display: none;
+  }
+  .mb-np-nav {
+    gap: 4px;
+    font-size: 10px;
+  }
+  .mb-np-nav__group {
+    flex: 1 1 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .mb-np-nav a {
+    padding: 4px 8px;
+  }
 }

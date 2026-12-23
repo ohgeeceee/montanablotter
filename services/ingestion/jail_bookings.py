@@ -80,14 +80,16 @@ SUPPORTED_ADAPTERS = {"beaverhead", "big-horn", "broadwater", "cascade", "carbon
 # Tier-1 counties (no prior roster source) served by the tolerant generic
 # Montana inmate fetcher. Each still needs a seeded jail_booking_sources row.
 GENERIC_MT_COUNTIES = {
-    "blaine", "carter", "daniels", "deer-lodge", "garfield", "golden-valley",
+    "blaine", "daniels", "deer-lodge", "golden-valley",
     "judith-basin", "liberty", "mccone", "musselshell", "petroleum",
-    "powder-river", "prairie", "richland", "sheridan", "sweet-grass", "teton",
+    "powder-river", "richland", "sheridan", "sweet-grass", "teton",
     "toole", "treasure", "wibaux",
     # Former "not implemented" stub adapters — now routed through the tolerant
     # generic parser so they attempt fetch (and gracefully return empty when the
     # source page has no roster data) instead of hard-failing.
-    "mineral", "granite", "powell", "pondera", "phillips", "dawson",
+    # phillips is intentionally absent: its registered domain is Phillips County,
+    # Kansas, so it is blocked in WRONG_STATE_SOURCES.
+    "mineral", "granite", "powell", "pondera", "dawson",
 }
 # Merge into the supported set so the orchestrator dispatches them.
 SUPPORTED_ADAPTERS = SUPPORTED_ADAPTERS | GENERIC_MT_COUNTIES
@@ -95,6 +97,62 @@ SUPPORTED_ADAPTERS = SUPPORTED_ADAPTERS | GENERIC_MT_COUNTIES
 SKIPPED_SOURCES = {
     "broadwater": "Site times out from ingest machine (TCP connect to 34.94.199.155:443 fails; both HTTP and HTTPS). Parser ready — re-enable when network path recovers.",
 }
+
+# Same-named counties in other states whose obvious domains get registered
+# under a Montana slug. Any source matching one of these is refused, disabled,
+# and never fetched. Verified 2026-12-23 against the live pages (state, seat,
+# ZIP and area code all disagree with Montana).
+WRONG_STATE_SOURCES = {
+    "garfield": {
+        "domain": "garcosheriff.com",
+        "reason": "garcosheriff.com is Garfield County, COLORADO (Glenwood Springs, CO 81601), not Garfield County, Montana (Jordan). Montana has no county jail and no online roster.",
+    },
+    "carter": {
+        "domain": "cartercountysheriff.us",
+        "reason": "cartercountysheriff.us is Carter County, OKLAHOMA (Ardmore, OK 73401), not Carter County, Montana (Ekalaka).",
+    },
+    "prairie": {
+        "domain": "myr2m.com",
+        "reason": "myr2m.com/PrairieCoRoster is Prairie County, ARKANSAS (De Valls Bluff, AR 72526), not Prairie County, Montana (Terry).",
+    },
+    "phillips": {
+        "domain": "phillipscosheriff.com",
+        "reason": "phillipscosheriff.com is Phillips County, KANSAS (Phillipsburg, KS 67460), not Phillips County, Montana (Malta).",
+    },
+}
+
+
+def _wrong_state_reason(source: sqlite3.Row | None) -> str | None:
+    """Return a refusal reason when a source is a known out-of-state county."""
+    if source is None:
+        return None
+    slug = source["county_slug"]
+    meta = WRONG_STATE_SOURCES.get(slug)
+    if meta is None:
+        return None
+    host = (urlparse(source["roster_url"] or "").hostname or "").lower()
+    if meta["domain"] in host:
+        return f"Wrong-state source {slug}: {meta['reason']}"
+    # The slug is blocked even if the row was repointed somewhere else: never
+    # guess that a new domain is the Montana county.
+    return f"Blocked wrong-state source slug {slug!r}; expected domain {meta['domain']}."
+
+
+def _disable_wrong_state_sources(conn: sqlite3.Connection) -> dict[str, str]:
+    """Disable any source row that resolves to a known out-of-state county."""
+    disabled: dict[str, str] = {}
+    for row in conn.execute("SELECT * FROM jail_booking_sources").fetchall():
+        reason = _wrong_state_reason(row)
+        if not reason:
+            continue
+        conn.execute(
+            """UPDATE jail_booking_sources
+               SET is_enabled = 0, latest_error = ?, updated_at = datetime('now')
+               WHERE county_slug = ?""",
+            (reason, row["county_slug"]),
+        )
+        disabled[row["county_slug"]] = reason
+    return disabled
 
 ZUERCHER_COUNTIES = frozenset({
     "jefferson", "ravalli", "madison", "carbon",
@@ -1971,6 +2029,11 @@ def _run_source(
 ) -> tuple[SyncStats, str]:
     county_slug = source["county_slug"]
     roster_url = (source["roster_url"] or "").strip()
+    wrong_state = _wrong_state_reason(source)
+    if wrong_state:
+        _record_run(conn, source_id=source["id"], run_type="scheduled", status="skipped", notes=wrong_state)
+        _mark_source_checked(conn, source["id"], success=False, notes=wrong_state, latest_error=wrong_state)
+        return SyncStats(), "skipped"
     if county_slug == "hill":
         note = "Hill County is ingested from the Havre email DOCX pipeline, not the scheduled roster fetcher."
         _record_run(conn, source_id=source["id"], run_type="scheduled", status="skipped", notes=note)
@@ -2126,6 +2189,9 @@ def ingest_jail_bookings(*, county_slug: str = "", dry_run: bool = False) -> dic
     def _load_sources(conn: sqlite3.Connection) -> list[sqlite3.Row]:
         with timed_db_transaction("ingest_jail_bookings_setup"):
             _ensure_tracked_sources(conn)
+            disabled = _disable_wrong_state_sources(conn)
+            if disabled:
+                logger.warning("Disabled wrong-state jail sources: %s", sorted(disabled))
             if county_slug:
                 rows = conn.execute(
                     '''
@@ -2154,6 +2220,10 @@ def ingest_jail_bookings(*, county_slug: str = "", dry_run: bool = False) -> dic
         for source in sources:
             county_slug = source["county_slug"]
             roster_url = (source["roster_url"] or "").strip()
+            reason = _wrong_state_reason(source)
+            if reason:
+                prefetched[county_slug] = (None, ("blocked_wrong_state", reason))
+                continue
             if county_slug == "hill" or county_slug in SKIPPED_SOURCES or county_slug not in SUPPORTED_ADAPTERS:
                 prefetched[county_slug] = (None, None)
                 continue

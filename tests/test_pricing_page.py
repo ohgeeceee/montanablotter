@@ -43,6 +43,20 @@ class PricingPageTests(unittest.TestCase):
         self.assertEqual(html.count('interval%3Dmonthly'), 2)
         self.assertIn('/login?next=/pricing', html)
 
+    def test_plans_redirects_to_canonical_pricing(self) -> None:
+        client = app_module.app.test_client()
+        response = client.get('/plans', follow_redirects=False)
+        self.assertEqual(response.status_code, 301)
+        self.assertEqual(response.headers['Location'], '/pricing')
+
+    def test_pricing_page_uses_current_tier_prices(self) -> None:
+        client = app_module.app.test_client()
+        html = client.get('/pricing').get_data(as_text=True)
+        self.assertIn('>$7.99<', html)
+        self.assertIn('>$26<', html)
+        self.assertNotIn('$19.99', html)
+        self.assertNotIn('$5.99', html)
+
 
 if __name__ == '__main__':
     unittest.main()

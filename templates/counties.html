@@ -51,9 +51,19 @@
 
 {% block content %}
 <div class="public-section">
-    <div class="public-card-grid public-card-grid--2">
+    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <p class="public-card__eyebrow">Browse</p>
+            <h2 class="mt-1 text-2xl font-black text-slate-900">All 56 Montana counties</h2>
+        </div>
+        <div class="w-full sm:w-auto">
+            <label for="county-filter" class="sr-only">Filter counties</label>
+            <input id="county-filter" type="search" placeholder="Filter by county, city, or report…" class="county-filter-input">
+        </div>
+    </div>
+    <div id="county-cards" class="public-card-grid public-card-grid--2">
         {% for county in counties %}
-        <article class="public-card public-card--lift">
+        <article class="public-card public-card--lift county-card">
             <div class="public-card__body">
             <div class="flex items-start justify-between gap-4">
                 <div>
@@ -86,7 +96,10 @@
                 </div>
             </div>
 
-            <p class="mt-5 text-sm leading-6 text-slate-600">{{ county.description }}</p>
+            <details class="mt-5 text-sm leading-6 text-slate-600">
+                <summary class="cursor-pointer font-black text-slate-900">About {{ county.name }} County</summary>
+                <p class="mt-2">{{ county.description }}</p>
+            </details>
 
             {% if county.county_cities %}
             <div class="mt-5">
@@ -119,5 +132,25 @@
         </article>
         {% endfor %}
     </div>
+    <p id="county-empty" class="hidden py-10 text-center text-sm font-semibold text-slate-500">No counties match that filter.</p>
+    <script>
+      (function () {
+        var input = document.getElementById('county-filter');
+        var empty = document.getElementById('county-empty');
+        if (!input || !empty) return;
+        var cards = Array.prototype.slice.call(document.querySelectorAll('#county-cards article.county-card'));
+        function apply() {
+          var q = input.value.trim().toLowerCase();
+          var visible = 0;
+          cards.forEach(function (card) {
+            var show = !q || (card.innerText || '').toLowerCase().indexOf(q) !== -1;
+            card.hidden = !show;
+            if (show) visible += 1;
+          });
+          empty.classList.toggle('hidden', visible !== 0);
+        }
+        input.addEventListener('input', apply);
+      })();
+    </script>
 </div>
 {% endblock %}

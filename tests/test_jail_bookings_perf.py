@@ -134,7 +134,7 @@ class JailBookingsPerfTests(unittest.TestCase):
         self.assertEqual(len(data["bookings"]), 150)  # page limit unchanged
         self.assertEqual(data["summary"]["current_bookings"], 291)  # 249+3 yellow, 39 cascade
         self.assertEqual(set(data["filters"]), {"county", "status", "q"})
-        self.assertEqual(set(data["summary"]), {"tracked_counties", "current_bookings", "new_24h", "featured_sources"})
+        self.assertEqual(set(data["summary"]), {"tracked_counties", "current_bookings", "new_24h", "featured_sources", "live_counties", "coverage"})
 
         yellow = self._api("?county=yellowstone")
         self.assertTrue(all(r["county_slug"] == "yellowstone" for r in yellow["bookings"]))

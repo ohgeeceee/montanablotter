@@ -70,23 +70,20 @@ class SubscriptionCheckoutRedirectTests(unittest.TestCase):
             os.unlink(self.db_path)
 
     def test_subscription_checkout_redirects_with_dict_session(self):
-        fake_session = {
-            'id': 'cs_test_subscription',
-            'url': 'https://checkout.stripe.com/c/pay/test_subscription',
-        }
-
+        # /checkout/subscription was retired 2026-11-19: it sold the old
+        # Insider/Professional tiers at pre-August prices via inline
+        # price_data. It now redirects onto the current tier checkout.
         with self.client.session_transaction() as session_:
             session_['public_user_id'] = 11
 
-        with patch('blueprints.payments.stripe.checkout.Session.create', return_value=fake_session):
-            response = self.client.post(
-                '/checkout/subscription',
-                data={'plan': 'insider', 'interval': 'monthly'},
-                follow_redirects=False,
-            )
+        response = self.client.post(
+            '/checkout/subscription',
+            data={'plan': 'insider', 'interval': 'monthly'},
+            follow_redirects=False,
+        )
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers['Location'], fake_session['url'])
+        self.assertEqual(response.headers['Location'], '/checkout/plus?interval=monthly')
 
 
 class WatchdogCheckoutRedirectTests(unittest.TestCase):

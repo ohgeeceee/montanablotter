@@ -61,12 +61,14 @@
       <h1 class="mt-4 text-4xl font-black tracking-tight">{{ hero_title|default("Montana jail bookings by county") }}</h1>
       <p class="mt-4 max-w-2xl text-sm leading-7 text-slate-300">
         {{ hero_description|default("Choose a county on the map, review its recent and current bookings, then open an individual record for more information. A booking is not proof of guilt.") }}
+        The coverage table below shows exactly which counties have a live roster and which do not.
       </p>
     </div>
     <div class="mt-8 grid gap-4 sm:grid-cols-3">
       <div class="rounded-2xl border border-white/10 bg-white/5 px-5 py-4">
-        <p class="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Counties With Fresh Feeds</p>
-        <p class="mt-2 text-3xl font-black">{{ summary.tracked_counties }}</p>
+        <p class="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Counties With Live Rosters</p>
+        <p class="mt-2 text-3xl font-black">{{ summary.live_counties }}<span class="text-base font-bold text-slate-400"> / 56</span></p>
+        <p class="mt-1 text-[11px] leading-4 text-slate-400">{{ summary.coverage.unavailable }} without a current feed</p>
       </div>
       <div class="rounded-2xl border border-white/10 bg-white/5 px-5 py-4">
         <p class="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Current Listings</p>
@@ -238,6 +240,77 @@
       </div>
     </aside>
   </div>
+
+  <section id="coverage" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="coverage-heading">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <p class="text-[11px] font-black uppercase tracking-[0.16em] text-orange-600">Coverage</p>
+        <h2 id="coverage-heading" class="mt-2 text-2xl font-black text-slate-900">All 56 Montana counties</h2>
+      </div>
+      <p class="max-w-xl text-sm leading-6 text-slate-600">
+        {{ coverage_summary.live }} with a live roster, {{ coverage_summary.current }} current listings,
+        and {{ coverage_summary.unavailable }} with no feed right now. A county can be tracked and still have no active listings.
+      </p>
+    </div>
+    <div class="mt-4">
+      <label for="coverage-search" class="block text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">Filter counties</label>
+      <input id="coverage-search" type="search" placeholder="Name, status, or county…"
+             class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-800 sm:max-w-md">
+    </div>
+    <div class="mt-3 max-h-[28rem] overflow-auto rounded-xl border border-slate-200">
+      <table class="min-w-full text-sm">
+        <thead class="sticky top-0 z-10 bg-slate-50 text-left text-[11px] font-black uppercase tracking-[0.12em] text-slate-500">
+          <tr>
+            <th class="px-4 py-3">County</th>
+            <th class="px-4 py-3">Status</th>
+            <th class="px-4 py-3 text-right">Current</th>
+            <th class="px-4 py-3 text-right">Open</th>
+          </tr>
+        </thead>
+        <tbody id="coverage-rows">
+          {% for county in map_counties %}
+          {% set live = county.state in ['live', 'live-empty', 'recent', 'live-archive'] %}
+          {% set stale = county.state == 'stale' %}
+          <tr data-search="{{ (county.name ~ ' ' ~ county.state ~ ' ' ~ county.status_label)|lower }}"
+              class="border-t border-slate-100 first:border-t-0 hover:bg-slate-50">
+            <td class="px-4 py-2.5 font-black text-slate-900">{{ county.name }} County</td>
+            <td class="px-4 py-2.5">
+              <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-black {% if live %}bg-emerald-100 text-emerald-800{% elif stale %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-600{% endif %}">{{ county.status_label }}</span>
+            </td>
+            <td class="px-4 py-2.5 text-right font-bold tabular-nums text-slate-700">{{ county.current_count }}</td>
+            <td class="px-4 py-2.5 text-right">
+              {% if county.href %}
+              <a href="{{ county.href }}" class="font-black text-blue-700 hover:underline">Open</a>
+              {% else %}
+              <span class="text-xs font-semibold text-slate-400">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p id="coverage-empty" class="mt-3 hidden text-center text-sm font-semibold text-slate-500">No counties match that filter.</p>
+    <script>
+      (function () {
+        var input = document.getElementById('coverage-search');
+        var empty = document.getElementById('coverage-empty');
+        if (!input || !empty) return;
+        var rows = Array.prototype.slice.call(document.querySelectorAll('#coverage-rows tr'));
+        function apply() {
+          var q = input.value.trim().toLowerCase();
+          var visible = 0;
+          rows.forEach(function (row) {
+            var show = !q || (row.getAttribute('data-search') || '').indexOf(q) !== -1;
+            row.classList.toggle('hidden', !show);
+            if (show) visible += 1;
+          });
+          empty.classList.toggle('hidden', visible !== 0);
+        }
+        input.addEventListener('input', apply);
+      })();
+    </script>
+  </section>
 </div>
 {{ render_bail_tracking_script() }}
 {% endblock %}
