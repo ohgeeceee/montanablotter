@@ -11901,7 +11901,7 @@ def _jail_booking_public_context(
         ORDER BY datetime(COALESCE(jb.booking_at, jb.first_seen_at, jb.created_at)) DESC, jb.id DESC
         LIMIT 51 OFFSET ?
         ''',
-        params + [50, offset],
+        params + [offset],
     ).fetchall()
     has_more = len(rows) > 50
     rows = rows[:50]
