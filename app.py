@@ -13049,7 +13049,18 @@ def _ensure_county_shells():
 _ensure_county_shells()
 
 
-LANDING_COUNTIES = {'yellowstone', 'missoula', 'flathead'}
+LANDING_COUNTIES = {
+    'yellowstone',
+    'missoula',
+    'flathead',
+    'gallatin',
+    'cascade',
+    'hill',
+    'lincoln',
+    'lewis-and-clark',
+    'silver-bow',
+    'ravalli',
+}
 _LANDING_UTM_KEYS = ('utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term')
 
 
@@ -13118,6 +13129,68 @@ def county_landing_page(slug):
             ''',
             (county['name'],),
         ).fetchall()
+
+        # Attribute logged-in readers to the first campaign that reached them.
+        # Only fill empty attribution fields so a later campaign cannot overwrite
+        # the original acquisition source.
+        user_id = session.get('public_user_id')
+        if user_id and any(utm_params.values()):
+            try:
+                conn.execute(
+                    '''
+                    UPDATE public_users
+                    SET utm_source = COALESCE(NULLIF(utm_source, ''), ?),
+                        utm_medium = COALESCE(NULLIF(utm_medium, ''), ?),
+                        utm_campaign = COALESCE(NULLIF(utm_campaign, ''), ?),
+                        utm_content = COALESCE(NULLIF(utm_content, ''), ?),
+                        utm_term = COALESCE(NULLIF(utm_term, ''), ?),
+                        landing_slug = COALESCE(NULLIF(landing_slug, ''), ?)
+                    WHERE id = ? AND (utm_source IS NULL OR utm_source = '')
+                    ''',
+                    (
+                        utm_params['utm_source'],
+                        utm_params['utm_medium'],
+                        utm_params['utm_campaign'],
+                        utm_params['utm_content'],
+                        utm_params['utm_term'],
+                        slug,
+                        user_id,
+                    ),
+                )
+                conn.commit()
+            except sqlite3.Error:
+                conn.rollback()
+                current_app.logger.warning(
+                    'Could not attach landing UTMs to public_user %s', user_id
+                )
+
+        # Lightweight landing-page telemetry for campaign optimization. This is
+        # deliberately cheap: one indexed insert per page view, with a hashed IP
+        # rather than a raw address.
+        try:
+            conn.execute(
+                '''
+                INSERT INTO landing_page_views (
+                    landing_slug, utm_source, utm_medium, utm_campaign,
+                    utm_content, utm_term, referrer, user_agent, ip_hash
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''',
+                (
+                    slug,
+                    utm_params['utm_source'],
+                    utm_params['utm_medium'],
+                    utm_params['utm_campaign'],
+                    utm_params['utm_content'],
+                    utm_params['utm_term'],
+                    (request.referrer or '')[:500],
+                    (request.user_agent.string or '')[:300],
+                    hashlib.sha256((_client_ip() or '').encode()).hexdigest()[:16],
+                ),
+            )
+            conn.commit()
+        except sqlite3.Error:
+            conn.rollback()
+            current_app.logger.warning('Could not record landing page view for %s', slug)
     finally:
         conn.close()
 

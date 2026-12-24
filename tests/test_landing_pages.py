@@ -4,6 +4,8 @@ import sqlite3
 import tempfile
 import unittest
 
+import bcrypt
+
 import app as app_module
 import config
 import init_db
@@ -40,8 +42,9 @@ class LandingPageTests(unittest.TestCase):
         finally:
             conn.close()
 
-    def test_priority_landing_pages_render(self) -> None:
-        for slug in ('yellowstone', 'missoula', 'flathead'):
+    def test_configured_landing_pages_render(self) -> None:
+        self.assertEqual(len(app_module.LANDING_COUNTIES), 10)
+        for slug in sorted(app_module.LANDING_COUNTIES):
             with self.subTest(county=slug):
                 response = self.client.get(f'/landing/{slug}')
                 self.assertEqual(response.status_code, 200)
@@ -49,6 +52,83 @@ class LandingPageTests(unittest.TestCase):
                 self.assertIn('Create a free account', body)
                 self.assertIn('County snapshot', body)
                 self.assertIn('/county/', body)
+
+    def test_landing_page_records_view(self) -> None:
+        response = self.client.get(
+            '/landing/yellowstone'
+            '?utm_source=google&utm_medium=cpc&utm_campaign=test_campaign'
+            '&utm_content=yellowstone_billings&utm_term=jail+roster'
+        )
+        self.assertEqual(response.status_code, 200)
+        row = self._query(
+            'SELECT landing_slug, utm_source, utm_medium, utm_campaign, utm_content, utm_term '
+            'FROM landing_page_views ORDER BY id DESC LIMIT 1'
+        )
+        self.assertIsNotNone(row)
+        self.assertEqual(row['landing_slug'], 'yellowstone')
+        self.assertEqual(row['utm_source'], 'google')
+        self.assertEqual(row['utm_medium'], 'cpc')
+        self.assertEqual(row['utm_campaign'], 'test_campaign')
+        self.assertEqual(row['utm_content'], 'yellowstone_billings')
+        self.assertEqual(row['utm_term'], 'jail roster')
+
+    def test_logged_in_user_captures_landing_utms(self) -> None:
+        response = self.client.post(
+            '/register',
+            data={
+                'display_name': 'Returning User',
+                'email': 'returning-user@example.com',
+                'password': 'SuperSecret1!',
+                'confirm_password': 'SuperSecret1!',
+                'next': '/welcome',
+            },
+            follow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 302)
+
+        landing = self.client.get(
+            '/landing/missoula'
+            '?utm_source=meta&utm_medium=paidsocial&utm_campaign=test_campaign'
+            '&utm_content=missoula&utm_term=roster'
+        )
+        self.assertEqual(landing.status_code, 200)
+        row = self._query(
+            'SELECT utm_source, utm_medium, utm_campaign, utm_content, utm_term, landing_slug '
+            'FROM public_users WHERE email = ?',
+            ('returning-user@example.com',),
+        )
+        self.assertIsNotNone(row)
+        self.assertEqual(row['utm_source'], 'meta')
+        self.assertEqual(row['utm_medium'], 'paidsocial')
+        self.assertEqual(row['utm_campaign'], 'test_campaign')
+        self.assertEqual(row['utm_content'], 'missoula')
+        self.assertEqual(row['utm_term'], 'roster')
+        self.assertEqual(row['landing_slug'], 'missoula')
+
+    def test_admin_landing_conversions_renders_for_super_admin(self) -> None:
+        response = self.client.get('/admin/operations/landing-conversions')
+        self.assertEqual(response.status_code, 302)
+
+        password_hash = bcrypt.hashpw(b'AdminPass1!', bcrypt.gensalt()).decode('utf-8')
+        conn = sqlite3.connect(self.db_path)
+        try:
+            cursor = conn.execute(
+                'INSERT INTO users (username, password, email, role, is_active) '
+                "VALUES (?, ?, ?, 'super_admin', 1)",
+                ('landing-admin', password_hash, 'landing-admin@example.com'),
+            )
+            user_id = cursor.lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+
+        with self.client.session_transaction() as sess:
+            sess['_user_id'] = str(user_id)
+            sess['_fresh'] = True
+
+        response = self.client.get('/admin/operations/landing-conversions')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Landing Conversions', response.get_data(as_text=True))
 
     def test_unknown_landing_page_returns_404(self) -> None:
         response = self.client.get('/landing/not-a-county')

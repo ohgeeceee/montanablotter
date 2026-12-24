@@ -182,6 +182,30 @@ def ensure_public_engagement_schema(conn: sqlite3.Connection) -> None:
 
     cursor.execute(
         '''
+        CREATE TABLE IF NOT EXISTS landing_page_views (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            landing_slug TEXT NOT NULL,
+            utm_source TEXT DEFAULT '',
+            utm_medium TEXT DEFAULT '',
+            utm_campaign TEXT DEFAULT '',
+            utm_content TEXT DEFAULT '',
+            utm_term TEXT DEFAULT '',
+            referrer TEXT DEFAULT '',
+            user_agent TEXT DEFAULT '',
+            ip_hash TEXT,
+            created_at TEXT DEFAULT (datetime('now'))
+        )
+        '''
+    )
+    cursor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_landing_page_views_slug ON landing_page_views(landing_slug)'
+    )
+    cursor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_landing_page_views_created ON landing_page_views(created_at)'
+    )
+
+    cursor.execute(
+        '''
         CREATE TABLE IF NOT EXISTS public_comments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             public_user_id INTEGER NOT NULL,

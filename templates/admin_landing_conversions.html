@@ -1,0 +1,149 @@
+{% extends "admin_base.html" %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+            <p class="text-[11px] uppercase tracking-[0.18em] font-black text-blue-600">Operations / Marketing</p>
+            <h1 class="text-3xl font-black text-slate-900 mt-2">Landing Conversions</h1>
+            <p class="text-sm text-slate-500 mt-2">
+                Views on the county campaign pages and first-touch signup attribution captured at /register.
+            </p>
+        </div>
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+                <p class="text-[10px] uppercase tracking-[0.14em] font-black text-slate-500">Landing views</p>
+                <p class="text-2xl font-black text-slate-900 mt-1">{{ total_views }}</p>
+            </div>
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                <p class="text-[10px] uppercase tracking-[0.14em] font-black text-emerald-700">Attributed signups</p>
+                <p class="text-2xl font-black text-emerald-950 mt-1">{{ total_signups }}</p>
+            </div>
+            <div class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3">
+                <p class="text-[10px] uppercase tracking-[0.14em] font-black text-sky-700">Signup / view</p>
+                <p class="text-2xl font-black text-sky-950 mt-1">{{ "%.2f"|format(conversion_rate * 100) }}%</p>
+            </div>
+            <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                <p class="text-[10px] uppercase tracking-[0.14em] font-black text-amber-700">Pages tracked</p>
+                <p class="text-2xl font-black text-amber-950 mt-1">{{ views_rows|length }}</p>
+            </div>
+        </div>
+    </div>
+
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-lg font-black text-slate-900">Views by campaign</h2>
+            <p class="text-sm text-slate-500 mt-1">
+                Grouped by landing page and UTM combination. “(direct)” means the query string did not supply that value.
+            </p>
+        </div>
+        {% if views_rows %}
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-[0.12em] text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3 font-black">Landing</th>
+                        <th class="px-4 py-3 font-black">Source</th>
+                        <th class="px-4 py-3 font-black">Medium</th>
+                        <th class="px-4 py-3 font-black">Campaign</th>
+                        <th class="px-4 py-3 font-black">Content</th>
+                        <th class="px-4 py-3 font-black">Views</th>
+                        <th class="px-4 py-3 font-black">Unique IPs</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                {% for row in views_rows %}
+                    <tr>
+                        <td class="px-4 py-3 font-semibold text-slate-900">{{ row['landing_slug'] }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row['utm_source'] }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row['utm_medium'] }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row['utm_campaign'] }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row['utm_content'] }}</td>
+                        <td class="px-4 py-3 font-black text-slate-900">{{ row['views'] }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row['unique_visitors'] }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-8 text-center text-sm text-slate-500">No landing views yet.</div>
+        {% endif %}
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-lg font-black text-slate-900">Attributed signups</h2>
+            <p class="text-sm text-slate-500 mt-1">
+                First-touch values stored on public_users at registration. “Subscribed” counts paid entitlement rows.
+            </p>
+        </div>
+        {% if signup_rows %}
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-[0.12em] text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3 font-black">Landing</th>
+                        <th class="px-4 py-3 font-black">Source</th>
+                        <th class="px-4 py-3 font-black">Content</th>
+                        <th class="px-4 py-3 font-black">Signups</th>
+                        <th class="px-4 py-3 font-black">Subscribed</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                {% for row in signup_rows %}
+                    <tr>
+                        <td class="px-4 py-3 font-semibold text-slate-900">{{ row['landing_slug'] }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row['utm_source'] }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row['utm_content'] }}</td>
+                        <td class="px-4 py-3 font-black text-slate-900">{{ row['signups'] }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row['subscribed'] or 0 }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-8 text-center text-sm text-slate-500">No attributed signups yet.</div>
+        {% endif %}
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-lg font-black text-slate-900">Recent page views</h2>
+        </div>
+        {% if recent_views %}
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-[0.12em] text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3 font-black">When</th>
+                        <th class="px-4 py-3 font-black">Landing</th>
+                        <th class="px-4 py-3 font-black">Source</th>
+                        <th class="px-4 py-3 font-black">Campaign</th>
+                        <th class="px-4 py-3 font-black">Content</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                {% for row in recent_views %}
+                    <tr>
+                        <td class="px-4 py-3 text-slate-500">{{ row['created_at'] }}</td>
+                        <td class="px-4 py-3 font-semibold text-slate-900">{{ row['landing_slug'] }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row['utm_source'] or '—' }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row['utm_campaign'] or '—' }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row['utm_content'] or '—' }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-8 text-center text-sm text-slate-500">No page views yet.</div>
+        {% endif %}
+    </section>
+
+    <p class="text-xs text-slate-500">
+        Attribution is first-touch. Views are logged for every landing-page request; signups are counted from the registration form.
+    </p>
+</div>
+{% endblock %}

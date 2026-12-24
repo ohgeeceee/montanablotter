@@ -1216,3 +1216,82 @@ def admin_source_health():
         families=['jail', 'blotter', 'court', 'code_violations', 'civil_filings', 'license_sanctions'],
         statuses=['ok', 'lagging', 'incomplete', 'degraded', 'failing', 'stale', 'never_run', 'no_data', 'blocked', 'disabled', 'pending'],
     )
+
+
+@admin_bp.route('/operations/landing-conversions')
+@login_required
+@require_role(*ADMIN_ACCESS_ROLES)
+def admin_landing_conversions():
+    """Landing-page views and first-touch signup attribution."""
+    conn = get_db()
+    try:
+        try:
+            total_views = conn.execute(
+                'SELECT COUNT(*) FROM landing_page_views'
+            ).fetchone()[0]
+            total_signups = conn.execute(
+                '''
+                SELECT COUNT(*) FROM public_users
+                WHERE landing_slug IS NOT NULL AND landing_slug != ''
+                '''
+            ).fetchone()[0]
+
+            views_rows = conn.execute(
+                '''
+                SELECT landing_slug,
+                       COALESCE(NULLIF(utm_source, ''), '(direct)') AS utm_source,
+                       COALESCE(NULLIF(utm_medium, ''), '(direct)') AS utm_medium,
+                       COALESCE(NULLIF(utm_campaign, ''), '(direct)') AS utm_campaign,
+                       COALESCE(NULLIF(utm_content, ''), '(direct)') AS utm_content,
+                       COUNT(*) AS views,
+                       COUNT(DISTINCT ip_hash) AS unique_visitors
+                FROM landing_page_views
+                GROUP BY landing_slug, utm_source, utm_medium, utm_campaign, utm_content
+                ORDER BY views DESC
+                LIMIT 100
+                '''
+            ).fetchall()
+
+            signup_rows = conn.execute(
+                '''
+                SELECT COALESCE(NULLIF(landing_slug, ''), '(direct)') AS landing_slug,
+                       COALESCE(NULLIF(utm_content, ''), '(direct)') AS utm_content,
+                       COALESCE(NULLIF(utm_source, ''), '(direct)') AS utm_source,
+                       COUNT(*) AS signups,
+                       SUM(CASE WHEN is_subscribed = 1 THEN 1 ELSE 0 END) AS subscribed
+                FROM public_users
+                WHERE landing_slug IS NOT NULL AND landing_slug != ''
+                GROUP BY landing_slug, utm_content, utm_source
+                ORDER BY signups DESC
+                LIMIT 100
+                '''
+            ).fetchall()
+
+            recent_views = conn.execute(
+                '''
+                SELECT landing_slug, utm_source, utm_campaign, utm_content, created_at
+                FROM landing_page_views
+                ORDER BY id DESC
+                LIMIT 20
+                '''
+            ).fetchall()
+        except sqlite3.OperationalError:
+            # The table is created by init_db.migrate(); degrade cleanly if an
+            # older deployment has not run it yet.
+            views_rows = []
+            signup_rows = []
+            recent_views = []
+    finally:
+        conn.close()
+
+    conversion_rate = (total_signups / total_views) if total_views else 0
+
+    return render_template(
+        'admin_landing_conversions.html',
+        total_views=total_views,
+        total_signups=total_signups,
+        conversion_rate=conversion_rate,
+        views_rows=views_rows,
+        signup_rows=signup_rows,
+        recent_views=recent_views,
+    )
