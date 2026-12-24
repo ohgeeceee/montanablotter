@@ -48,6 +48,7 @@ COUNTY_NAME = "Hill"
 FACILITY_NAME = "Hill County Detention Center"
 CITY = "Havre"
 ROSTER_PATH = "/jail-bookings/hill"
+ROSTER_ANCHOR = "#currently-booked"
 UTM_SOURCE = "facebook"
 UTM_MEDIUM = "social"
 UTM_CAMPAIGN = "mtblotter_havre_roster"
@@ -386,13 +387,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         _build_graphic(total, updated_local, roster_date, out_path)
         image_url = f"{BASE_URL}/static/social/{os.path.basename(out_path)}"
-        roster_url = (
-            f"{BASE_URL}{ROSTER_PATH}"
-            f"?utm_source={UTM_SOURCE}"
-            f"&utm_medium={UTM_MEDIUM}"
-            f"&utm_campaign={UTM_CAMPAIGN}"
-            f"&utm_content={UTM_CONTENT}"
-        )
+        roster_url = f"{BASE_URL}{ROSTER_PATH}{ROSTER_ANCHOR}"
         caption = _caption(total, updated_local, roster_date, roster_url)
 
         if dry_run:

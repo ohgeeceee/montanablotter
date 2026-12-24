@@ -91,11 +91,12 @@ class HavreJailFacebookTests(unittest.TestCase):
                 total,
                 updated_local,
                 datetime.now(timezone.utc).date().isoformat(),
-                "https://mtblotter.com/jail-bookings/hill?utm_source=facebook",
+                "https://mtblotter.com/jail-bookings/hill#currently-booked",
             )
         finally:
             conn.close()
         self.assertIn("1 person currently booked", caption)
+        self.assertIn("#currently-booked", caption)
         self.assertIn("Havre", caption)
         self.assertNotIn("Doe, Jane", caption)
 
@@ -117,5 +118,6 @@ class HavreJailFacebookTests(unittest.TestCase):
         output = buffer.getvalue()
         payload = json.loads(output)
         self.assertEqual(payload["current_bookings"], 1)
+        self.assertTrue(payload["roster_url"].endswith("#currently-booked"))
         self.assertNotIn("Doe, Jane", output)
         self.assertTrue(out_path.exists())

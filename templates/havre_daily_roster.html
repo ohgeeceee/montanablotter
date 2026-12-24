@@ -48,13 +48,16 @@
     {# ================================================================ #}
     {# SECTION 1: Currently Booked                                      #}
     {# ================================================================ #}
-    <section>
+    <section id="currently-booked" class="scroll-mt-24">
         <div class="flex items-center gap-3 mb-4">
             <div class="bg-slate-900 text-white p-2 rounded-lg">
-                <i class="fas fa-lock"></i>
+                <i class="fas fa-unlock"></i>
             </div>
             <div>
                 <h2 class="text-2xl font-black text-slate-900">Currently Booked</h2>
+                <p class="mt-1 text-sm font-black text-emerald-700">
+                    <i class="fas fa-check-circle mr-1"></i>Public roster — no sign-in required
+                </p>
                 <p class="text-sm text-slate-500">
                     {{ currently_booked|length }} inmate{{ '' if currently_booked|length == 1 else 's' }} on the
                     HPD roster
