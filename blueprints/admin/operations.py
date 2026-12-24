@@ -1295,3 +1295,26 @@ def admin_landing_conversions():
         signup_rows=signup_rows,
         recent_views=recent_views,
     )
+
+
+@admin_bp.route('/operations/landing-links')
+@login_required
+@require_role(*ADMIN_ACCESS_ROLES)
+def admin_landing_link_builder():
+    """Build UTM-tagged campaign links for the county landing pages."""
+    import app as _app_module
+
+    counties = []
+    for slug in sorted(_app_module.LANDING_COUNTIES):
+        county = _app_module.COUNTY_DATA.get(slug, {})
+        counties.append({
+            'slug': slug,
+            'name': county.get('name') or slug.replace('-', ' ').title(),
+        })
+
+    return render_template(
+        'admin_landing_links.html',
+        counties=counties,
+        base_url=config.BASE_URL,
+        default_campaign='mtblotter_county_2026_12',
+    )

@@ -1,0 +1,201 @@
+{% extends "admin_base.html" %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+            <p class="text-[11px] uppercase tracking-[0.18em] font-black text-blue-600">Operations / Marketing</p>
+            <h1 class="text-3xl font-black text-slate-900 mt-2">Campaign Link Builder</h1>
+            <p class="text-sm text-slate-500 mt-2">
+                Build UTM-tagged links for the county landing pages. Copy a link, paste it into an ad or email, and keep attribution intact.
+            </p>
+        </div>
+        <a href="/admin/operations/landing-conversions" class="inline-flex items-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-black text-slate-700 hover:bg-slate-50">
+            View conversion report
+        </a>
+    </div>
+
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-lg font-black text-slate-900">Build a link</h2>
+            <p class="text-sm text-slate-500 mt-1">
+                Leave term blank for social/email. Use it for Google keywords/audiences or a precise Meta creative.
+            </p>
+        </div>
+
+        <form id="landing-link-form" class="p-5">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div>
+                    <label for="county" class="mb-2 block text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">County</label>
+                    <select id="county" name="county" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900">
+                        {% for county in counties %}
+                        <option value="{{ county.slug }}" {% if loop.first %}selected{% endif %}>{{ county.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="utm_source" class="mb-2 block text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">utm_source</label>
+                    <input id="utm_source" name="utm_source" type="text" value="google" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900">
+                </div>
+                <div>
+                    <label for="utm_medium" class="mb-2 block text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">utm_medium</label>
+                    <input id="utm_medium" name="utm_medium" type="text" value="cpc" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900">
+                </div>
+                <div>
+                    <label for="utm_campaign" class="mb-2 block text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">utm_campaign</label>
+                    <input id="utm_campaign" name="utm_campaign" type="text" value="{{ default_campaign }}" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900">
+                </div>
+                <div>
+                    <label for="utm_content" class="mb-2 block text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">utm_content</label>
+                    <input id="utm_content" name="utm_content" type="text" value="yellowstone_billings" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900">
+                </div>
+                <div>
+                    <label for="utm_term" class="mb-2 block text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">utm_term <span class="normal-case font-normal text-slate-400">(optional)</span></label>
+                    <input id="utm_term" name="utm_term" type="text" value="" placeholder="keyword or audience" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900">
+                </div>
+            </div>
+
+            <div class="mt-4 flex flex-wrap items-center gap-3">
+                <button type="submit" class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white hover:bg-slate-800">
+                    Generate link
+                </button>
+                <button type="button" id="copy-link" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-black text-slate-700 hover:bg-slate-50">
+                    Copy link
+                </button>
+                <a id="open-link" href="#" target="_blank" rel="noopener" class="inline-flex rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-black text-white hover:bg-amber-700">
+                    Open page
+                </a>
+            </div>
+        </form>
+
+        <div class="border-t border-slate-200 bg-slate-50 p-5">
+            <label for="landing-url" class="mb-2 block text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Generated link</label>
+            <input id="landing-url" type="text" readonly class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 font-mono text-sm text-slate-800">
+            <p id="link-status" class="mt-2 text-xs text-slate-500" role="status">Generate or edit a field to build the link.</p>
+        </div>
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-lg font-black text-slate-900">Channel presets</h2>
+        </div>
+        <div class="flex flex-wrap gap-3 p-5">
+            <button type="button" class="preset-btn rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50" data-source="google" data-medium="cpc">Google Search</button>
+            <button type="button" class="preset-btn rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50" data-source="meta" data-medium="paidsocial">Meta / Instagram</button>
+            <button type="button" class="preset-btn rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50" data-source="email" data-medium="email">Email</button>
+            <button type="button" class="preset-btn rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50" data-source="partner" data-medium="referral">Partner</button>
+            <button type="button" class="preset-btn rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50" data-source="referral" data-medium="referral">Referral / share</button>
+        </div>
+    </section>
+
+    <section class="grid gap-6 lg:grid-cols-[1.1fr_.9fr]">
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 class="text-lg font-black text-slate-900">Link rules</h2>
+            <ul class="mt-3 space-y-2 text-sm text-slate-600">
+                <li>Use lowercase UTM values; campaign names are case-sensitive in reports.</li>
+                <li>Keep one campaign name for the test, and use <code>utm_content</code> for county/market/creative.</li>
+                <li>Do not put email addresses, names, or sensitive record details in a UTM.</li>
+                <li>Use <code>utm_term</code> for Google keywords/audiences or a precise Meta audience, not both.</li>
+                <li>The landing page is noindex and canonicalized to the full county page; use it as an ad entry point.</li>
+            </ul>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+            <h2 class="text-lg font-black text-slate-900">How the report uses it</h2>
+            <p class="mt-3 text-sm leading-6 text-slate-600">
+                The landing page records the view and stores first-touch UTMs when someone registers. The conversion report groups views by campaign and lists attributed signups. Existing users who land on a page are attributed only if their profile has no prior UTMs.
+            </p>
+            <a href="/admin/operations/landing-conversions" class="mt-3 inline-flex text-sm font-black text-amber-700 underline">Open the conversion report</a>
+        </div>
+    </section>
+</div>
+
+<script>
+(function () {
+    const baseUrl = {{ base_url|tojson }}.replace(/\/$/, '');
+    const markets = {
+        yellowstone: 'yellowstone_billings',
+        missoula: 'missoula',
+        flathead: 'flathead_kalispell',
+        gallatin: 'gallatin_bozeman',
+        cascade: 'cascade_great_falls',
+        hill: 'hill_havre',
+        lincoln: 'lincoln',
+        'lewis-and-clark': 'lewis_clark_helena',
+        'silver-bow': 'silver_bow_butte',
+        ravalli: 'ravalli'
+    };
+    const fields = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+    const county = document.getElementById('county');
+    const urlInput = document.getElementById('landing-url');
+    const openLink = document.getElementById('open-link');
+    const status = document.getElementById('link-status');
+
+    function buildUrl() {
+        const params = new URLSearchParams();
+        fields.forEach(function (id) {
+            const value = document.getElementById(id).value.trim();
+            if (value) params.set(id, value);
+        });
+        params.set('landing_slug', county.value);
+        return baseUrl + '/landing/' + encodeURIComponent(county.value) + '?' + params.toString();
+    }
+
+    function update() {
+        const url = buildUrl();
+        urlInput.value = url;
+        openLink.href = url;
+        status.textContent = 'Ready. Copy the link or open it to test the landing page.';
+    }
+
+    function setContent(slug) {
+        document.getElementById('utm_content').value = markets[slug] || slug;
+    }
+
+    county.addEventListener('change', function () {
+        setContent(county.value);
+        update();
+    });
+
+    fields.forEach(function (id) {
+        document.getElementById(id).addEventListener('input', update);
+    });
+
+    document.getElementById('landing-link-form').addEventListener('submit', function (event) {
+        event.preventDefault();
+        update();
+        status.textContent = 'Link generated. Copy it when ready.';
+    });
+
+    document.getElementById('copy-link').addEventListener('click', async function () {
+        const url = urlInput.value;
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(url);
+            } else {
+                urlInput.removeAttribute('readonly');
+                urlInput.select();
+                document.execCommand('copy');
+                urlInput.setAttribute('readonly', 'readonly');
+            }
+            status.textContent = 'Link copied to the clipboard.';
+        } catch (error) {
+            urlInput.removeAttribute('readonly');
+            urlInput.select();
+            status.textContent = 'Copy was blocked; the link is selected. Press Ctrl/Cmd+C.';
+        }
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(function (button) {
+        button.addEventListener('click', function () {
+            document.getElementById('utm_source').value = button.dataset.source;
+            document.getElementById('utm_medium').value = button.dataset.medium;
+            update();
+            status.textContent = 'Preset applied: ' + button.textContent.trim() + '.';
+        });
+    });
+
+    setContent(county.value);
+    update();
+})();
+</script>
+{% endblock %}

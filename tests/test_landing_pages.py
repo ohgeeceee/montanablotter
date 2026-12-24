@@ -105,10 +105,7 @@ class LandingPageTests(unittest.TestCase):
         self.assertEqual(row['utm_term'], 'roster')
         self.assertEqual(row['landing_slug'], 'missoula')
 
-    def test_admin_landing_conversions_renders_for_super_admin(self) -> None:
-        response = self.client.get('/admin/operations/landing-conversions')
-        self.assertEqual(response.status_code, 302)
-
+    def _login_super_admin(self):
         password_hash = bcrypt.hashpw(b'AdminPass1!', bcrypt.gensalt()).decode('utf-8')
         conn = sqlite3.connect(self.db_path)
         try:
@@ -126,9 +123,27 @@ class LandingPageTests(unittest.TestCase):
             sess['_user_id'] = str(user_id)
             sess['_fresh'] = True
 
+    def test_admin_landing_conversions_renders_for_super_admin(self) -> None:
+        response = self.client.get('/admin/operations/landing-conversions')
+        self.assertEqual(response.status_code, 302)
+
+        self._login_super_admin()
         response = self.client.get('/admin/operations/landing-conversions')
         self.assertEqual(response.status_code, 200)
         self.assertIn('Landing Conversions', response.get_data(as_text=True))
+
+    def test_admin_landing_link_builder_renders_for_super_admin(self) -> None:
+        response = self.client.get('/admin/operations/landing-links')
+        self.assertEqual(response.status_code, 302)
+
+        self._login_super_admin()
+        response = self.client.get('/admin/operations/landing-links')
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn('Campaign Link Builder', body)
+        self.assertIn('utm_source', body)
+        self.assertIn('yellowstone_billings', body)
+        self.assertIn('lewis_clark_helena', body)
 
     def test_unknown_landing_page_returns_404(self) -> None:
         response = self.client.get('/landing/not-a-county')
