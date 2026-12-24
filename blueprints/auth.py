@@ -257,6 +257,29 @@ def _safe_next_url(raw_next: str | None, fallback: str = '/') -> str:
     return m._safe_next_url(raw_next, fallback=fallback)
 
 
+_UTM_KEYS = ('utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term')
+
+
+def _clean_utm(value: str | None) -> str:
+    return (value or '').strip()[:120]
+
+
+def _registration_utms() -> dict[str, str]:
+    """Return first-touch UTMs for a signup, preferring POST/query then session.
+
+    Landing pages store the campaign values in the Flask session so a reader
+    can click through to /county/<slug> and still register later. On the
+    registration form, hidden fields win when present (e.g. a direct link).
+    """
+    stored = session.get('signup_utms') or {}
+    source = request.form if request.method == 'POST' else request.args
+    values = {key: _clean_utm(source.get(key) or stored.get(key)) for key in _UTM_KEYS}
+    values['landing_slug'] = _clean_utm(
+        source.get('landing_slug') or stored.get('landing_slug')
+    )
+    return values
+
+
 def register_auth_blueprint(app):
     """Register the auth blueprint onto the Flask app."""
     app.register_blueprint(auth_bp)
@@ -280,6 +303,7 @@ def public_register():
     conn = get_db()
     counties = m._all_subscription_counties(conn)
     next_url = m._safe_next_url(request.values.get('next'), fallback='/welcome')
+    utm = _registration_utms()
     form_values = {
         'display_name': '',
         'email': '',
@@ -297,6 +321,7 @@ def public_register():
                 counties=counties,
                 next_url=next_url,
                 form_values=form_values,
+                utm=utm,
                 recaptcha_site_key=config.RECAPTCHA_SITE_KEY if config.RECAPTCHA_ENABLED else '',
                 page_title='Create Account',
                 meta_description='Create a Montana Blotter account to comment and manage email subscription preferences.',
@@ -331,6 +356,7 @@ def public_register():
                 counties=counties,
                 next_url=next_url,
                 form_values=form_values,
+                utm=utm,
                 recaptcha_site_key=config.RECAPTCHA_SITE_KEY if config.RECAPTCHA_ENABLED else '',
                 page_title='Create Account',
                 meta_description='Create a Montana Blotter account to comment and manage email subscription preferences.',
@@ -378,8 +404,14 @@ def public_register():
                         password_hash,
                         display_name,
                         subscription_counties,
-                        subscribe_digest
-                    ) VALUES (?, ?, ?, ?, ?)
+                        subscribe_digest,
+                        utm_source,
+                        utm_medium,
+                        utm_campaign,
+                        utm_content,
+                        utm_term,
+                        landing_slug
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ''',
                     (
                         email,
@@ -387,6 +419,12 @@ def public_register():
                         display_name[:120],
                         ','.join(selected_counties),
                         1 if subscribe_digest else 0,
+                        utm['utm_source'],
+                        utm['utm_medium'],
+                        utm['utm_campaign'],
+                        utm['utm_content'],
+                        utm['utm_term'],
+                        utm['landing_slug'],
                     ),
                 )
                 m._sync_public_user_subscription_from_donations(conn, cursor.lastrowid, email)
@@ -445,6 +483,7 @@ def public_register():
         counties=counties,
         next_url=next_url,
         form_values=form_values,
+        utm=utm,
         recaptcha_site_key=config.RECAPTCHA_SITE_KEY if config.RECAPTCHA_ENABLED else '',
         page_title='Create Account',
         meta_description='Create a Montana Blotter account to comment and manage email subscription preferences.',

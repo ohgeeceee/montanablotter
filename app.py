@@ -11996,6 +11996,7 @@ def _jail_booking_public_context(
         'rows': [_decorate_jail_booking_row(row, suppression_index) for row in rows],
         'has_more': has_more,
         'next_href': next_href,
+        'offset': offset,
         'sources': decorated_sources,
         'featured_sources': [row for row in decorated_sources if row['county_slug'] in MAJOR_JAIL_BOOKING_COUNTIES],
         'map_counties': map_counties,
@@ -13045,6 +13046,106 @@ def _ensure_county_shells():
 
 
 _ensure_county_shells()
+
+
+LANDING_COUNTIES = {'yellowstone', 'missoula', 'flathead'}
+_LANDING_UTM_KEYS = ('utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term')
+
+
+@app.route('/landing/<slug>')
+def county_landing_page(slug):
+    """Dedicated ad landing page for priority Montana counties.
+
+    These pages are campaign entry points, not the full county archive: they
+    lead to a free account and route readers to the complete county page.
+    """
+    county = COUNTY_DATA.get(slug)
+    if not county or slug not in LANDING_COUNTIES:
+        return render_template('404.html'), 404
+
+    utm_params = {
+        key: (request.args.get(key) or '').strip()[:120]
+        for key in _LANDING_UTM_KEYS
+    }
+    if any(utm_params.values()):
+        session['signup_utms'] = {**utm_params, 'landing_slug': slug}
+
+    conn = get_db()
+    try:
+        post_count = conn.execute(
+            'SELECT COUNT(*) FROM posts WHERE county = ?', (county['name'],)
+        ).fetchone()[0]
+        record_count = conn.execute(
+            'SELECT COUNT(*) FROM records WHERE county = ?', (county['name'],)
+        ).fetchone()[0]
+        jail_total, jail_current = conn.execute(
+            '''
+            SELECT COUNT(*), COALESCE(SUM(is_current), 0)
+            FROM jail_bookings
+            WHERE county_name = ? OR county_slug = ?
+            ''',
+            (county['name'], slug),
+        ).fetchone()
+        warrant_count = conn.execute(
+            'SELECT COUNT(*) FROM warrants WHERE county = ?', (county['name'],)
+        ).fetchone()[0]
+        last_post = conn.execute(
+            "SELECT MAX(incident_date) FROM posts WHERE county = ?", (county['name'],)
+        ).fetchone()[0]
+        last_record = conn.execute(
+            'SELECT MAX(date) FROM records WHERE county = ?', (county['name'],)
+        ).fetchone()[0]
+        recent_posts = conn.execute(
+            '''
+            SELECT id, title, agency_name, incident_date, summary, created_at
+            FROM posts
+            WHERE county = ?
+            ORDER BY COALESCE(incident_date, '') DESC, created_at DESC
+            LIMIT 4
+            ''',
+            (county['name'],),
+        ).fetchall()
+        recent_records = conn.execute(
+            '''
+            SELECT date, time,
+                   COALESCE(NULLIF(incident_type, ''), NULLIF(incident, ''), 'Incident') AS incident_label,
+                   location
+            FROM records
+            WHERE county = ?
+            ORDER BY date DESC, time DESC, id DESC
+            LIMIT 5
+            ''',
+            (county['name'],),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    last_activity = max(
+        (value for value in (last_post, last_record) if value),
+        default=None,
+    )
+
+    register_base = url_for('auth.public_register', next='/welcome')
+    register_url = register_base + (
+        '&' if '?' in register_base else '?'
+    ) + urllib.parse.urlencode({**utm_params, 'landing_slug': slug})
+    county_url = url_for('county_page', slug=slug)
+
+    return render_template(
+        'landing_page.html',
+        county=county,
+        post_count=post_count,
+        record_count=record_count,
+        jail_total=jail_total,
+        jail_current=jail_current,
+        warrant_count=warrant_count,
+        last_activity=last_activity,
+        recent_posts=recent_posts,
+        recent_records=recent_records,
+        register_url=register_url,
+        county_url=county_url,
+        current_year=datetime.now().year,
+    )
 
 
 @app.route('/county/<slug>')

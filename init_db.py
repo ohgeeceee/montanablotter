@@ -277,6 +277,12 @@ def ensure_public_engagement_schema(conn: sqlite3.Connection) -> None:
         ('subscribe_digest', 'INTEGER NOT NULL DEFAULT 0'),
         ('is_active', 'INTEGER NOT NULL DEFAULT 1'),
         ('last_login_at', 'TEXT'),
+        ('utm_source', 'TEXT'),
+        ('utm_medium', 'TEXT'),
+        ('utm_campaign', 'TEXT'),
+        ('utm_content', 'TEXT'),
+        ('utm_term', 'TEXT'),
+        ('landing_slug', 'TEXT'),
     ]:
         try:
             cursor.execute(f'ALTER TABLE public_users ADD COLUMN {col} {definition}')

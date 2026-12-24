@@ -1,0 +1,297 @@
+{% extends "public_page_base.html" %}
+
+{% set county_name = county.name %}
+{% set page_title = county_name ~ ' County Public Records: Jail Roster, Arrests & Blotter' %}
+{% set meta_description = 'Search ' ~ county_name ~ ' County jail bookings, arrest records, police blotter activity, and official jail/warrant resources. Free to start, with a Montana Blotter account for saving records and managing alerts.' %}
+{% set canonical_url = 'https://mtblotter.com/county/' ~ county.slug %}
+{% set og_title = page_title ~ ' | Montana Blotter' %}
+{% set og_description = meta_description %}
+{% set noindex = true %}
+{% set active_nav = 'counties' %}
+
+{% block body_class %}landing-page{% endblock %}
+
+{% block breadcrumb %}
+<span class="mx-2">/</span>
+<a href="/counties">Counties</a>
+<span class="mx-2">/</span>
+<span>{{ county_name }} County</span>
+<span class="mx-2">/</span>
+<span class="text-slate-400">Campaign page</span>
+{% endblock %}
+
+{% block hero %}
+<section class="public-hero">
+    <div class="public-hero__frame">
+        <div class="public-hero__grid">
+            <div>
+                <span class="public-eyebrow">Montana Public Records</span>
+                <h1 class="public-title public-title--medium">
+                    {{ county_name }} County: Jail Roster, Arrests &amp; Blotter
+                </h1>
+                <p class="public-copy">
+                    {{ county.hero_summary or ('Recent reports, arrest records, and public safety data for ' ~ county_name ~ ' County, Montana' ~ (' — including ' ~ county.seat if county.seat else '') ~ '.') }}
+                </p>
+                <div class="mt-5 flex flex-wrap gap-3">
+                    <a href="{{ register_url }}" class="public-btn public-btn--primary inline-flex">
+                        Create a free account
+                    </a>
+                    <a href="{{ county_url }}" class="public-btn public-btn--secondary inline-flex">
+                        See all {{ county_name }} County records
+                    </a>
+                </div>
+                <p class="mt-3 text-xs text-slate-500">
+                    Free to search and save. Paid plans add deeper history and more counties.
+                </p>
+            </div>
+            <aside class="public-card">
+                <div class="public-card__body">
+                    <p class="public-card__eyebrow">County snapshot</p>
+                    <div class="public-stat-grid">
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">Reports</p>
+                            <p class="public-stat-value">{{ post_count }}</p>
+                        </div>
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">Incidents</p>
+                            <p class="public-stat-value">{{ record_count }}</p>
+                        </div>
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">Current jail bookings</p>
+                            <p class="public-stat-value">{{ jail_current }}</p>
+                        </div>
+                        <div class="public-stat-box">
+                            <p class="public-stat-label">Warrant records</p>
+                            <p class="public-stat-value">{{ warrant_count }}</p>
+                        </div>
+                    </div>
+                    <p class="public-card__text">
+                        {% if last_activity %}
+                        Latest activity: {{ last_activity }}.
+                        {% else %}
+                        Check back for the latest county updates.
+                        {% endif %}
+                        <a href="{{ county_url }}" class="text-amber-700 font-semibold underline">Open the county page</a>.
+                    </p>
+                </div>
+            </aside>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<div class="public-route-layout public-route-layout--wide">
+
+    <main class="public-main-stack">
+
+        <section class="public-panel">
+            <div class="flex items-end justify-between gap-4">
+                <div>
+                    <h2 class="public-panel-title">What you can do in {{ county_name }} County</h2>
+                    <p class="mt-2 text-sm text-slate-600">
+                        Start with the county record set, then create a free account to save what matters and manage your digest counties.
+                    </p>
+                </div>
+                <a href="{{ county_url }}" class="text-sm font-black text-amber-700 underline">County hub</a>
+            </div>
+            <div class="mt-5 grid gap-4 sm:grid-cols-3">
+                <div class="public-card p-5">
+                    <p class="public-card__eyebrow">Records</p>
+                    <h3 class="mt-2 text-lg font-black text-slate-900">Recent activity &amp; incidents</h3>
+                    <p class="mt-2 text-sm leading-6 text-slate-600">
+                        Browse reports and incident entries tied to {{ county_name }} County, with links into the full county archive.
+                    </p>
+                </div>
+                <div class="public-card p-5">
+                    <p class="public-card__eyebrow">Jail &amp; warrants</p>
+                    <h3 class="mt-2 text-lg font-black text-slate-900">Booking counts and official links</h3>
+                    <p class="mt-2 text-sm leading-6 text-slate-600">
+                        See current jail booking volume for {{ county_name }} County and connect to official detention/warrant resources where published.
+                    </p>
+                </div>
+                <div class="public-card p-5">
+                    <p class="public-card__eyebrow">Your account</p>
+                    <h3 class="mt-2 text-lg font-black text-slate-900">Save, track, and choose counties</h3>
+                    <p class="mt-2 text-sm leading-6 text-slate-600">
+                        Create a free account to save records and choose which counties receive your daily digest.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <section class="public-panel">
+            <div class="flex items-end justify-between gap-4">
+                <div>
+                    <h2 class="public-panel-title">Recent {{ county_name }} County activity</h2>
+                    <p class="mt-2 text-sm text-slate-600">
+                        A quick look at the latest reports and incident records in the archive.
+                    </p>
+                </div>
+                <a href="{{ county_url }}" class="text-sm font-black text-amber-700 underline">View county page</a>
+            </div>
+
+            {% if recent_posts %}
+            <div class="mt-5 space-y-4">
+                {% for post in recent_posts %}
+                <article class="rounded-2xl border border-slate-200 bg-white p-5">
+                    <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
+                        {% if post['agency_name'] %}
+                        <span class="rounded-full bg-slate-100 px-2 py-1 text-slate-700">{{ post['agency_name'] }}</span>
+                        {% endif %}
+                        {% if post['incident_date'] %}
+                        <span>{{ post['incident_date'] }}</span>
+                        {% endif %}
+                        <span class="ml-auto">Post #{{ post['id'] }}</span>
+                    </div>
+                    <h3 class="mt-3 text-lg font-black text-slate-900">
+                        <a href="/post/{{ post['id'] }}" class="hover:underline">{{ post['title'] or 'Daily activity report' }}</a>
+                    </h3>
+                    {% if post['summary'] %}
+                    <p class="mt-2 text-sm leading-6 text-slate-600">{{ post['summary'] }}</p>
+                    {% endif %}
+                </article>
+                {% endfor %}
+            </div>
+            {% elif recent_records %}
+            <div class="mt-5 overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead>
+                        <tr class="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
+                            <th class="py-2 pr-4">Date</th>
+                            <th class="py-2 pr-4">Incident</th>
+                            <th class="py-2">Location</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for record in recent_records %}
+                        <tr class="border-b border-slate-100">
+                            <td class="py-3 pr-4 text-slate-600">{{ record['date'] }}{% if record['time'] %} · {{ record['time'] }}{% endif %}</td>
+                            <td class="py-3 pr-4 font-semibold text-slate-900">{{ record['incident_label'] }}</td>
+                            <td class="py-3 text-slate-600">{{ record['location'] or '—' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6">
+                <p class="text-sm font-black text-slate-900">No recent posts yet for this county.</p>
+                <p class="mt-2 text-sm text-slate-600">
+                    The county page is still the best place to check coverage and official links.
+                </p>
+                <a href="{{ county_url }}" class="mt-3 inline-flex text-sm font-black text-amber-700 underline">Open {{ county_name }} County</a>
+            </div>
+            {% endif %}
+        </section>
+
+        <section class="public-panel">
+            <h2 class="public-panel-title">County resources</h2>
+            <div class="mt-4 grid gap-4 lg:grid-cols-2">
+                <div class="rounded-2xl border border-slate-200 bg-white p-5">
+                    <p class="public-card__eyebrow">Official links</p>
+                    <ul class="mt-3 space-y-3 text-sm">
+                        {% if county.roster_url %}
+                        <li>
+                            <a href="{{ county.roster_url }}" target="_blank" rel="noopener" class="font-semibold text-amber-700 underline">
+                                Official jail roster / detention search
+                            </a>
+                            <span class="text-slate-600"> — linked from the county page.</span>
+                        </li>
+                        {% endif %}
+                        {% if county.warrant_url %}
+                        <li>
+                            <a href="{{ county.warrant_url }}" target="_blank" rel="noopener" class="font-semibold text-amber-700 underline">
+                                Official warrant lookup
+                            </a>
+                            <span class="text-slate-600"> — linked from the county page.</span>
+                        </li>
+                        {% endif %}
+                        <li>
+                            <a href="{{ county_url }}" class="font-semibold text-amber-700 underline">
+                                Full {{ county_name }} County archive
+                            </a>
+                            <span class="text-slate-600"> — reports, records, and related pages.</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="rounded-2xl border border-slate-200 bg-white p-5">
+                    <p class="public-card__eyebrow">Agencies &amp; neighbors</p>
+                    <ul class="mt-3 space-y-3 text-sm text-slate-700">
+                        {% for agency in county.agencies or [] %}
+                        <li>
+                            <span class="font-black text-slate-900">{{ agency.name }}</span>
+                            {% if agency.phone %}<span class="text-slate-500"> · {{ agency.phone }}</span>{% endif %}
+                        </li>
+                        {% endfor %}
+                        {% for neighbor in county.neighbors or [] %}
+                        <li>
+                            <a href="/county/{{ neighbor.slug }}" class="font-semibold text-amber-700 underline">{{ neighbor.name }} County</a>
+                            <span class="text-slate-500"> — neighboring county</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <section class="public-panel">
+            <div class="grid gap-6 lg:grid-cols-[1.2fr_.8fr] lg:items-center">
+                <div>
+                    <h2 class="public-panel-title">Free to start, paid when you need more</h2>
+                    <p class="mt-3 text-sm leading-6 text-slate-600">
+                        Create a free account to save records and manage digest counties. Paid plans add deeper history and additional county coverage for readers who need a fuller record.
+                    </p>
+                    <div class="mt-4 flex flex-wrap gap-3">
+                        <a href="{{ register_url }}" class="public-btn public-btn--primary inline-flex">Create a free account</a>
+                        <a href="/pricing" class="public-btn public-btn--secondary inline-flex">Compare plans</a>
+                    </div>
+                </div>
+                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                    <p class="public-card__eyebrow">Good to know</p>
+                    <ul class="mt-3 space-y-2 text-sm text-slate-600">
+                        <li>Public records are not convictions.</li>
+                        <li>Bookings and charges reflect law-enforcement activity only.</li>
+                        <li>Verify details with the court, agency, or county before acting.</li>
+                        <li>Data may lag official sources.</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <aside class="public-sidebar-stack">
+        <section class="public-card p-5">
+            <p class="public-card__eyebrow" style="color: var(--public-amber);">{{ county_name }} County</p>
+            <h2 class="mt-2 text-xl font-black text-slate-900">Get the county record set</h2>
+            <p class="mt-2 text-sm text-slate-600">
+                Create a free account to save records, track what matters, and choose your digest counties.
+            </p>
+            <a href="{{ register_url }}" class="public-btn public-btn--primary mt-4 inline-flex w-full justify-center">
+                Create a free account
+            </a>
+            <a href="{{ county_url }}" class="public-btn public-btn--secondary mt-2 inline-flex w-full justify-center">
+                Explore the county
+            </a>
+        </section>
+
+        <section class="public-card p-5">
+            <p class="public-card__eyebrow">Why Montana Blotter</p>
+            <ul class="mt-3 space-y-3 text-sm text-slate-600">
+                <li>County-level pages across Montana, built from public records and official resources.</li>
+                <li>Clear links to jail/roster and warrant tools when the county publishes them.</li>
+                <li>Free search and saving, with paid plans for deeper access.</li>
+            </ul>
+        </section>
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 text-xs leading-5 text-slate-500">
+            <p class="font-black text-slate-700">Disclaimer</p>
+            <p class="mt-2">
+                This page summarizes public records and links to official resources. It is not legal advice and is not a substitute for court records or direct agency confirmation. A booking or charge is not a conviction.
+            </p>
+        </section>
+    </aside>
+</div>
+{% endblock %}
