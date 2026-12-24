@@ -54,6 +54,23 @@ class LandingPageTests(unittest.TestCase):
         response = self.client.get('/landing/not-a-county')
         self.assertEqual(response.status_code, 404)
 
+    def test_landing_pages_are_signin_exempt(self) -> None:
+        previous = os.environ.get('MB_REQUIRE_SIGNIN')
+        os.environ['MB_REQUIRE_SIGNIN'] = 'true'
+        try:
+            response = self.client.get(
+                '/landing/yellowstone'
+                '?utm_source=google&utm_medium=cpc&utm_campaign=test_campaign'
+                '&utm_content=yellowstone_billings'
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('Create a free account', response.get_data(as_text=True))
+        finally:
+            if previous is None:
+                os.environ.pop('MB_REQUIRE_SIGNIN', None)
+            else:
+                os.environ['MB_REQUIRE_SIGNIN'] = previous
+
     def test_landing_cta_preserves_utm_values(self) -> None:
         response = self.client.get(
             '/landing/yellowstone'

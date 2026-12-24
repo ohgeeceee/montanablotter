@@ -1303,6 +1303,7 @@ _SIGNIN_WALL_EXEMPT_PREFIXES = (
     '/remove-my-name/',
     '/arrests/',
     '/county/',
+    '/landing/',  # campaign landing pages are anonymous entry points
     # Public index / search surface
     '/crime-map',
     '/safety-scorecards',
