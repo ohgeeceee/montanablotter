@@ -34,16 +34,17 @@ class HavreJailFacebookTests(unittest.TestCase):
             )
             """
         )
-        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        now = datetime.now(timezone.utc)
+        today = now.date().isoformat()
         conn.execute(
             """
             INSERT INTO jail_bookings
                 (county_slug, county_name, person_name, facility_name,
                  booking_at, first_seen_at, last_seen_at, is_current)
             VALUES ('hill', 'Hill', 'Doe, Jane', 'Hill County Detention Center',
-                    '2026-12-24 00:00:00', ?, ?, 1)
+                    ?, ?, ?, 1)
             """,
-            (now, now),
+            (f"{today} 00:00:00", now.strftime("%Y-%m-%d %H:%M:%S"), now.strftime("%Y-%m-%d %H:%M:%S")),
         )
         conn.commit()
         conn.close()
@@ -79,32 +80,61 @@ class HavreJailFacebookTests(unittest.TestCase):
         finally:
             conn.close()
 
-    def test_current_stats_and_caption_contain_no_names(self):
+    def test_new_booking_stats_and_caption_contain_no_names(self):
         conn = self._conn()
         try:
-            total, updated = havre_jail_facebook._current_stats(conn)
-            self.assertEqual(total, 1)
+            new_count, current_count, updated = havre_jail_facebook._new_booking_stats(
+                conn, datetime.now(timezone.utc).date().isoformat()
+            )
+            self.assertEqual(new_count, 1)
+            self.assertEqual(current_count, 1)
             updated_local = datetime.strptime(updated, "%Y-%m-%d %H:%M:%S").replace(
                 tzinfo=timezone.utc
             ).astimezone(havre_jail_facebook.MT)
             caption = havre_jail_facebook._caption(
-                total,
+                new_count,
+                current_count,
                 updated_local,
                 datetime.now(timezone.utc).date().isoformat(),
                 "https://mtblotter.com/jail-bookings/hill#currently-booked",
             )
         finally:
             conn.close()
-        self.assertIn("1 person currently booked", caption)
+        self.assertIn("1 new booking today", caption)
+        self.assertIn("1 person is currently booked", caption)
         self.assertIn("#currently-booked", caption)
         self.assertIn("Havre", caption)
+        self.assertNotIn("Doe, Jane", caption)
+
+    def test_zero_new_bookings_caption(self):
+        conn = self._conn()
+        try:
+            conn.execute("UPDATE jail_bookings SET booking_at = date('now', '-1 day')")
+            conn.commit()
+            new_count, current_count, _ = havre_jail_facebook._new_booking_stats(
+                conn, datetime.now(timezone.utc).date().isoformat()
+            )
+            self.assertEqual(new_count, 0)
+            self.assertEqual(current_count, 1)
+            updated_local = datetime.now(havre_jail_facebook.MT)
+            caption = havre_jail_facebook._caption(
+                0,
+                1,
+                updated_local,
+                datetime.now(timezone.utc).date().isoformat(),
+                "https://mtblotter.com/jail-bookings/hill#currently-booked",
+            )
+        finally:
+            conn.close()
+        self.assertIn("No new bookings today", caption)
+        self.assertIn("1 person is currently booked", caption)
         self.assertNotIn("Doe, Jane", caption)
 
     def test_graphic_is_1080x1350(self):
         out_path = Path(self.tmp.name) / "poster.jpg"
         updated_local = datetime.now(havre_jail_facebook.MT)
         havre_jail_facebook._build_graphic(
-            32, updated_local, datetime.now(timezone.utc).date().isoformat(), str(out_path)
+            1, 32, updated_local, datetime.now(timezone.utc).date().isoformat(), str(out_path)
         )
         with Image.open(out_path) as image:
             self.assertEqual(image.size, (1080, 1350))
@@ -117,6 +147,7 @@ class HavreJailFacebookTests(unittest.TestCase):
         self.assertEqual(result, 0)
         output = buffer.getvalue()
         payload = json.loads(output)
+        self.assertEqual(payload["new_bookings"], 1)
         self.assertEqual(payload["current_bookings"], 1)
         self.assertTrue(payload["roster_url"].endswith("#currently-booked"))
         self.assertNotIn("Doe, Jane", output)

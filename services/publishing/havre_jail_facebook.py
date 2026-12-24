@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-Daily Hill County (Havre) jail-roster Facebook poster.
+Daily Hill County (Havre) new-bookings Facebook poster.
 
-Builds a 4:5 (1080x1350) branded card and posts a no-names summary + direct
-link to the full roster on the Montana Blotter Facebook page.
+Builds a 4:5 (1080x1350) branded card showing the number of new Havre jail
+bookings that day plus the current booking count, with a no-names summary and
+direct link to the full booking list on the Montana Blotter Facebook page.
 
 Usage:
     python services/publishing/havre_jail_facebook.py --dry-run
@@ -127,8 +128,21 @@ def _resolve_roster_date(
     return latest_date.isoformat()
 
 
-def _current_stats(conn: sqlite3.Connection) -> tuple[int, Optional[str]]:
-    row = conn.execute(
+def _new_booking_stats(
+    conn: sqlite3.Connection, roster_date: str
+) -> tuple[int, int, Optional[str]]:
+    """Return (new bookings today, currently booked, roster updated_at)."""
+    new_row = conn.execute(
+        """
+        SELECT COUNT(*) AS n, MAX(booking_at) AS latest_booking
+        FROM jail_bookings
+        WHERE county_slug = ?
+          AND is_current = 1
+          AND date(COALESCE(NULLIF(booking_at, ''), first_seen_at)) = ?
+        """,
+        (COUNTY_SLUG, roster_date),
+    ).fetchone()
+    current_row = conn.execute(
         """
         SELECT COUNT(*) AS n, MAX(last_seen_at) AS updated_at
         FROM jail_bookings
@@ -136,9 +150,9 @@ def _current_stats(conn: sqlite3.Connection) -> tuple[int, Optional[str]]:
         """,
         (COUNTY_SLUG,),
     ).fetchone()
-    if not row:
+    if not current_row or not current_row["n"]:
         raise SystemExit("No current Hill County jail bookings found; refusing to post.")
-    return int(row["n"]), row["updated_at"]
+    return int(new_row["n"]), int(current_row["n"]), current_row["updated_at"]
 
 
 def _font(path: str, size: int):
@@ -167,12 +181,13 @@ def _fit_font(draw, text: str, path: str, start_size: int, min_size: int, max_wi
 
 
 def _build_graphic(
-    total: int,
+    new_count: int,
+    current_count: int,
     updated_local: datetime,
     roster_date: str,
     out_path: str,
 ) -> str:
-    """Render the 1080x1350 Havre roster card. Returns the absolute path."""
+    """Render the 1080x1350 Havre new-bookings card. Returns the absolute path."""
     from PIL import Image, ImageDraw
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -188,86 +203,110 @@ def _build_graphic(
     font_brand = _font(_FONT_BOLD, 30)
     font_kicker = _font(_FONT_BOLD, 26)
     font_date = _font(_FONT_BOLD, 38)
-    font_title = _fit_font(draw, "Havre Jail Roster", _FONT_BOLD, 82, 52, width - 140)
-    font_number = _font(_FONT_BOLD, 260)
+    font_title = _fit_font(draw, "New Havre Jail Bookings", _FONT_BOLD, 74, 48, width - 140)
     font_label = _font(_FONT_BOLD, 44)
     font_small = _font(_FONT_REG, 26)
     font_tiny = _font(_FONT_REG, 22)
 
     draw.text((70, 52), "MONTANA BLOTTER", font=font_brand, fill=_GOLD)
-    draw.text((width - 70, 58), "DAILY ROSTER", font=font_tiny, fill=_MUTED, anchor="ra")
+    draw.text((width - 70, 58), "DAILY NEW BOOKINGS", font=font_tiny, fill=_MUTED, anchor="ra")
 
     draw.text((70, 118), "HILL COUNTY DETENTION CENTER", font=font_kicker, fill=_MUTED)
     draw.text((70, 154), "Havre, Montana", font=font_small, fill=_WHITE)
 
-    draw.text((70, 218), "Havre Jail Roster", font=font_title, fill=_WHITE)
+    draw.text((70, 218), "New Havre Jail Bookings", font=font_title, fill=_WHITE)
     date_long = datetime.strptime(roster_date, "%Y-%m-%d").strftime("%A, %B %d, %Y").replace(" 0", " ")
     draw.text((70, 330), date_long, font=font_date, fill=_WHITE)
     draw.rectangle([70, 404, width - 70, 408], fill=_LINE)
 
-    # Headline count.
+    # Headline new-booking count.
     number_font = _font(_FONT_BOLD, 260)
-    number_text = str(total)
+    number_text = str(new_count)
     if _text_width(draw, number_text, number_font) > 620:
         number_font = _fit_font(draw, number_text, _FONT_BOLD, 260, 140, 620)
     draw.text((70, 440), number_text, font=number_font, fill=_WHITE)
-    draw.text((70, 720), "currently booked", font=font_label, fill=_GOLD)
 
+    if new_count == 1:
+        label = "new booking today"
+    else:
+        label = "new bookings today"
+    draw.text((70, 720), label, font=font_label, fill=_GOLD)
+
+    current_noun = "person" if current_count == 1 else "people"
     draw.text(
-        (70, 800),
-        f"Roster updated {updated_local.strftime('%-I:%M %p %Z').lstrip('0')}",
+        (70, 790),
+        f"{current_count} {current_noun} currently booked",
         font=font_small,
         fill=_MUTED,
     )
     draw.text(
         (70, 844),
-        f"Source: Havre Police Department daily email",
+        f"Roster updated {updated_local.strftime('%-I:%M %p %Z').lstrip('0')}",
+        font=font_small,
+        fill=_MUTED,
+    )
+    draw.text(
+        (70, 888),
+        "Source: Havre Police Department daily email",
         font=_font(_FONT_REG, 24),
         fill=_MUTED,
     )
     draw.text(
-        (70, 892),
-        "Full roster • Charges • Booking dates • 7-day history",
+        (70, 932),
+        "New bookings • Booking dates • Charges • Full list",
         font=_font(_FONT_REG, 24),
         fill=_MUTED,
     )
 
     # CTA tile.
-    draw.rounded_rectangle([70, 940, width - 70, 1058], radius=24, fill=_GOLD)
+    draw.rounded_rectangle([70, 980, width - 70, 1098], radius=24, fill=_GOLD)
     draw.text(
-        (98, 966),
+        (98, 1006),
         f"{BASE_URL}{ROSTER_PATH}",
         font=_fit_font(draw, f"{BASE_URL}{ROSTER_PATH}", _FONT_BOLD, 34, 22, width - 260),
         fill=_DARK_TEXT,
     )
-    draw.text((width - 112, 972), "→", font=_font(_FONT_BOLD, 54), fill=_DARK_TEXT, anchor="ra")
+    draw.text((width - 112, 1012), "→", font=_font(_FONT_BOLD, 54), fill=_DARK_TEXT, anchor="ra")
 
     # Footer / policy.
-    draw.rectangle([70, 1100, width - 70, 1104], fill=_LINE)
-    draw.text((70, 1128), "A booking is not proof of guilt.", font=_font(_FONT_BOLD, 30), fill=_WHITE)
-    draw.text((70, 1176), "Status can change at any time.", font=font_small, fill=_MUTED)
+    draw.rectangle([70, 1130, width - 70, 1134], fill=_LINE)
+    draw.text((70, 1158), "A booking is not proof of guilt.", font=_font(_FONT_BOLD, 30), fill=_WHITE)
+    draw.text((70, 1206), "Status can change at any time.", font=font_small, fill=_MUTED)
     draw.text(
-        (70, 1216),
+        (70, 1246),
         "Montana Blotter is not affiliated with Hill County or the Havre Police Department.",
         font=_font(_FONT_REG, 22),
         fill=_MUTED,
     )
-    draw.text((70, 1292), "HAVRE, MONTANA • HILL COUNTY", font=font_tiny, fill=_MUTED)
+    draw.text((70, 1312), "HAVRE, MONTANA • HILL COUNTY", font=font_tiny, fill=_MUTED)
 
     img.save(out_path, "JPEG", quality=92)
     return out_path
 
 
-def _caption(total: int, updated_local: datetime, roster_date: str, roster_url: str) -> str:
+def _caption(
+    new_count: int,
+    current_count: int,
+    updated_local: datetime,
+    roster_date: str,
+    roster_url: str,
+) -> str:
     date_long = datetime.strptime(roster_date, "%Y-%m-%d").strftime("%B %d, %Y").replace(" 0", " ")
     updated = updated_local.strftime("%-I:%M %p %Z").lstrip("0")
-    noun = "person" if total == 1 else "people"
+    current_noun = "person" if current_count == 1 else "people"
+    current_verb = "is" if current_count == 1 else "are"
+    if new_count == 0:
+        new_lead = "No new bookings today at Hill County Detention Center."
+    elif new_count == 1:
+        new_lead = "1 new booking today at Hill County Detention Center."
+    else:
+        new_lead = f"{new_count} new bookings today at Hill County Detention Center."
     return (
         f"Hill County Jail — Havre, MT\n\n"
-        f"The current Hill County detention roster is posted: {total} {noun} currently booked, "
-        f"as of {updated} on {date_long}. View the full roster with booking details, charges, "
-        f"and the last 7 days of activity.\n\n"
-        f"Full roster: {roster_url}\n\n"
+        f"{new_lead} As of {updated} on {date_long}, {current_count} {current_noun} "
+        f"{current_verb} currently booked. View the full booking list with names, booking dates, "
+        f"charges, and the last 7 days of activity.\n\n"
+        f"Full booking list: {roster_url}\n\n"
         "A booking is not proof of guilt. Status can change at any time. "
         "Montana Blotter is not affiliated with Hill County or the Havre Police Department.\n\n"
         f"{HASHTAGS}"
@@ -283,7 +322,7 @@ def _queue_or_publish(
     roster_date: str,
     publish: bool,
 ) -> dict[str, Any]:
-    dedupe_key = f"facebook:daily-havre-roster:{roster_date}"
+    dedupe_key = f"facebook:daily-havre-new-bookings:{roster_date}"
     result = queue_post(
         content_type="custom",
         custom_message=caption,
@@ -347,7 +386,7 @@ def _queue_or_publish(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Build and queue/publish the daily Hill County (Havre) jail-roster Facebook poster."
+        description="Build and queue/publish the daily Hill County (Havre) new-bookings Facebook poster."
     )
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--dry-run", action="store_true", help="Build the card and print the caption (default).")
@@ -361,7 +400,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--out",
-        help=f"Output image path (default: {STATIC_SOCIAL}/<date>-havre-jail-roster.jpg)",
+        help=f"Output image path (default: {STATIC_SOCIAL}/<date>-havre-new-bookings.jpg)",
     )
     args = parser.parse_args(argv)
 
@@ -374,7 +413,7 @@ def main(argv: list[str] | None = None) -> int:
         roster_date = _resolve_roster_date(
             conn, args.date, require_fresh=not args.allow_stale
         )
-        total, updated_raw = _current_stats(conn)
+        new_count, current_count, updated_raw = _new_booking_stats(conn, roster_date)
         updated_dt = _parse_ts(updated_raw)
         updated_local = (
             updated_dt.replace(tzinfo=timezone.utc).astimezone(MT)
@@ -383,18 +422,19 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         out_path = args.out or os.path.join(
-            STATIC_SOCIAL, f"{roster_date}-havre-jail-roster.jpg"
+            STATIC_SOCIAL, f"{roster_date}-havre-new-bookings.jpg"
         )
-        _build_graphic(total, updated_local, roster_date, out_path)
+        _build_graphic(new_count, current_count, updated_local, roster_date, out_path)
         image_url = f"{BASE_URL}/static/social/{os.path.basename(out_path)}"
         roster_url = f"{BASE_URL}{ROSTER_PATH}{ROSTER_ANCHOR}"
-        caption = _caption(total, updated_local, roster_date, roster_url)
+        caption = _caption(new_count, current_count, updated_local, roster_date, roster_url)
 
         if dry_run:
             print(json.dumps({
                 "ok": True,
                 "date": roster_date,
-                "current_bookings": total,
+                "new_bookings": new_count,
+                "current_bookings": current_count,
                 "updated_local": updated_local.isoformat(),
                 "image_path": out_path,
                 "image_url": image_url,
@@ -419,7 +459,8 @@ def main(argv: list[str] | None = None) -> int:
                     "ok": False,
                     "error": "facebook_not_configured",
                     "date": roster_date,
-                    "current_bookings": total,
+                    "new_bookings": new_count,
+                    "current_bookings": current_count,
                 }, indent=2))
                 return 1
             result = _queue_or_publish(
@@ -435,7 +476,8 @@ def main(argv: list[str] | None = None) -> int:
             "ok": bool(result.get("ok")),
             **result,
             "date": roster_date,
-            "current_bookings": total,
+            "new_bookings": new_count,
+            "current_bookings": current_count,
             "image_path": out_path,
             "image_url": image_url,
             "roster_url": roster_url,
