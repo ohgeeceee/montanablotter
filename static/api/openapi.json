@@ -111,6 +111,50 @@
         }
       }
     },
+    "/v1/data/jail-wire": {
+      "get": {
+        "tags": ["jail"],
+        "summary": "Latest jail additions, releases, and county coverage",
+        "security": [{"bearerAuth": []}],
+        "responses": {
+          "200": {"description": "Jail wire payload"},
+          "401": {"description": "Missing or invalid bearer token"}
+        }
+      }
+    },
+    "/v1/data/court-wire": {
+      "get": {
+        "tags": ["courts"],
+        "summary": "Upcoming and recent Montana court events",
+        "security": [{"bearerAuth": []}],
+        "responses": {
+          "200": {"description": "Court wire payload"},
+          "401": {"description": "Missing or invalid bearer token"}
+        }
+      }
+    },
+    "/v1/data/consumer-protection": {
+      "get": {
+        "tags": ["consumer-protection"],
+        "summary": "Verified consumer-protection actions and source status",
+        "security": [{"bearerAuth": []}],
+        "responses": {
+          "200": {"description": "Consumer protection payload"},
+          "401": {"description": "Missing or invalid bearer token"}
+        }
+      }
+    },
+    "/v1/data/daily-brief": {
+      "get": {
+        "tags": ["daily-brief"],
+        "summary": "Daily jail, court, and consumer-protection brief",
+        "security": [{"bearerAuth": []}],
+        "responses": {
+          "200": {"description": "Daily brief payload"},
+          "401": {"description": "Missing or invalid bearer token"}
+        }
+      }
+    },
     "/v1/warrants": {
       "get": {
         "tags": ["warrants"],

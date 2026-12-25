@@ -43,6 +43,13 @@
     </form>
 
     {% if rows %}
+    <div class="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <p class="font-black">Verified-only listing</p>
+        <p class="mt-1">
+            Only rows with a named licensee, a board action, and an ISO effective date are shown.
+            Parser artifacts and statute fragments are excluded from this public view.
+        </p>
+    </div>
     <div class="overflow-x-auto rounded-xl border border-slate-200">
         <table class="min-w-full text-sm">
             <thead class="bg-slate-50 text-slate-700 font-semibold">
@@ -78,7 +85,13 @@
     </div>
     {% else %}
     <div class="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center">
-        <p class="text-slate-600">No sanctions found matching your filters.</p>
+        <p class="text-slate-700 font-medium">No verified sanctions found matching your filters.</p>
+        <p class="text-sm text-slate-500 mt-1">
+            The public listing excludes parser artifacts and records without a named
+            licensee, board action, and ISO date. See the
+            <a class="font-bold text-blue-700 hover:underline" href="/consumer-protection">consumer-protection source page</a>
+            for what is still being validated.
+        </p>
     </div>
     {% endif %}
 </section>

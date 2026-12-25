@@ -130,3 +130,18 @@ Use stable error codes: `unauthorized`, `invalid_token`, `rate_limited`, `invali
 ## 9. OpenAPI
 
 The companion file `openapi-pilot.yaml` defines the pilot paths, schemas, filters, and examples. It should be regenerated/validated whenever routes or fields change.
+
+---
+
+## 10. Live wire endpoints (2026-12-25)
+
+The daily-brief/wire rollout added token-gated read endpoints for the public products:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/data/jail-wire` | Latest jail additions, releases, top counties, recent feed runs. |
+| `GET /api/v1/data/court-wire` | Upcoming and recent court events plus tracker counts. |
+| `GET /api/v1/data/consumer-protection` | Verified code/license counts, quarantine count, recent actions, source registry. |
+| `GET /api/v1/data/daily-brief` | Combined daily-brief payload with generated_at as ISO-8601. |
+
+All four use the existing Bearer `api_data_tokens` auth and return the caller's `tier` at the top level. The public pages (`/jail-wire`, `/court-wire`, `/consumer-protection`, `/daily-brief`) and the `/daily-brief.rss` feed are anonymous. The publication gate in `services/consumer/protection.py` is applied both in SQL and in Python; parser artifacts such as “Montana Department” are not rendered.

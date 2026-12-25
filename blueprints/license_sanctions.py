@@ -2,6 +2,11 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, jsonify, render_template, request, url_for
 
+from services.consumer.protection import (
+    license_public_ready_clause,
+    license_public_ready_condition,
+)
+
 
 license_sanctions_bp = Blueprint('license_sanctions', __name__)
 
@@ -28,6 +33,7 @@ def _load_sanctions_context(
     conn = _get_db()
     try:
         where_clauses = ['is_active = 1']
+        where_clauses.append(license_public_ready_condition())
         params: list = []
 
         if board:
@@ -128,6 +134,7 @@ def license_sanction_detail(slug):
             FROM license_sanctions ls
             LEFT JOIN license_sanction_sources lss ON ls.source_id = lss.id
             WHERE ls.name_slug = ? AND ls.is_active = 1
+              AND {license_public_ready_condition()}
             ORDER BY ls.effective_date DESC
             LIMIT 1
             ''',
@@ -140,6 +147,7 @@ def license_sanction_detail(slug):
             '''
             SELECT * FROM license_sanctions
             WHERE name_slug = ? AND is_active = 1
+              AND {license_public_ready_condition()}
             ORDER BY effective_date DESC
             ''',
             (slug,),
@@ -219,13 +227,15 @@ def api_license_sanction_detail(slug):
     conn = _get_db()
     try:
         row = conn.execute(
-            'SELECT * FROM license_sanctions WHERE name_slug = ? AND is_active = 1 ORDER BY effective_date DESC LIMIT 1',
+            f"SELECT * FROM license_sanctions WHERE name_slug = ? AND is_active = 1 "
+            f"AND {license_public_ready_condition()} ORDER BY effective_date DESC LIMIT 1",
             (slug,),
         ).fetchone()
         if not row:
             return jsonify({'error': 'Not found'}), 404
         all_sanctions = conn.execute(
-            'SELECT * FROM license_sanctions WHERE name_slug = ? AND is_active = 1 ORDER BY effective_date DESC',
+            f"SELECT * FROM license_sanctions WHERE name_slug = ? AND is_active = 1 "
+            f"AND {license_public_ready_condition()} ORDER BY effective_date DESC",
             (slug,),
         ).fetchall()
         return jsonify({

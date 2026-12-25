@@ -10,6 +10,7 @@ from datetime import datetime
 from services.api.auth import ensure_api_auth_schema
 from services.admin.case_journeys import ensure_case_journey_schema, seed_case_journeys
 from services.court.tracker import ensure_court_tracker_schema
+from services.consumer.protection import ensure_consumer_source_schema
 from services.alerts.bail_bonds import ensure_bail_bonds_alert_schema
 from services.monetization.bondsman import ensure_bondsman_command_center_schema
 from services.agents.mission_control import ensure_agent_mission_control_schema
@@ -1697,6 +1698,7 @@ def migrate():
     ensure_api_auth_schema(conn)
     ensure_code_violation_schema(conn)
     ensure_license_sanction_schema(conn)
+    ensure_consumer_source_schema(conn)
     ensure_civil_filing_schema(conn)
     ensure_crash_incident_schema(conn)
     ensure_agency_contacts_schema(conn)

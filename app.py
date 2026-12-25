@@ -84,6 +84,11 @@ from services.court.tracker import (
     criminal_cases_context,
     ensure_court_tracker_schema,
 )
+from services.consumer.protection import (
+    consumer_protection_context,
+    ensure_consumer_source_schema,
+    license_public_ready_clause,
+)
 from services.disposition.lookup import lookup_disposition
 from db import connect_db, connect_page_views, get_db, is_lock_error, write_with_retry
 from init_db import ensure_lawyer_ad_schema, ensure_treatment_center_schema
@@ -1259,6 +1264,7 @@ _SIGNIN_WALL_EXEMPT_PREFIXES = (
     '/incident/',
     '/record/',
     '/court-case/',
+    '/court-wire',
     '/case-journeys/',
     '/charge/',
     '/charges/',
@@ -1269,6 +1275,7 @@ _SIGNIN_WALL_EXEMPT_PREFIXES = (
     '/missing-persons',
     '/sex-offender-updates',
     '/jail-bookings',
+    '/jail-wire',
     '/booking/',
     '/jail-rosters',
     '/arrests',
@@ -1276,6 +1283,9 @@ _SIGNIN_WALL_EXEMPT_PREFIXES = (
     '/code-violations/',
     '/property/',
     '/license-sanctions/',
+    '/consumer-protection',
+    '/data-sources',
+    '/daily-brief',
     '/employee/',
     '/government-spending',
     '/datacenter/',
@@ -8603,6 +8613,172 @@ def public_court_sources():
     )
 
 
+@app.route('/jail-wire')
+def public_jail_wire():
+    conn = get_db()
+    try:
+        context = _jail_wire_context(conn)
+    finally:
+        conn.close()
+    return render_template(
+        'jail_wire.html',
+        **context,
+        page_title='Montana Jail Wire',
+        meta_description=(
+            'Latest Montana jail additions and releases, county coverage, '
+            'and source status from public booking feeds.'
+        ),
+        canonical_url=f'{BASE_URL}/jail-wire',
+        og_title='Montana Jail Wire | Montana Blotter',
+        og_description=(
+            'Track the latest Montana jail additions and releases by county, '
+            'with source freshness and official roster links.'
+        ),
+        active_nav='jail_bookings',
+        current_year=datetime.now().year,
+    )
+
+
+@app.route('/court-wire')
+def public_court_wire():
+    conn = get_db()
+    try:
+        context = _court_wire_context(conn)
+    finally:
+        conn.close()
+    return render_template(
+        'court_wire.html',
+        **context,
+        page_title='Montana Court Wire',
+        meta_description=(
+            'Upcoming and recent Montana court hearings, indexed case activity, '
+            'and source coverage in one wire.'
+        ),
+        canonical_url=f'{BASE_URL}/court-wire',
+        og_title='Montana Court Wire | Montana Blotter',
+        og_description=(
+            'Track upcoming and recent Montana court hearings and indexed case activity.'
+        ),
+        active_nav='courts',
+        current_year=datetime.now().year,
+    )
+
+
+@app.route('/data-sources')
+def public_data_sources():
+    conn = get_db()
+    try:
+        context = _data_sources_context(conn)
+    finally:
+        conn.close()
+    return render_template(
+        'data_sources.html',
+        **context,
+        page_title='Data Sources & Sync Status | Montana Blotter',
+        meta_description=(
+            'Every jail, court, and consumer-protection source behind Montana '
+            'Blotter, with coverage counts, last-sync times, and disclosed gaps.'
+        ),
+        canonical_url=f'{BASE_URL}/data-sources',
+        og_title='Data Sources & Sync Status | Montana Blotter',
+        og_description=(
+            'Transparent source coverage and sync status for Montana Blotter records.'
+        ),
+        current_year=datetime.now().year,
+    )
+
+
+@app.route('/consumer-protection')
+def public_consumer_protection():
+    conn = get_db()
+    try:
+        context = consumer_protection_context(conn)
+        data_sources = _data_sources_context(conn)
+    finally:
+        conn.close()
+    return render_template(
+        'consumer_protection.html',
+        **context,
+        data_sources=data_sources,
+        page_title='Consumer Protection | Montana Blotter',
+        meta_description=(
+            'Verified Montana consumer-protection actions: code violations, '
+            'license sanctions, and food inspections, with source and data-quality notes.'
+        ),
+        canonical_url=f'{BASE_URL}/consumer-protection',
+        og_title='Consumer Protection | Montana Blotter',
+        og_description=(
+            'Verified consumer-protection records and transparent source status.'
+        ),
+        active_nav='resources',
+        current_year=datetime.now().year,
+    )
+
+
+@app.route('/daily-brief')
+def public_daily_brief():
+    conn = get_db()
+    try:
+        context = _daily_brief_context(conn)
+    finally:
+        conn.close()
+    return render_template(
+        'daily_brief.html',
+        **context,
+        page_title='Montana Daily Brief',
+        meta_description=(
+            'The daily Montana Blotter brief: new jail additions, releases, '
+            'court hearings, and verified consumer-protection activity.'
+        ),
+        canonical_url=f'{BASE_URL}/daily-brief',
+        og_title='Montana Daily Brief | Montana Blotter',
+        og_description=(
+            'A daily snapshot of Montana jail activity, court hearings, and consumer-protection records.'
+        ),
+        active_nav='frontpage',
+        current_year=datetime.now().year,
+    )
+
+
+@app.route('/daily-brief.rss')
+def daily_brief_rss():
+    conn = get_db()
+    try:
+        context = _daily_brief_context(conn)
+    finally:
+        conn.close()
+    title = 'Montana Blotter — Daily Brief'
+    desc = (
+        f"Daily brief for {context['date']}: "
+        f"{context['jail']['stats']['new_24h']} new jail additions, "
+        f"{context['jail']['stats']['released_24h']} releases, and "
+        f"{context['court']['stats']['upcoming']} upcoming court events."
+    )
+    link = f'{BASE_URL}/daily-brief'
+    item = (
+        '<item>'
+        f'<title>{escape(title)}</title>'
+        f'<link>{escape(link)}</link>'
+        f'<guid>{escape(link)}</guid>'
+        f'<pubDate>{escape(context["generated_at"].strftime("%a, %d %b %Y %H:%M:%S +0000"))}</pubDate>'
+        f'<description>{escape(desc)}</description>'
+        '</item>'
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<rss version="2.0">'
+        '<channel>'
+        f'<title>{escape(title)}</title>'
+        '<link>https://mtblotter.com/</link>'
+        f'<description>{escape(desc)}</description>'
+        f'<lastBuildDate>{escape(context["generated_at"].strftime("%a, %d %b %Y %H:%M:%S +0000"))}</lastBuildDate>'
+        f'{item}'
+        '</channel>'
+        '</rss>'
+    )
+    return Response(xml, mimetype='application/rss+xml')
+
+
 @app.route('/court-case/<slug>')
 def public_court_case_detail(slug):
     conn = get_db()
@@ -9381,6 +9557,11 @@ def _sitemap_static_urls():
         (f'{BASE_URL}/trends', None),
         (f'{BASE_URL}/arrests', None),
         (f'{BASE_URL}/jail-bookings', None),
+        (f'{BASE_URL}/jail-wire', None),
+        (f'{BASE_URL}/court-wire', None),
+        (f'{BASE_URL}/consumer-protection', None),
+        (f'{BASE_URL}/data-sources', None),
+        (f'{BASE_URL}/daily-brief', None),
         (f'{BASE_URL}/bail-bonds', None),
         (f'{BASE_URL}/donate', None),
         (f'{BASE_URL}/advertise/bail-bonds', None),
@@ -12036,6 +12217,206 @@ def _jail_booking_public_context(
             'featured_sources': len([row for row in sources if row['county_slug'] in MAJOR_JAIL_BOOKING_COUNTIES]),
         },
         'coverage_summary': coverage_summary,
+    }
+
+
+def _jail_wire_context(conn):
+    """Latest jail additions, releases, and county coverage for the wire page."""
+    suppression_index = _load_suppression_index(conn)
+    current_rows = conn.execute(
+        '''
+        SELECT jb.*, s.county_name AS source_county_name, s.phone AS source_phone
+        FROM jail_bookings jb
+        LEFT JOIN jail_booking_sources s ON s.id = jb.source_id
+        WHERE COALESCE(jb.is_current, 1) = 1
+        ORDER BY datetime(COALESCE(jb.booking_at, jb.first_seen_at, jb.created_at)) DESC,
+                 jb.id DESC
+        LIMIT 25
+        '''
+    ).fetchall()
+    release_rows = conn.execute(
+        '''
+        SELECT jb.*, s.county_name AS source_county_name, s.phone AS source_phone
+        FROM jail_bookings jb
+        LEFT JOIN jail_booking_sources s ON s.id = jb.source_id
+        WHERE COALESCE(jb.is_current, 1) = 0 OR jb.booking_status = 'released'
+        ORDER BY datetime(COALESCE(jb.release_at, jb.first_seen_at, jb.created_at)) DESC,
+                 jb.id DESC
+        LIMIT 25
+        '''
+    ).fetchall()
+    counties = _jail_booking_map_counties(conn)
+    active_counties = [
+        row for row in counties
+        if row['is_available'] and int(row['current_count'] or 0) > 0
+    ]
+    top_counties = sorted(
+        active_counties,
+        key=lambda row: (int(row['current_count'] or 0), int(row['new_24h_count'] or 0)),
+        reverse=True,
+    )[:12]
+    current_total = int(
+        conn.execute(
+            'SELECT COUNT(*) AS n FROM jail_bookings WHERE COALESCE(is_current, 1) = 1'
+        ).fetchone()['n'] or 0
+    )
+    new_24h = int(
+        conn.execute(
+            '''
+            SELECT COUNT(*) AS n FROM jail_bookings
+            WHERE datetime(COALESCE(booking_at, first_seen_at, created_at))
+                  >= datetime('now', '-24 hours')
+            '''
+        ).fetchone()['n'] or 0
+    )
+    released_24h = int(
+        conn.execute(
+            '''
+            SELECT COUNT(*) AS n FROM jail_bookings
+            WHERE (COALESCE(is_current, 1) = 0 OR booking_status = 'released')
+              AND datetime(COALESCE(release_at, first_seen_at, created_at))
+                  >= datetime('now', '-24 hours')
+            '''
+        ).fetchone()['n'] or 0
+    )
+    return {
+        'latest': [
+            _decorate_jail_booking_row(row, suppression_index) for row in current_rows
+        ],
+        'releases': [
+            _decorate_jail_booking_row(row, suppression_index) for row in release_rows
+        ],
+        'top_counties': top_counties,
+        'recent_runs': [_decorate_jail_booking_run_row(row) for row in _jail_booking_recent_runs(conn)],
+        'stats': {
+            'current': current_total,
+            'new_24h': new_24h,
+            'released_24h': released_24h,
+            'counties_with_current': len(active_counties),
+            'tracked_counties': len(counties),
+        },
+    }
+
+
+def _court_wire_context(conn):
+    """Upcoming and recent court events, plus directory counts."""
+    ensure_court_tracker_schema(conn)
+    base_sql = '''
+        SELECT
+            ce.*,
+            cc.slug AS case_slug,
+            cc.case_number,
+            cc.caption,
+            cc.case_type,
+            c.name AS court_name,
+            c.court_type,
+            c.county,
+            c.city
+        FROM court_events ce
+        JOIN court_cases cc ON cc.id = ce.case_id
+        JOIN courts c ON c.id = cc.court_id
+        WHERE substr(COALESCE(ce.event_date, ''), 1, 10) != ''
+    '''
+    upcoming_rows = conn.execute(
+        base_sql
+        + " AND substr(ce.event_date, 1, 10) >= date('now') "
+        "ORDER BY ce.event_date, ce.event_time, ce.id LIMIT 25"
+    ).fetchall()
+    recent_rows = conn.execute(
+        base_sql
+        + " AND substr(ce.event_date, 1, 10) < date('now') "
+        "ORDER BY ce.event_date DESC, ce.event_time DESC, ce.id DESC LIMIT 15"
+    ).fetchall()
+    court_count = int(
+        conn.execute('SELECT COUNT(*) AS n FROM courts WHERE active = 1').fetchone()['n'] or 0
+    )
+    case_count = int(
+        conn.execute('SELECT COUNT(*) AS n FROM court_cases').fetchone()['n'] or 0
+    )
+    event_count = int(
+        conn.execute("SELECT COUNT(*) AS n FROM court_events WHERE substr(COALESCE(event_date, ''), 1, 10) != ''").fetchone()['n'] or 0
+    )
+    return {
+        'upcoming': [dict(row) for row in upcoming_rows],
+        'recent': [dict(row) for row in recent_rows],
+        'stats': {
+            'courts': court_count,
+            'cases': case_count,
+            'events': event_count,
+            'upcoming': len(upcoming_rows),
+        },
+    }
+
+
+def _data_sources_context(conn: sqlite3.Connection) -> dict:
+    """Combine jail, court, and consumer source health for the transparency page."""
+    ensure_consumer_source_schema(conn)
+    jail_rows = conn.execute(
+        '''
+        SELECT
+            s.*,
+            (SELECT COUNT(*) FROM jail_bookings jb
+             WHERE jb.source_id = s.id AND COALESCE(jb.is_current, 1) = 1) AS current_count
+        FROM jail_booking_sources s
+        ORDER BY s.is_featured DESC, s.county_name ASC
+        '''
+    ).fetchall()
+    court_rows = conn.execute(
+        '''
+        SELECT
+            cs.id,
+            cs.name,
+            cs.provider_type,
+            cs.source_url,
+            cs.status,
+            cs.last_success_at,
+            cs.last_error,
+            COUNT(DISTINCT c.id) AS court_count,
+            COUNT(DISTINCT cc.id) AS case_count,
+            ROUND(
+                julianday('now') - julianday(COALESCE(cs.last_success_at, 'now')),
+                1
+            ) AS days_since_success
+        FROM court_sources cs
+        LEFT JOIN courts c ON c.source_id = cs.id
+        LEFT JOIN court_cases cc ON cc.court_id = c.id
+        GROUP BY cs.id
+        ORDER BY cs.status ASC, cs.name ASC
+        '''
+    ).fetchall()
+    consumer_rows = [
+        dict(row)
+        for row in conn.execute(
+            '''
+            SELECT id, slug, name, category, provider, source_url,
+                   access_status, last_sync_at, notes, is_active
+            FROM consumer_data_sources
+            WHERE is_active = 1
+            ORDER BY category, name
+            '''
+        ).fetchall()
+    ]
+    return {
+        'jail_sources': [dict(row) for row in jail_rows],
+        'court_sources': [dict(row) for row in court_rows],
+        'consumer_sources': consumer_rows,
+    }
+
+
+def _daily_brief_context(conn: sqlite3.Connection) -> dict:
+    """Build the shared daily-brief payload for the page and RSS feed."""
+    jail = _jail_wire_context(conn)
+    court = _court_wire_context(conn)
+    consumer = consumer_protection_context(conn)
+    sources = _data_sources_context(conn)
+    generated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    return {
+        'date': generated_at.date().isoformat(),
+        'generated_at': generated_at,
+        'jail': jail,
+        'court': court,
+        'consumer': consumer,
+        'sources': sources,
     }
 
 
@@ -16797,6 +17178,55 @@ def _api_v1_summary():
     return jsonify(out)
 
 
+def _api_v1_jail_wire():
+    token, err = _check_api_token()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        context = _jail_wire_context(conn)
+    finally:
+        conn.close()
+    return jsonify({'tier': token['tier'], 'wire': 'jail', **context})
+
+
+def _api_v1_court_wire():
+    token, err = _check_api_token()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        context = _court_wire_context(conn)
+    finally:
+        conn.close()
+    return jsonify({'tier': token['tier'], 'wire': 'court', **context})
+
+
+def _api_v1_consumer_protection():
+    token, err = _check_api_token()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        context = consumer_protection_context(conn)
+    finally:
+        conn.close()
+    return jsonify({'tier': token['tier'], 'consumer_protection': context})
+
+
+def _api_v1_daily_brief():
+    token, err = _check_api_token()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        context = _daily_brief_context(conn)
+    finally:
+        conn.close()
+    context['generated_at'] = context['generated_at'].isoformat()
+    return jsonify({'tier': token['tier'], 'daily_brief': context})
+
+
 # ---------------------------------------------------------------------------
 # /api/v1/disposition/lookup — person → court outcome + jail booking cross-lookup
 # ---------------------------------------------------------------------------
@@ -17316,6 +17746,10 @@ def submit_a_tip():
 app.add_url_rule('/api/v1/data/records', view_func=_api_v1_records, methods=['GET'])
 app.add_url_rule('/api/v1/data/warrants', view_func=_api_v1_warrants, methods=['GET'])
 app.add_url_rule('/api/v1/data/jail-bookings', view_func=_api_v1_jail_bookings, methods=['GET'])
+app.add_url_rule('/api/v1/data/jail-wire', view_func=_api_v1_jail_wire, methods=['GET'])
+app.add_url_rule('/api/v1/data/court-wire', view_func=_api_v1_court_wire, methods=['GET'])
+app.add_url_rule('/api/v1/data/consumer-protection', view_func=_api_v1_consumer_protection, methods=['GET'])
+app.add_url_rule('/api/v1/data/daily-brief', view_func=_api_v1_daily_brief, methods=['GET'])
 app.add_url_rule('/api/v1/data/posts', view_func=_api_v1_posts, methods=['GET'])
 app.add_url_rule('/api/v1/data/summary', view_func=_api_v1_summary, methods=['GET'])
 app.add_url_rule('/api/v1/disposition/lookup', view_func=_api_v1_disposition_lookup, methods=['GET', 'POST'])
