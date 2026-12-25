@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import app as app_module
 import config
@@ -50,3 +51,11 @@ class SensitiveDataPolicyTests(unittest.TestCase):
 
         footer = client.get("/").get_data(as_text=True)
         self.assertIn("/sensitive-data", footer)
+
+    def test_public_policy_and_docs_pages_are_exempt_from_signin_wall(self) -> None:
+        with patch.dict(os.environ, {"MB_REQUIRE_SIGNIN": "true"}):
+            client = app_module.app.test_client()
+            for path in ("/sensitive-data", "/developers/api"):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 200, path)
+                self.assertNotIn("/login?next=", response.headers.get("Location", ""))

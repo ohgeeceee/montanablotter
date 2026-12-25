@@ -1347,6 +1347,7 @@ _SIGNIN_WALL_EXEMPT_EXACT = {
     '/corrections',
     '/standards',
     '/privacy',
+    '/sensitive-data',
     '/terms',
     '/terms-of-use',
     '/transparency',
@@ -1354,6 +1355,7 @@ _SIGNIN_WALL_EXEMPT_EXACT = {
     '/support',
     '/submit-a-tip',
     '/funniest',
+    '/developers/api',
     # Public data listings & search pages
     '/blotter',
     '/blotters',
