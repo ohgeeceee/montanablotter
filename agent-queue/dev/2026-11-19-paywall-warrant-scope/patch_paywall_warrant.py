@@ -216,6 +216,7 @@ BBA_EDITS = [
     (
         """@bail_bond_ads_bp.route('/pricing')
 def pricing_page():
+    from services.monetization.black_friday import is_new_customer
     from services.monetization.paywall import user_has_warrant_access
     public_user_id = session.get('public_user_id')
     is_logged_in = bool(public_user_id)
@@ -223,6 +224,7 @@ def pricing_page():
 """,
         """@bail_bond_ads_bp.route('/pricing')
 def pricing_page():
+    from services.monetization.black_friday import is_new_customer
     from services.monetization.paywall import user_has_access
     public_user_id = session.get('public_user_id')
     is_logged_in = bool(public_user_id)
