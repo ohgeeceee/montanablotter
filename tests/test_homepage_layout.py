@@ -485,6 +485,72 @@ class HomepageLayoutTests(unittest.TestCase):
         self.assertNotIn('Hill Person 4', html)
         self.assertNotIn('Hill Person 5', html)
 
+    def test_homepage_renders_upcoming_court_hearing(self) -> None:
+        from services.court.tracker import ensure_court_tracker_schema
+
+        conn = sqlite3.connect(self.db_path)
+        ensure_court_tracker_schema(conn)
+        court_id = conn.execute(
+            "INSERT INTO courts (slug, name, court_type, county, city) "
+            "VALUES (?, ?, ?, ?, ?)",
+            ("dakota-county-district", "Dakota County District Court", "district", "Dakota", "Bozeman"),
+        ).lastrowid
+        case_id = conn.execute(
+            "INSERT INTO court_cases (court_id, slug, case_number, caption, case_type) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (court_id, "dakota-2026-0001", "DC-2026-0001", "Test Defendant v. State", "criminal"),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO court_events (case_id, event_type, event_date, event_time, event_title, judge, room, notes, source_url, source_hash) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (case_id, "hearing", "2026-12-30", "10:00", "Test Motion Hearing", "Test Judge", "Courtroom A",
+             "Public test hearing.", "", "test-hash"),
+        )
+        conn.commit()
+        conn.close()
+
+        response = app_module.app.test_client().get('/')
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Upcoming court hearings', html)
+        self.assertIn('Test Motion Hearing', html)
+        self.assertIn('Dakota County District Court', html)
+        self.assertIn('Full hearing calendar', html)
+
+    def test_homepage_renders_featured_case_journey(self) -> None:
+        from services.admin.case_journeys import ensure_case_journey_schema
+
+        conn = sqlite3.connect(self.db_path)
+        ensure_case_journey_schema(conn)
+        blotter_id = conn.execute(
+            "INSERT INTO blotters (filename, county, status) VALUES (?, ?, ?)",
+            ("journey-test.pdf", "Dakota", "processed"),
+        ).lastrowid
+        record_id = conn.execute(
+            "INSERT INTO records (blotter_id, date, time, incident, incident_type, location, details, county, cfs_number, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (blotter_id, "2026-12-20", "22:00", "Structure Fire", "Structure Fire",
+             "100 Test Rd", "Test case journey record.", "Dakota", "TEST-123",
+             "2026-12-20 22:00:00"),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO case_journeys (slug, title, county, primary_record_id, summary, started_at, last_event_at, "
+            "link_confidence_label, link_confidence_score, is_featured_homepage, is_published) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)",
+            ("test-case-journey", "Test Fire Investigation", "Dakota", record_id,
+             "A test timeline showing the fire investigation follow-up.",
+             "2026-12-20", "2026-12-24 12:00:00", "exact", 94),
+        )
+        conn.commit()
+        conn.close()
+
+        response = app_module.app.test_client().get('/')
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('What Happened Next', html)
+        self.assertIn('Test Fire Investigation', html)
+        self.assertIn('/case-journeys/test-case-journey', html)
+
     def _homepage_jail_booking_rows(self) -> list:
         """Parse the rendered 'Latest jail bookings' table rows off the homepage."""
         import re

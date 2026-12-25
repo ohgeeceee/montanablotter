@@ -258,13 +258,47 @@
     </aside>
   </div>
 
-  <header class="mb-section-header" style="margin-top: var(--space-12);">
-    <div>
-      <div class="mb-section-header__kicker">From county detention records</div>
-      <h2 class="mb-section-header__title">Latest jail bookings</h2>
+  {% include "includes/homepage_followup_records.html" %}
+
+    <header class="mb-section-header" style="margin-top: var(--space-12);">
+      <div>
+        <div class="mb-section-header__kicker">Court calendar</div>
+        <h2 class="mb-section-header__title">Upcoming court hearings</h2>
+      </div>
+      <a href="/court-hearings" class="mb-section-header__action">Full hearing calendar →</a>
+    </header>
+
+    <div class="grid md:grid-cols-2 gap-3">
+      {% for hearing in upcoming_court_hearings[:4] %}
+      <a href="/court-case/{{ hearing.name_slug }}" class="mb-record-card" style="text-decoration:none;">
+        <div class="mb-record-card__header">
+          <span class="mb-record-card__kicker">{{ hearing.county }} County · {{ hearing.court_name }}</span>
+          <span class="mb-badge mb-badge--pending">{{ hearing.event_date }}</span>
+        </div>
+        <h3 class="mb-record-card__headline">{{ hearing.event_title }}</h3>
+        <p class="mb-record-card__summary">{{ hearing.case_caption }}</p>
+        <div class="mb-record-card__meta">
+          <span>{{ hearing.case_number }}{% if hearing.case_type %} · {{ hearing.case_type }}{% endif %}</span>
+          <span>{{ hearing.event_time or 'Time pending' }}</span>
+        </div>
+      </a>
+      {% else %}
+      <div class="mb-record-card">
+        <div class="mb-record-card__kicker">Court calendar</div>
+        <p class="mb-record-card__summary">No upcoming court hearings are indexed yet. Check the full hearing calendar for the latest feed.</p>
+        <div class="mb-record-card__meta"><a href="/court-hearings">Open the court calendar</a></div>
+      </div>
+      {% endfor %}
     </div>
-    <a href="/jail-bookings" class="mb-section-header__action">All bookings &rarr;</a>
-  </header>
+    <p class="mb-note">Hearings are published by courts and clerks; times and locations can change. Confirm with the court before traveling.</p>
+
+    <header class="mb-section-header" style="margin-top: var(--space-12);">
+      <div>
+        <div class="mb-section-header__kicker">From county detention records</div>
+        <h2 class="mb-section-header__title">Latest jail bookings</h2>
+      </div>
+      <a href="/jail-bookings" class="mb-section-header__action">All bookings →</a>
+    </header>
 
   <div style="overflow-x:auto;">
     <table class="mb-data-table">

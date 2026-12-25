@@ -7970,13 +7970,17 @@ def index():
         })
 
     # Recent data previews for homepage sidebar
-    recent_court_events = conn.execute("""
+    featured_case_journeys = _featured_case_journeys(conn, limit=3)
+    upcoming_court_hearings = conn.execute("""
         SELECT ce.event_date, ce.event_time, ce.event_title, ce.event_type,
-               cc.caption AS case_caption, cc.case_number, cc.slug AS name_slug
+               cc.caption AS case_caption, cc.case_number, cc.slug AS name_slug,
+               c.name AS court_name, c.county, c.city
         FROM court_events ce
         JOIN court_cases cc ON ce.case_id = cc.id
-        ORDER BY ce.event_date DESC, ce.event_time DESC
-        LIMIT 5
+        JOIN courts c ON c.id = cc.court_id
+        WHERE ce.event_date != '' AND ce.event_date >= date('now')
+        ORDER BY ce.event_date ASC, ce.event_time ASC
+        LIMIT 6
     """).fetchall()
 
     recent_license_sanctions = conn.execute("""
@@ -8092,7 +8096,8 @@ def index():
                            wanted_spotlight=wanted_spotlight,
                            has_warrant_access=has_warrant_access,
                            leaderboard=leaderboard,
-                           recent_court_events=recent_court_events,
+                           featured_case_journeys=featured_case_journeys,
+                           upcoming_court_hearings=upcoming_court_hearings,
                            recent_license_sanctions=recent_license_sanctions,
                            recent_jail_bookings=recent_jail_bookings,
                            havre_current_count=havre_current_count,
@@ -9380,6 +9385,7 @@ def _sitemap_static_urls():
         (f'{BASE_URL}/subscribe', None),
         (f'{BASE_URL}/terms-of-use', None),
         (f'{BASE_URL}/privacy', None),
+        (f'{BASE_URL}/sensitive-data', None),
         (f'{BASE_URL}/developers/api', None),
         (f'{BASE_URL}/laws', None),
         (f'{BASE_URL}/alerts', None),
@@ -15215,6 +15221,20 @@ def terms_of_use():
 @app.route('/privacy')
 def privacy():
     return render_template('privacy.html', current_year=datetime.now().year)
+
+
+@app.route('/sensitive-data')
+def sensitive_data_policy():
+    return render_template(
+        'sensitive_data.html',
+        current_year=datetime.now().year,
+        page_title='Sensitive Data Policy',
+        meta_description="How Montana Blotter handles sensitive personal data, victim and survivor privacy, offender labels, suppression requests, and retention.",
+        canonical_url=f'{BASE_URL}/sensitive-data',
+        og_title='Sensitive Data Policy | Montana Blotter',
+        og_description="How Montana Blotter handles sensitive personal data and suppression requests.",
+        active_nav='privacy',
+    )
 
 
 @app.route('/standards')

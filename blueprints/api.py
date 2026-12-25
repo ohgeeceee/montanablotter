@@ -9,7 +9,7 @@ import secrets
 import sqlite3
 
 import stripe
-from flask import Blueprint, abort, current_app, jsonify, render_template, request
+from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 
@@ -2075,6 +2075,87 @@ def api_v1_court_lookup():
         conn.close()
 
     return jsonify(result)
+
+
+@api_bp.route('/api/openapi.json')
+def api_openapi():
+    """Serve the OpenAPI 3.1 contract for the public API."""
+    return send_from_directory(
+        current_app.static_folder,
+        'api/openapi.json',
+        mimetype='application/json',
+    )
+
+
+@api_bp.route('/api/v1/court-hearings')
+@require_api_key(allow_anonymous=True)
+@cached_api(timeout=300)
+def api_v1_court_hearings():
+    """List upcoming court events with pagination and county/court/date filters."""
+    from services.court.tracker import ensure_court_tracker_schema
+
+    query = (request.args.get('q') or request.args.get('search') or '').strip()[:160]
+    county = (request.args.get('county') or '').strip()[:80]
+    court_type = (request.args.get('court_type') or '').strip().lower()[:80]
+    hearing_date = (request.args.get('hearing_date') or '').strip()[:40]
+    page = max(1, request.args.get('page', 1, type=int))
+    per_page = max(1, min(100, request.args.get('per_page', 25, type=int)))
+    offset = (page - 1) * per_page
+
+    conn = get_db()
+    try:
+        ensure_court_tracker_schema(conn)
+        base_where = [
+            "ce.event_date != ''",
+            "ce.event_date >= date('now')",
+        ]
+        params: list = []
+        if query:
+            token = f'%{query}%'
+            base_where.append(
+                '(cc.case_number LIKE ? OR cc.caption LIKE ? '
+                'OR COALESCE(ce.event_title, "") LIKE ? '
+                'OR COALESCE(ce.notes, "") LIKE ?)'
+            )
+            params.extend([token, token, token, token])
+        if county:
+            base_where.append('c.county = ?')
+            params.append(county)
+        if court_type:
+            base_where.append('lower(c.court_type) = ?')
+            params.append(court_type)
+        if hearing_date:
+            base_where.append('ce.event_date = ?')
+            params.append(hearing_date)
+        where_sql = ' AND '.join(base_where)
+        base_select = f'''
+            SELECT ce.id AS event_id, ce.case_id,
+                   cc.slug AS case_slug, cc.case_number, cc.caption, cc.case_type,
+                   c.name AS court_name, c.court_type, c.county, c.city,
+                   ce.event_type, ce.event_date, ce.event_time, ce.event_title,
+                   ce.judge, ce.room, ce.notes, ce.source_url
+            FROM court_events ce
+            JOIN court_cases cc ON cc.id = ce.case_id
+            JOIN courts c ON c.id = cc.court_id
+            WHERE {where_sql}
+        '''
+        total = int(conn.execute(f'SELECT COUNT(*) FROM ({base_select})', params).fetchone()[0])
+        rows = conn.execute(
+            base_select
+            + ' ORDER BY ce.event_date ASC, COALESCE(ce.event_time, ""), c.county, ce.id ASC '
+            + 'LIMIT ? OFFSET ?',
+            [*params, per_page, offset],
+        ).fetchall()
+    finally:
+        conn.close()
+
+    return jsonify({
+        'hearings': [dict(row) for row in rows],
+        'total': total,
+        'page': page,
+        'per_page': per_page,
+        'total_pages': max(1, (total + per_page - 1) // per_page),
+    })
 
 
 # ---------------------------------------------------------------------------

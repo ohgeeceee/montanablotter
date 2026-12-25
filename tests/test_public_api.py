@@ -252,6 +252,54 @@ class PublicApiTests(unittest.TestCase):
         self.assertIn("error", payload)
         self.assertIn("message", payload)
 
+    def test_court_hearings_api_and_openapi_contract(self) -> None:
+        from services.court.tracker import ensure_court_tracker_schema
+
+        client = app_module.app.test_client()
+        openapi = client.get("/api/openapi.json")
+        self.assertEqual(openapi.status_code, 200)
+        contract = openapi.get_json()
+        self.assertEqual(contract["openapi"], "3.1.0")
+        self.assertIn("/v1/court-hearings", contract["paths"])
+        self.assertIn("/posts", contract["paths"])
+
+        conn = app_module.get_db()
+        ensure_court_tracker_schema(conn)
+        court_id = conn.execute(
+            "INSERT INTO courts (slug, name, court_type, county, city) "
+            "VALUES (?, ?, ?, ?, ?)",
+            ("api-court-test", "API Court Test", "district", "Dakota", "Bozeman"),
+        ).lastrowid
+        case_id = conn.execute(
+            "INSERT INTO court_cases (court_id, slug, case_number, caption, case_type) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (court_id, "api-court-2026-0001", "API-2026-0001", "API Test v. State", "criminal"),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO court_events (case_id, event_type, event_date, event_time, event_title, judge, notes, source_url, source_hash) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (case_id, "hearing", "2026-12-30", "10:00", "API Test Hearing", "API Judge",
+             "API test note.", "", "api-test-hash"),
+        )
+        conn.commit()
+        conn.close()
+
+        hearings = client.get("/api/v1/court-hearings?per_page=5")
+        self.assertEqual(hearings.status_code, 200)
+        payload = hearings.get_json()
+        self.assertEqual(payload["total"], 1)
+        self.assertEqual(payload["hearings"][0]["event_title"], "API Test Hearing")
+        self.assertEqual(payload["hearings"][0]["case_number"], "API-2026-0001")
+        self.assertEqual(payload["hearings"][0]["court_name"], "API Court Test")
+        self.assertIn("total_pages", payload)
+
+        docs = client.get("/developers/api")
+        self.assertEqual(docs.status_code, 200)
+        body = docs.get_data(as_text=True)
+        self.assertIn("Court events (upcoming)", body)
+        self.assertIn("OpenAPI contract", body)
+        self.assertIn("/api/openapi.json", body)
+
     def test_geo_incidents_date_filter_handles_mmddyy_format(self) -> None:
         # Records are stored in mixed formats (MM/DD/YY and ISO). The geo
         # incidents/heatmap endpoints must normalize against the ISO date

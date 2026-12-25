@@ -1,0 +1,185 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = "Sensitive Data Policy" %}
+{% set meta_description = "How Montana Blotter handles sensitive personal data, victim and survivor privacy, offender labels, suppression requests, and retention." %}
+{% set canonical_url = "https://mtblotter.com/sensitive-data" %}
+{% set og_title = "Sensitive Data Policy | Montana Blotter" %}
+{% set og_description = meta_description %}
+{% set active_nav = "privacy" %}
+
+{% block breadcrumb %}
+<span class="mx-2">/</span>
+<a href="/privacy" class="hover:text-slate-700">Privacy</a>
+<span class="mx-2">/</span>
+<span class="text-slate-900 font-semibold">Sensitive Data Policy</span>
+{% endblock %}
+
+{% block hero %}
+<section class="public-hero">
+    <div class="public-hero__frame">
+        <div class="public-hero__grid">
+            <div>
+                <p class="public-eyebrow">Privacy &amp; Records</p>
+                <h1 class="public-title public-title--medium">Sensitive Data Policy</h1>
+                <p class="public-copy">
+                    Effective date: December 25, 2026. This policy explains how Montana Blotter treats sensitive personal information that appears in public records and in its own operations.
+                </p>
+            </div>
+            <aside class="public-card">
+                <div class="public-card__body">
+                    <p class="public-card__eyebrow">Scope</p>
+                    <h2 class="public-card__title">Public records are not a blank check for re-publishing harm.</h2>
+                    <p class="public-card__text">
+                        We publish government records, but we review sensitive details, apply suppression, and document corrections. When in doubt, we limit publication.
+                    </p>
+                </div>
+            </aside>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<div class="public-route-layout">
+    <main class="public-main-stack">
+        <article class="public-detail-frame">
+            <div class="public-detail-frame__header">
+                <div class="public-eyebrow-row">
+                    <span class="public-pill public-pill--accent">Sensitive Data</span>
+                    <span class="public-pill">Effective December 25, 2026</span>
+                </div>
+                <h2 class="public-detail-title">Protecting people while still publishing public accountability.</h2>
+                <p class="public-detail-subtitle">
+                    This policy covers personal data in blotter posts, warrants, jail bookings, court records, profiles, and public pages. It also covers visitor and subscriber data.
+                </p>
+            </div>
+            <div class="public-detail-frame__body">
+                <div class="public-policy-stack">
+                    <section class="public-policy-section" id="sensitive-scope">
+                        <h2 class="public-policy-heading">1. Scope and principles</h2>
+                        <p class="public-policy-copy">
+                            Montana Blotter gathers and publishes public records from courts, sheriffs, jails, and other official sources. We do not create new criminal or investigative facts, and we do not buy private data. This policy applies to records and pages operated by Montana Blotter, including previews, profiles, alerts, and email.
+                        </p>
+                        <p class="public-policy-copy">
+                            Our principles are: publish accurate public accountability; protect privacy where the source or the law supports it; limit sensitive detail to what is necessary for the record; apply human review before suppression decisions; and document what we change and why.
+                        </p>
+                    </section>
+
+                    <section class="public-policy-section" id="sensitive-categories">
+                        <h2 class="public-policy-heading">2. Sensitive categories we treat carefully</h2>
+                        <ul class="public-policy-list">
+                            <li><strong>Victims, survivors, and witnesses:</strong> names and identifying details in domestic violence, sexual assault, and similar cases. We automatically redact victim names in those case types where the source supports it.</li>
+                            <li><strong>Minors:</strong> names and identifying details of people under 18, especially where juvenile or protective records are involved.</li>
+                            <li><strong>People in protective or restraining orders:</strong> home addresses, workplaces, phone numbers, and other location details that could enable contact or harm.</li>
+                            <li><strong>Health, disability, immigration, and financial information:</strong> details that are sensitive even when they appear in a public filing, unless they are essential to the record.</li>
+                            <li><strong>Mugshots, staff-approved photos, and booking details:</strong> photos and booking data are published only from official sources and only as the record provides; we do not add images from private sources.</li>
+                            <li><strong>Visitor and subscriber data:</strong> email, county preferences, usage events, payment metadata, and security logs are handled under the <a class="public-policy-inline-link" href="/privacy">Privacy Policy</a>.</li>
+                        </ul>
+                    </section>
+
+                    <section class="public-policy-section" id="sensitive-labels">
+                        <h2 class="public-policy-heading">3. Labels, names, and offender status</h2>
+                        <p class="public-policy-copy">
+                            We use neutral, source-based language. An <strong>offender</strong> label should mean the source clearly records a conviction or equivalent final legal status; it should not be used for an arrest, a pending charge, or a merely reported name. We show status fields such as “charged,” “arrested,” “booked,” or “released” when the source supports them, and we avoid guessing at outcomes.
+                        </p>
+                        <p class="public-policy-copy">
+                            When a record is ambiguous, we preserve the source’s wording where possible, add a “reported” or “as filed” qualifier, and do not upgrade the person’s status. Corrections are recorded in the <a class="public-policy-inline-link" href="/corrections">Corrections Policy</a>.
+                        </p>
+                    </section>
+
+                    <section class="public-policy-section" id="sensitive-suppression">
+                        <h2 class="public-policy-heading">4. Suppression and name removal</h2>
+                        <ul class="public-policy-list">
+                            <li>Use the <a class="public-policy-inline-link" href="/remove-my-name">Name Removal &amp; Privacy Suppression</a> form to request redaction or removal from published blotter, warrant, booking, or profile pages.</li>
+                            <li>Suppression is applied only after human review. The review considers the source, the legal context, the requestor’s standing, and the risk of harm.</li>
+                            <li>A one-time review fee may apply as stated in the request form. Fees are not a substitute for review, and a request is not automatically approved because a fee is paid.</li>
+                            <li>We document suppression decisions and the reason category in internal review records. If a record is restored or corrected, the change is logged and the public page is updated.</li>
+                            <li>We do not accept requests to alter the factual content of a public record. We can correct errors, clarify status, and suppress protected information where policy and law allow.</li>
+                        </ul>
+                    </section>
+
+                    <section class="public-policy-section" id="sensitive-retention">
+                        <h2 class="public-policy-heading">5. Retention and internal handling</h2>
+                        <ul class="public-policy-list">
+                            <li>Public records are retained so the site can maintain an accurate archive, but sensitive working notes and review records are retained only as long as needed for the review, audit, or legal obligation.</li>
+                            <li>Access to sensitive fields is limited to staff who need it for ingestion, review, corrections, or legal compliance.</li>
+                            <li>Source documents and extracts are not deleted solely because a request is denied; the record remains subject to the applicable public-records process.</li>
+                            <li>We may retain limited request and transaction data for accounting, fraud prevention, and legal compliance.</li>
+                        </ul>
+                    </section>
+
+                    <section class="public-policy-section" id="sensitive-incidents">
+                        <h2 class="public-policy-heading">6. Incidents and updates</h2>
+                        <p class="public-policy-copy">
+                            If a sensitive-data incident affects the Service, we follow our security and legal response process, including notification where required by law. We will document the incident, remediation, and any policy or process change that follows.
+                        </p>
+                        <p class="public-policy-copy">
+                            We may update this policy from time to time. Changes are effective when posted with a revised effective date. The current version is December 25, 2026.
+                        </p>
+                    </section>
+
+                    <section class="public-policy-section" id="sensitive-contact">
+                        <h2 class="public-policy-heading">7. Contact and related pages</h2>
+                        <p class="public-policy-copy">
+                            Operator: Montana Blotter<br>
+                            Email: <a class="public-policy-inline-link" href="mailto:records@mtblotter.com">records@mtblotter.com</a><br>
+                            Request suppression: <a class="public-policy-inline-link" href="/remove-my-name">Name Removal &amp; Privacy Suppression</a><br>
+                            Privacy: <a class="public-policy-inline-link" href="/privacy">Privacy Policy</a><br>
+                            Sourcing standards: <a class="public-policy-inline-link" href="/standards">Sourcing Standards</a>
+                        </p>
+                    </section>
+                </div>
+            </div>
+        </article>
+    </main>
+
+    <aside class="public-sidebar-stack">
+        <section class="public-card">
+            <div class="public-card__body">
+                <p class="public-card__eyebrow">In This Policy</p>
+                <div class="public-rail-list" style="margin-top:1rem;">
+                    <a href="#sensitive-scope" class="public-rail-link">
+                        <div class="public-rail-link__eyebrow">01</div>
+                        <div class="public-rail-link__title">Scope and principles</div>
+                    </a>
+                    <a href="#sensitive-categories" class="public-rail-link">
+                        <div class="public-rail-link__eyebrow">02</div>
+                        <div class="public-rail-link__title">Sensitive categories</div>
+                    </a>
+                    <a href="#sensitive-labels" class="public-rail-link">
+                        <div class="public-rail-link__eyebrow">03</div>
+                        <div class="public-rail-link__title">Labels and offender status</div>
+                    </a>
+                    <a href="#sensitive-suppression" class="public-rail-link">
+                        <div class="public-rail-link__eyebrow">04</div>
+                        <div class="public-rail-link__title">Suppression and name removal</div>
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <section class="public-card">
+            <div class="public-card__body">
+                <p class="public-card__eyebrow">Related Pages</p>
+                <div class="public-rail-list" style="margin-top:1rem;">
+                    <a href="/privacy" class="public-rail-link">
+                        <div class="public-rail-link__eyebrow">Privacy</div>
+                        <div class="public-rail-link__title">Privacy Policy</div>
+                        <div class="public-rail-link__copy">Visitor, subscriber, and payment data.</div>
+                    </a>
+                    <a href="/remove-my-name" class="public-rail-link">
+                        <div class="public-rail-link__eyebrow">Suppression</div>
+                        <div class="public-rail-link__title">Name Removal &amp; Privacy Suppression</div>
+                        <div class="public-rail-link__copy">Request redaction or removal after review.</div>
+                    </a>
+                    <a href="/corrections" class="public-rail-link">
+                        <div class="public-rail-link__eyebrow">Corrections</div>
+                        <div class="public-rail-link__title">Corrections Policy</div>
+                        <div class="public-rail-link__copy">Report an error or clarify a record.</div>
+                    </a>
+                </div>
+            </div>
+        </section>
+    </aside>
+</div>
+{% endblock %}

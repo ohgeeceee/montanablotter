@@ -57,6 +57,21 @@ class PricingPageTests(unittest.TestCase):
         self.assertNotIn('$19.99', html)
         self.assertNotIn('$5.99', html)
 
+    def test_pricing_page_explains_warrant_only_add_on(self) -> None:
+        client = app_module.app.test_client()
+        html = client.get('/pricing').get_data(as_text=True)
+        self.assertEqual(html.count('/wanted/subscribe'), 1)
+        self.assertIn('Warrant-only access', html)
+        self.assertIn('$3.99/week', html)
+        self.assertIn('$12/month', html)
+        self.assertIn('$99/year', html)
+        self.assertIn('Pro includes warrant access; Plus does not', html)
+
+        wanted = client.get('/wanted/subscribe').get_data(as_text=True)
+        self.assertIn('this page is for warrant-only access', wanted)
+        self.assertIn('/pricing', wanted)
+        self.assertIn('$99/year', wanted)
+
 
 if __name__ == '__main__':
     unittest.main()

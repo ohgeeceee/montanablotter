@@ -1,7 +1,7 @@
 {% extends "public_page_base.html" %}
 
 {% set page_title = "API Docs" %}
-{% set meta_description = "Montana Blotter public API documentation for posts, records, agencies, and counties." %}
+{% set meta_description = "Montana Blotter public API documentation for posts, records, agencies, counties, court events, and the OpenAPI contract." %}
 {% set canonical_url = "https://mtblotter.com/developers/api" %}
 {% set og_title = "API Docs | Montana Blotter" %}
 {% set og_description = meta_description %}
@@ -19,7 +19,7 @@
         </div>
         <h1 class="text-3xl md:text-4xl font-black tracking-tight mb-3">Montana Blotter Public API</h1>
         <p class="text-slate-300 text-sm max-w-3xl">
-            Pull public post and records data directly. Use the <code>ids</code> filter to reference specific posts by ID.
+            Pull public posts, records, agencies, counties, and upcoming court events directly. Use the <code>ids</code> filter to reference specific posts by ID, and download the <a href="{{ base_url }}/api/openapi.json" class="text-blue-300 underline">OpenAPI contract</a> for client generation.
         </p>
     </div>
 </section>
@@ -67,6 +67,30 @@
             <p class="text-xs uppercase tracking-[0.14em] font-black text-slate-500">Counties</p>
             <pre class="mt-2 rounded-xl bg-slate-900 text-slate-100 p-4 text-xs overflow-x-auto"><code>GET {{ base_url }}/api/counties</code></pre>
         </div>
+    </section>
+
+    <section class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
+        <h2 class="text-xl font-black text-slate-900">Court events (upcoming)</h2>
+        <p class="mt-2 text-sm text-slate-600">List upcoming court hearings with county, court type, case/caption, or date filters. Pagination uses <code>page</code> and <code>per_page</code>.</p>
+        <pre class="mt-2 rounded-xl bg-slate-900 text-slate-100 p-4 text-xs overflow-x-auto"><code>GET {{ base_url }}/api/v1/court-hearings?county=Gallatin&per_page=25&amp;page=1</code></pre>
+        <p class="mt-3 text-sm text-slate-600">Each hearing includes the case caption/number, court, county, event date/time, judge, notes, source URL, and case slug. The response also returns <code>total</code>, <code>page</code>, <code>per_page</code>, and <code>total_pages</code>.</p>
+    </section>
+
+    <section class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
+        <h2 class="text-xl font-black text-slate-900">OpenAPI contract</h2>
+        <p class="mt-2 text-sm text-slate-600">The full OpenAPI 3.1 document is served at <code>{{ base_url }}/api/openapi.json</code>. Use it in Swagger UI, Postman, or a code generator; the contract lists request parameters and response shapes for the public endpoints.</p>
+        <pre class="mt-2 rounded-xl bg-slate-900 text-slate-100 p-4 text-xs overflow-x-auto"><code>GET {{ base_url }}/api/openapi.json</code></pre>
+    </section>
+
+    <section class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
+        <h2 class="text-xl font-black text-slate-900">Access, pagination, and errors</h2>
+        <ul class="mt-2 space-y-2 text-sm text-slate-600 list-disc list-inside">
+            <li>Public read endpoints are anonymous; <code>/api/v1/warrants</code> requires an active warrant_access subscription or an ad-unlock grant and returns 401 otherwise.</li>
+            <li>The B2B <code>/api/v1/data/*</code> endpoints require an API token and a separate agreement; see the data API page.</li>
+            <li>Paginated JSON includes <code>total</code>, <code>page</code>, <code>per_page</code>, and <code>total_pages</code>. Keep <code>per_page</code> at or below 100.</li>
+            <li>Invalid parameters return 400; missing resources return 404; quota or rate-limit failures return 429. Error bodies include an <code>error</code> code and a human-readable <code>message</code>.</li>
+            <li>Responses are JSON and read-only. Do not use the public API for bulk downloads of restricted or suppressed records; use the licensed data product for that.</li>
+        </ul>
     </section>
 
     <section class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">

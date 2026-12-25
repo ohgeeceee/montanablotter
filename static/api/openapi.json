@@ -1,0 +1,274 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Montana Blotter Public API",
+    "version": "1.0.0",
+    "description": "Public read-only endpoints for Montana blotter posts, records, agencies, counties, and court events. Warrant endpoints require warrant access or an ad-unlock grant.",
+    "contact": {
+      "name": "Montana Blotter",
+      "url": "https://mtblotter.com/developers/api"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://mtblotter.com/api"
+    }
+  ],
+  "tags": [
+    {
+      "name": "posts"
+    },
+    {
+      "name": "records"
+    },
+    {
+      "name": "courts"
+    },
+    {
+      "name": "warrants"
+    }
+  ],
+  "paths": {
+    "/posts": {
+      "get": {
+        "tags": ["posts"],
+        "summary": "List blotter posts",
+        "description": "Returns clean posts with pagination. Use ids for an exact lookup, county/agency_type/date filters, and search.",
+        "parameters": [
+          {"name": "ids", "in": "query", "description": "Comma-separated post IDs", "schema": {"type": "string"}},
+          {"name": "county", "in": "query", "schema": {"type": "string"}},
+          {"name": "agency_type", "in": "query", "schema": {"type": "string"}},
+          {"name": "date_from", "in": "query", "schema": {"type": "string", "format": "date"}},
+          {"name": "date_to", "in": "query", "schema": {"type": "string", "format": "date"}},
+          {"name": "search", "in": "query", "schema": {"type": "string"}},
+          {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "default": 1}},
+          {"name": "per_page", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}
+        ],
+        "responses": {
+          "200": {"description": "Page of posts", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PostList"}}}},
+          "400": {"description": "Invalid query", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/posts/{post_id}": {
+      "get": {
+        "tags": ["posts"],
+        "summary": "Get one post",
+        "parameters": [{"name": "post_id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "responses": {
+          "200": {"description": "Post", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Post"}}}},
+          "404": {"description": "Not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/counties": {
+      "get": {
+        "tags": ["posts"],
+        "summary": "List counties and counts",
+        "responses": {
+          "200": {"description": "County counts", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CountyList"}}}}
+        }
+      }
+    },
+    "/agencies": {
+      "get": {
+        "tags": ["posts"],
+        "summary": "List agencies and counts",
+        "responses": {
+          "200": {"description": "Agency counts", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AgencyList"}}}}
+        }
+      }
+    },
+    "/records": {
+      "get": {
+        "tags": ["records"],
+        "summary": "List records",
+        "parameters": [
+          {"name": "county", "in": "query", "schema": {"type": "string"}},
+          {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "default": 1}},
+          {"name": "per_page", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}
+        ],
+        "responses": {
+          "200": {"description": "Page of records", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordList"}}}}
+        }
+      }
+    },
+    "/v1/court-hearings": {
+      "get": {
+        "tags": ["courts"],
+        "summary": "List upcoming court events",
+        "parameters": [
+          {"name": "q", "in": "query", "schema": {"type": "string"}},
+          {"name": "county", "in": "query", "schema": {"type": "string"}},
+          {"name": "court_type", "in": "query", "schema": {"type": "string"}},
+          {"name": "hearing_date", "in": "query", "schema": {"type": "string", "format": "date"}},
+          {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "default": 1}},
+          {"name": "per_page", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25}}
+        ],
+        "responses": {
+          "200": {"description": "Page of court events", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CourtHearingList"}}}},
+          "401": {"description": "Authentication or quota error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/v1/warrants": {
+      "get": {
+        "tags": ["warrants"],
+        "summary": "List active warrants",
+        "description": "Requires an active warrant_access subscription or an ad-unlock grant. Returns 401 without access.",
+        "parameters": [
+          {"name": "county", "in": "query", "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50, "default": 25}}
+        ],
+        "responses": {
+          "200": {"description": "Page of warrants", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WarrantList"}}}},
+          "401": {"description": "Warrant access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Post": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "title": {"type": "string"},
+          "summary": {"type": ["string", "null"]},
+          "county": {"type": ["string", "null"]},
+          "agency_name": {"type": ["string", "null"]},
+          "agency_type": {"type": ["string", "null"]},
+          "incident_date": {"type": ["string", "null"]},
+          "incident_type": {"type": ["string", "null"]},
+          "created_at": {"type": ["string", "null"]},
+          "post_url": {"type": ["string", "null"]}
+        },
+        "required": ["id", "title"]
+      },
+      "PostList": {
+        "type": "object",
+        "properties": {
+          "posts": {"type": "array", "items": {"$ref": "#/components/schemas/Post"}},
+          "total": {"type": "integer"},
+          "page": {"type": "integer"},
+          "per_page": {"type": "integer"},
+          "total_pages": {"type": "integer"}
+        }
+      },
+      "Record": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "blotter_id": {"type": "integer"},
+          "person_name": {"type": ["string", "null"]},
+          "county": {"type": ["string", "null"]},
+          "record_type": {"type": ["string", "null"]},
+          "description": {"type": ["string", "null"]},
+          "date": {"type": ["string", "null"]}
+        }
+      },
+      "RecordList": {
+        "type": "object",
+        "properties": {
+          "records": {"type": "array", "items": {"$ref": "#/components/schemas/Record"}},
+          "total": {"type": "integer"},
+          "page": {"type": "integer"},
+          "per_page": {"type": "integer"},
+          "total_pages": {"type": "integer"}
+        }
+      },
+      "Agency": {
+        "type": "object",
+        "properties": {
+          "agency_name": {"type": "string"},
+          "agency_type": {"type": "string"},
+          "county": {"type": "string"},
+          "post_count": {"type": "integer"}
+        }
+      },
+      "AgencyList": {
+        "type": "object",
+        "properties": {"agencies": {"type": "array", "items": {"$ref": "#/components/schemas/Agency"}}}
+      },
+      "County": {
+        "type": "object",
+        "properties": {
+          "county": {"type": "string"},
+          "post_count": {"type": "integer"},
+          "record_count": {"type": "integer"}
+        }
+      },
+      "CountyList": {
+        "type": "object",
+        "properties": {"counties": {"type": "array", "items": {"$ref": "#/components/schemas/County"}}}
+      },
+      "CourtHearing": {
+        "type": "object",
+        "properties": {
+          "event_id": {"type": "integer"},
+          "case_id": {"type": "integer"},
+          "case_slug": {"type": "string"},
+          "case_number": {"type": ["string", "null"]},
+          "caption": {"type": "string"},
+          "case_type": {"type": ["string", "null"]},
+          "court_name": {"type": "string"},
+          "court_type": {"type": "string"},
+          "county": {"type": "string"},
+          "city": {"type": ["string", "null"]},
+          "event_type": {"type": "string"},
+          "event_date": {"type": "string", "format": "date"},
+          "event_time": {"type": ["string", "null"]},
+          "event_title": {"type": "string"},
+          "judge": {"type": ["string", "null"]},
+          "room": {"type": ["string", "null"]},
+          "notes": {"type": ["string", "null"]},
+          "source_url": {"type": ["string", "null"]}
+        },
+        "required": ["event_id", "case_id", "caption", "court_name", "event_date", "event_title"]
+      },
+      "CourtHearingList": {
+        "type": "object",
+        "properties": {
+          "hearings": {"type": "array", "items": {"$ref": "#/components/schemas/CourtHearing"}},
+          "total": {"type": "integer"},
+          "page": {"type": "integer"},
+          "per_page": {"type": "integer"},
+          "total_pages": {"type": "integer"}
+        }
+      },
+      "Warrant": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "county": {"type": "string"},
+          "person_name": {"type": "string"},
+          "warrant_type": {"type": "string"},
+          "status": {"type": "string"},
+          "issue_date": {"type": ["string", "null"]},
+          "bond_amount": {"type": ["string", "null"]},
+          "source_url": {"type": ["string", "null"]}
+        }
+      },
+      "WarrantList": {
+        "type": "object",
+        "properties": {
+          "warrants": {"type": "array", "items": {"$ref": "#/components/schemas/Warrant"}},
+          "total": {"type": "integer"},
+          "page": {"type": "integer"},
+          "per_page": {"type": "integer"},
+          "total_pages": {"type": "integer"}
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {"type": "string"},
+          "message": {"type": ["string", "null"]},
+          "login_required": {"type": ["boolean", "null"]},
+          "subscribe_url": {"type": ["string", "null"]},
+          "ad_unlock_url": {"type": ["string", "null"]}
+        }
+      }
+    }
+  }
+}
