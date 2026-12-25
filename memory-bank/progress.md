@@ -2,6 +2,10 @@
 
 Completed work, newest first. Move items here from `roadmap.md` when they ship.
 
+## 2026-12
+
+- **2026-12-25 — Completion pass**: homepage now surfaces featured case journeys and upcoming court hearings; added `/sensitive-data` policy, `/api/openapi.json` contract, `/api/v1/court-hearings` endpoint, and the warrant-only add-on to `/pricing`. Exposed policy/API docs to anonymous visitors and added regression tests. Full suite: 1572 passed, 3 skipped, 10 pre-existing order-dependent failures (jail-roster-search, memory monitor, server-error repair); targeted suite 26 passed. Production at `808bcf03`, restarted, key pages 200.
+
 ## 2026-11
 
 - **2026-11-19 — Paywall decisions implemented**: owner resolved the 4 audit
