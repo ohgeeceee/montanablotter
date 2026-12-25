@@ -1,10 +1,11 @@
 {% extends "public_page_base.html" %}
 
-{% set page_title = "Havre Daily Roster — Hill County, MT | Montana Blotter" %}
+{% set page_title = "Havre Daily Roster — Hill County, MT" %}
 {% set meta_description = "Daily jail roster from the Havre Police Department. Current bookings, releases, and 7-day booking history for the Hill County detention population." %}
 {% set canonical_url = "https://mtblotter.com/jail-bookings/hill" %}
 {% set og_title = "Havre Daily Roster — Hill County, MT" %}
 {% set og_description = "Daily HPD jail roster with current bookings and the last 7 days of activity." %}
+{% set og_image = "https://mtblotter.com/static/social/havre-roster-og.jpg" %}
 {% set active_nav = "jail_rosters" %}
 
 {% block breadcrumb %}
@@ -151,9 +152,15 @@
             <p class="text-sm text-slate-500">No HPD roster activity recorded in the last 7 days yet.</p>
         </div>
         {% endif %}
+        <p class="text-xs text-slate-400 mb-4">
+            Counts use one row per person/booking; older roster snapshots are not counted as new bookings or releases.
+        </p>
 
         {% if recent_new_entries %}
-        <h3 class="text-sm font-black uppercase tracking-[0.14em] text-slate-500 mb-3">Newly booked in the last 7 days</h3>
+        <div class="flex items-center justify-between gap-3 mb-3">
+            <h3 id="new-bookings" class="text-sm font-black uppercase tracking-[0.14em] text-slate-500">Newly booked in the last 7 days</h3>
+            <a href="/jail-bookings/hill/new" class="text-xs font-black text-orange-700 hover:text-orange-800">View all new bookings &rarr;</a>
+        </div>
         <div class="space-y-2">
             {% for row in recent_new_entries %}
             <div class="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center gap-3 shadow-sm">
@@ -161,10 +168,19 @@
                     {{ row.person_name }}
                 </a>
                 <span class="text-xs font-mono text-slate-500">{{ row.booking_at_label|default(row.booking_at or '—') }}</span>
+                {% if row.booking_status == 'released' %}
+                <span class="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-black text-amber-800">Released</span>
+                {% else %}
+                <span class="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-black text-emerald-800">Current</span>
+                {% endif %}
                 <span class="text-xs text-slate-600 truncate max-w-md">{{ row.charges_summary or '—' }}</span>
             </div>
             {% endfor %}
         </div>
+        <p class="mt-3 text-xs text-slate-400">
+            One row per person/booking; duplicate roster snapshots are hidden. See the
+            <a href="/jail-bookings/hill/new" class="font-bold text-orange-700 hover:text-orange-800">new-bookings archive</a> for dates and details.
+        </p>
         {% endif %}
     </section>
 

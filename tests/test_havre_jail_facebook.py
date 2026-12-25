@@ -83,11 +83,12 @@ class HavreJailFacebookTests(unittest.TestCase):
     def test_new_booking_stats_and_caption_contain_no_names(self):
         conn = self._conn()
         try:
-            new_count, current_count, updated = havre_jail_facebook._new_booking_stats(
+            new_count, current_count, updated, first_id = havre_jail_facebook._new_booking_stats(
                 conn, datetime.now(timezone.utc).date().isoformat()
             )
             self.assertEqual(new_count, 1)
             self.assertEqual(current_count, 1)
+            self.assertIsNotNone(first_id)
             updated_local = datetime.strptime(updated, "%Y-%m-%d %H:%M:%S").replace(
                 tzinfo=timezone.utc
             ).astimezone(havre_jail_facebook.MT)
@@ -96,13 +97,14 @@ class HavreJailFacebookTests(unittest.TestCase):
                 current_count,
                 updated_local,
                 datetime.now(timezone.utc).date().isoformat(),
-                "https://mtblotter.com/jail-bookings/hill#currently-booked",
+                f"https://mtblotter.com/booking/{first_id}",
             )
         finally:
             conn.close()
         self.assertIn("1 new booking today", caption)
         self.assertIn("1 person is currently booked", caption)
-        self.assertIn("#currently-booked", caption)
+        self.assertIn("Direct booking record:", caption)
+        self.assertIn(f"/booking/{first_id}", caption)
         self.assertIn("Havre", caption)
         self.assertNotIn("Doe, Jane", caption)
 
@@ -111,7 +113,7 @@ class HavreJailFacebookTests(unittest.TestCase):
         try:
             conn.execute("UPDATE jail_bookings SET booking_at = date('now', '-1 day')")
             conn.commit()
-            new_count, current_count, _ = havre_jail_facebook._new_booking_stats(
+            new_count, current_count, _, _ = havre_jail_facebook._new_booking_stats(
                 conn, datetime.now(timezone.utc).date().isoformat()
             )
             self.assertEqual(new_count, 0)
@@ -122,12 +124,13 @@ class HavreJailFacebookTests(unittest.TestCase):
                 1,
                 updated_local,
                 datetime.now(timezone.utc).date().isoformat(),
-                "https://mtblotter.com/jail-bookings/hill#currently-booked",
+                "https://mtblotter.com/jail-bookings/hill/new",
             )
         finally:
             conn.close()
         self.assertIn("No new bookings today", caption)
         self.assertIn("1 person is currently booked", caption)
+        self.assertIn("Recent new bookings:", caption)
         self.assertNotIn("Doe, Jane", caption)
 
     def test_graphic_is_1080x1350(self):
@@ -139,16 +142,34 @@ class HavreJailFacebookTests(unittest.TestCase):
         with Image.open(out_path) as image:
             self.assertEqual(image.size, (1080, 1350))
 
+    def test_og_image_is_1200x630(self):
+        out_path = Path(self.tmp.name) / "og.jpg"
+        updated_local = datetime.now(havre_jail_facebook.MT)
+        havre_jail_facebook._build_og_image(
+            32,
+            updated_local,
+            datetime.now(timezone.utc).date().isoformat(),
+            "https://mtblotter.com/booking/1",
+            str(out_path),
+        )
+        with Image.open(out_path) as image:
+            self.assertEqual(image.size, (1200, 630))
+
     def test_dry_run_json_has_count_and_no_names(self):
         out_path = Path(self.tmp.name) / "dry-run.jpg"
+        og_path = Path(self.tmp.name) / "dry-run-og.jpg"
         buffer = io.StringIO()
         with redirect_stdout(buffer):
-            result = havre_jail_facebook.main(["--dry-run", "--out", str(out_path)])
+            result = havre_jail_facebook.main(
+                ["--dry-run", "--out", str(out_path), "--og-out", str(og_path)]
+            )
         self.assertEqual(result, 0)
         output = buffer.getvalue()
         payload = json.loads(output)
         self.assertEqual(payload["new_bookings"], 1)
         self.assertEqual(payload["current_bookings"], 1)
-        self.assertTrue(payload["roster_url"].endswith("#currently-booked"))
+        self.assertIn("/booking/", payload["roster_url"])
+        self.assertTrue(payload["og_image_url"].endswith("/dry-run-og.jpg"))
+        self.assertTrue(og_path.exists())
         self.assertNotIn("Doe, Jane", output)
         self.assertTrue(out_path.exists())

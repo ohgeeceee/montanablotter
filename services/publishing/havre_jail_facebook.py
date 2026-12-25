@@ -38,6 +38,7 @@ if _REPO_ROOT not in sys.path:
 import config
 import facebook_publisher
 from facebook_publisher import publish_queue_item, queue_post
+from services.jail_roster_utils import havre_new_booking_stats
 
 DB_PATH = config.DB_PATH
 BASE_URL = (getattr(config, "BASE_URL", "") or "https://mtblotter.com").rstrip("/")
@@ -130,29 +131,9 @@ def _resolve_roster_date(
 
 def _new_booking_stats(
     conn: sqlite3.Connection, roster_date: str
-) -> tuple[int, int, Optional[str]]:
-    """Return (new bookings today, currently booked, roster updated_at)."""
-    new_row = conn.execute(
-        """
-        SELECT COUNT(*) AS n, MAX(booking_at) AS latest_booking
-        FROM jail_bookings
-        WHERE county_slug = ?
-          AND is_current = 1
-          AND date(COALESCE(NULLIF(booking_at, ''), first_seen_at)) = ?
-        """,
-        (COUNTY_SLUG, roster_date),
-    ).fetchone()
-    current_row = conn.execute(
-        """
-        SELECT COUNT(*) AS n, MAX(last_seen_at) AS updated_at
-        FROM jail_bookings
-        WHERE county_slug = ? AND is_current = 1
-        """,
-        (COUNTY_SLUG,),
-    ).fetchone()
-    if not current_row or not current_row["n"]:
-        raise SystemExit("No current Hill County jail bookings found; refusing to post.")
-    return int(new_row["n"]), int(current_row["n"]), current_row["updated_at"]
+) -> tuple[int, int, Optional[str], Optional[int]]:
+    """Return (new bookings, current, roster updated_at, first new booking id)."""
+    return havre_new_booking_stats(conn, COUNTY_SLUG, roster_date)
 
 
 def _font(path: str, size: int):
@@ -284,6 +265,77 @@ def _build_graphic(
     return out_path
 
 
+def _build_og_image(
+    current_count: int,
+    updated_local: datetime,
+    roster_date: str,
+    link_url: str,
+    out_path: str,
+) -> str:
+    """Render the 1200x630 Facebook/Twitter card for the Havre roster page."""
+    from PIL import Image, ImageDraw
+
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    width, height = 1200, 630
+    img = Image.new("RGB", (width, height), _NAVY)
+    draw = ImageDraw.Draw(img)
+
+    draw.rectangle([0, 0, width, 14], fill=_GOLD)
+    font_brand = _font(_FONT_BOLD, 28)
+    font_tiny = _font(_FONT_REG, 20)
+    font_title = _fit_font(
+        draw,
+        "Havre Daily Roster",
+        _FONT_BOLD,
+        54,
+        28,
+        width - 220,
+    )
+    font_date = _font(_FONT_BOLD, 28)
+    font_number = _font(_FONT_BOLD, 150)
+    font_label = _font(_FONT_BOLD, 34)
+    font_small = _font(_FONT_REG, 24)
+
+    draw.text((60, 40), "MONTANA BLOTTER", font=font_brand, fill=_GOLD)
+    draw.text((width - 60, 46), "HAVRE, MONTANA", font=font_tiny, fill=_MUTED, anchor="ra")
+    draw.text((60, 100), "Havre Daily Roster", font=font_title, fill=_WHITE)
+
+    date_long = datetime.strptime(roster_date, "%Y-%m-%d").strftime("%A, %B %d, %Y").replace(" 0", " ")
+    draw.text((60, 180), date_long, font=font_date, fill=_WHITE)
+
+    number_text = str(current_count)
+    if _text_width(draw, number_text, font_number) > 520:
+        font_number = _fit_font(draw, number_text, _FONT_BOLD, 150, 100, 520)
+    draw.text((60, 230), number_text, font=font_number, fill=_WHITE)
+
+    label = "current roster"
+    draw.text((60, 410), label, font=font_label, fill=_GOLD)
+
+    current_noun = "person" if current_count == 1 else "people"
+    draw.text(
+        (60, 465),
+        f"{current_count} {current_noun} currently booked",
+        font=font_small,
+        fill=_MUTED,
+    )
+    draw.text(
+        (60, 505),
+        f"Roster updated {updated_local.strftime('%-I:%M %p %Z').lstrip('0')}",
+        font=font_small,
+        fill=_MUTED,
+    )
+    draw.text(
+        (60, 550),
+        link_url,
+        font=_fit_font(draw, link_url, _FONT_BOLD, 24, 18, width - 180),
+        fill=_WHITE,
+    )
+    draw.text((60, 595), "A booking is not proof of guilt.", font=font_tiny, fill=_MUTED)
+
+    img.save(out_path, "JPEG", quality=92)
+    return out_path
+
+
 def _caption(
     new_count: int,
     current_count: int,
@@ -295,6 +347,14 @@ def _caption(
     updated = updated_local.strftime("%-I:%M %p %Z").lstrip("0")
     current_noun = "person" if current_count == 1 else "people"
     current_verb = "is" if current_count == 1 else "are"
+    if "/booking/" in roster_url:
+        link_lead = "Direct booking record:"
+    elif "/jail-bookings/hill/new/" in roster_url:
+        link_lead = "All new bookings:"
+    elif roster_url.rstrip("/").endswith("/jail-bookings/hill/new"):
+        link_lead = "Recent new bookings:"
+    else:
+        link_lead = "Full booking list:"
     if new_count == 0:
         new_lead = "No new bookings today at Hill County Detention Center."
     elif new_count == 1:
@@ -304,9 +364,9 @@ def _caption(
     return (
         f"Hill County Jail — Havre, MT\n\n"
         f"{new_lead} As of {updated} on {date_long}, {current_count} {current_noun} "
-        f"{current_verb} currently booked. View the full booking list with names, booking dates, "
+        f"{current_verb} currently booked. View the booking details and full list with names, booking dates, "
         f"charges, and the last 7 days of activity.\n\n"
-        f"Full booking list: {roster_url}\n\n"
+        f"{link_lead} {roster_url}\n\n"
         "A booking is not proof of guilt. Status can change at any time. "
         "Montana Blotter is not affiliated with Hill County or the Havre Police Department.\n\n"
         f"{HASHTAGS}"
@@ -402,6 +462,10 @@ def main(argv: list[str] | None = None) -> int:
         "--out",
         help=f"Output image path (default: {STATIC_SOCIAL}/<date>-havre-new-bookings.jpg)",
     )
+    parser.add_argument(
+        "--og-out",
+        help=f"Open Graph image path (default: {STATIC_SOCIAL}/havre-roster-og.jpg)",
+    )
     args = parser.parse_args(argv)
 
     publish = bool(args.publish)
@@ -413,7 +477,9 @@ def main(argv: list[str] | None = None) -> int:
         roster_date = _resolve_roster_date(
             conn, args.date, require_fresh=not args.allow_stale
         )
-        new_count, current_count, updated_raw = _new_booking_stats(conn, roster_date)
+        new_count, current_count, updated_raw, first_booking_id = _new_booking_stats(
+            conn, roster_date
+        )
         updated_dt = _parse_ts(updated_raw)
         updated_local = (
             updated_dt.replace(tzinfo=timezone.utc).astimezone(MT)
@@ -421,12 +487,27 @@ def main(argv: list[str] | None = None) -> int:
             else datetime.now(MT)
         )
 
+        if new_count == 1 and first_booking_id:
+            roster_url = f"{BASE_URL}/booking/{first_booking_id}"
+        elif new_count > 1:
+            roster_url = f"{BASE_URL}/jail-bookings/hill/new/{roster_date}"
+        else:
+            roster_url = f"{BASE_URL}/jail-bookings/hill/new"
+
         out_path = args.out or os.path.join(
             STATIC_SOCIAL, f"{roster_date}-havre-new-bookings.jpg"
         )
         _build_graphic(new_count, current_count, updated_local, roster_date, out_path)
+        og_path = args.og_out or os.path.join(STATIC_SOCIAL, "havre-roster-og.jpg")
+        _build_og_image(
+            current_count,
+            updated_local,
+            roster_date,
+            f"{BASE_URL}/jail-bookings/hill",
+            og_path,
+        )
         image_url = f"{BASE_URL}/static/social/{os.path.basename(out_path)}"
-        roster_url = f"{BASE_URL}{ROSTER_PATH}{ROSTER_ANCHOR}"
+        og_image_url = f"{BASE_URL}/static/social/{os.path.basename(og_path)}"
         caption = _caption(new_count, current_count, updated_local, roster_date, roster_url)
 
         if dry_run:
@@ -438,6 +519,8 @@ def main(argv: list[str] | None = None) -> int:
                 "updated_local": updated_local.isoformat(),
                 "image_path": out_path,
                 "image_url": image_url,
+                "og_image_path": og_path,
+                "og_image_url": og_image_url,
                 "roster_url": roster_url,
                 "caption": caption,
             }, indent=2))
@@ -480,6 +563,7 @@ def main(argv: list[str] | None = None) -> int:
             "current_bookings": current_count,
             "image_path": out_path,
             "image_url": image_url,
+            "og_image_url": og_image_url,
             "roster_url": roster_url,
         }, indent=2))
         return 0 if result.get("ok") else 1

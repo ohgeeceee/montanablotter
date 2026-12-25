@@ -9,6 +9,7 @@ from services.monetization.name_suppression import redact_person_name, redact_te
 from blueprints.bail_bond_ads import _bail_ad_public_placements
 
 import config as config
+from services.jail_roster_utils import havre_daily_diff, latest_booking_rows
 
 detention_bp = Blueprint('detention', __name__)
 
@@ -115,9 +116,13 @@ def api_jail_bookings():
         county_filter=request.args.get('county'),
         status_filter=request.args.get('status'),
         q=request.args.get('q'),
+        offset=request.args.get('offset', 0),
     )
     return jsonify({
         'bookings': context['rows'],
+        'offset': context.get('offset', 0),
+        'has_more': context.get('has_more', False),
+        'next_href': context.get('next_href'),
         'filters': {
             'county': context['county_filter'] or None,
             'status': context['status_filter'],
@@ -134,11 +139,15 @@ def api_jail_bookings_county(county_slug):
         status_filter=request.args.get('status'),
         q=request.args.get('q'),
         county_page=True,
+        offset=request.args.get('offset', 0),
     )
     if not context.get('selected_source'):
         abort(404)
     return jsonify({
         'bookings': context['rows'],
+        'offset': context.get('offset', 0),
+        'has_more': context.get('has_more', False),
+        'next_href': context.get('next_href'),
         'filters': {
             'county': context['county_filter'] or None,
             'status': context['status_filter'],
@@ -211,57 +220,139 @@ def _havre_roster_context(conn) -> dict:
         ''',
     ).fetchall()
 
-    recent_new_entries = conn.execute(
-        '''
-        SELECT id, person_name, booking_at, charges_summary
-        FROM jail_bookings
-        WHERE county_slug = 'hill'
-          AND booking_at >= datetime('now', '-7 days')
-        ORDER BY booking_at DESC
-        LIMIT 50
-        ''',
-    ).fetchall()
+    recent_new_entries = _decorate_roster_rows(
+        latest_booking_rows(
+            conn,
+            "hill",
+            start_date=(datetime.now(timezone.utc).date() - timedelta(days=6)).isoformat(),
+            end_date=datetime.now(timezone.utc).date().isoformat(),
+        )
+    )
 
-    raw_diff = conn.execute(
-        '''
-        SELECT date(completed_at) AS day,
-               COALESCE(SUM(new_count), 0) AS new_count,
-               COALESCE(SUM(missing_count), 0) AS released_count
-        FROM jail_booking_runs
-        WHERE source_id = ?
-          AND completed_at >= datetime('now', '-7 days')
-        GROUP BY date(completed_at)
-        ORDER BY day DESC
-        ''',
-        (source_id,),
-    ).fetchall()
-
-    today = datetime.now(timezone.utc).date()
-    daily_diff: list[dict] = []
-    diff_by_day = {row["day"]: row for row in raw_diff}
-    for offset in range(7):
-        day = today - timedelta(days=offset)
-        day_str = day.isoformat()
-        row = diff_by_day.get(day_str)
-        daily_diff.append({
-            "label": day.strftime("%a %-m/%-d"),
-            "date": day_str,
-            "new_count": int(row["new_count"]) if row else 0,
-            "released_count": int(row["released_count"]) if row else 0,
-        })
+    daily_diff = havre_daily_diff(conn, "hill", days=7)
 
     return {
         "hpd_source": source,
         "hpd_public_url": source["roster_url"] or "https://www.havremt.gov/police",
         "hpd_phone": source["phone"] or "406-265-4397",
         "currently_booked": _decorate_roster_rows(currently_booked),
-        "recent_new_entries": _decorate_roster_rows(recent_new_entries),
+        "recent_new_entries": recent_new_entries,
         "daily_diff": daily_diff,
         "freshness_label": freshness_label,
         "freshness_state": freshness_state,
         "last_run_at": last_run_at,
         "current_year": datetime.now().year,
     }
+
+
+def _havre_new_bookings_context(conn, date: str | None = None) -> dict:
+    """Context for the deduped new-bookings archive (default: last 7 days)."""
+    source = conn.execute(
+        "SELECT * FROM jail_booking_sources WHERE county_slug = ?",
+        ("hill",),
+    ).fetchone()
+    if source is None:
+        return {"hpd_source": None}
+
+    last_success_at = source["last_success_at"] or source["last_checked_at"]
+    freshness_label, freshness_state, last_run_at = _havre_freshness(last_success_at)
+
+    today = datetime.now(timezone.utc).date()
+    selected_date = None
+    if date:
+        try:
+            selected_date = datetime.strptime(date, "%Y-%m-%d").date()
+        except ValueError:
+            return {"hpd_source": None, "invalid_date": True}
+        start_date = end_date = selected_date.isoformat()
+    else:
+        start_date = (today - timedelta(days=6)).isoformat()
+        end_date = today.isoformat()
+
+    rows = _decorate_roster_rows(
+        latest_booking_rows(conn, "hill", start_date=start_date, end_date=end_date)
+    )
+    new_count = len({row["person_name"] for row in rows})
+    current_count = conn.execute(
+        """
+        SELECT COUNT(*) AS n
+        FROM jail_bookings
+        WHERE county_slug = 'hill' AND COALESCE(is_current, 1) = 1
+        """,
+    ).fetchone()["n"]
+
+    diff = havre_daily_diff(conn, "hill", days=7)
+    archives = []
+    for day in diff:
+        archives.append(
+            {
+                "date": day["date"],
+                "label": day["label"],
+                "new_count": day["new_count"],
+                "url": url_for(
+                    "detention.havre_new_bookings",
+                    county_slug="hill",
+                    date=day["date"] if day["date"] != today.isoformat() else None,
+                ),
+            }
+        )
+    if selected_date and selected_date.isoformat() not in {a["date"] for a in archives}:
+        archives.insert(
+            0,
+            {
+                "date": selected_date.isoformat(),
+                "label": selected_date.strftime("%a %-m/%-d"),
+                "new_count": sum(
+                    1 for row in rows if str(row["booking_at"] or "")[:10] == selected_date.isoformat()
+                ),
+                "url": url_for(
+                    "detention.havre_new_bookings",
+                    county_slug="hill",
+                    date=selected_date.isoformat(),
+                ),
+            },
+        )
+
+    return {
+        "hpd_source": source,
+        "hpd_public_url": source["roster_url"] or "https://www.havremt.gov/police",
+        "hpd_phone": source["phone"] or "406-265-4397",
+        "new_bookings": rows,
+        "new_count": new_count,
+        "current_count": int(current_count),
+        "selected_date": selected_date.isoformat() if selected_date else None,
+        "selected_date_label": (
+            selected_date.strftime("%B %d, %Y").replace(" 0", " ") if selected_date else None
+        ),
+        "is_specific_date": bool(selected_date),
+        "today_iso": today.isoformat(),
+        "archives": archives,
+        "freshness_label": freshness_label,
+        "freshness_state": freshness_state,
+        "last_run_at": last_run_at,
+        "current_year": datetime.now().year,
+    }
+
+
+@detention_bp.route('/jail-bookings/<county_slug>/new')
+@detention_bp.route('/jail-bookings/<county_slug>/new/<date>')
+def havre_new_bookings(county_slug: str, date: str | None = None):
+    """Deduped new-booking archive for the Havre/Hill daily roster."""
+    if county_slug != "hill":
+        abort(404)
+    if date:
+        try:
+            datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            abort(404)
+    conn = _get_db()
+    try:
+        context = _havre_new_bookings_context(conn, date)
+    finally:
+        conn.close()
+    if not context.get("hpd_source"):
+        abort(404)
+    return render_template('havre_new_bookings.html', **context)
 
 
 def _havre_freshness(last_success_at: str | None) -> tuple[str, str, str | None]:

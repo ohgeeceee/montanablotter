@@ -1,0 +1,155 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = "New Havre Jail Bookings" ~ (" — " ~ selected_date_label if is_specific_date else " — Last 7 Days") %}
+{% set meta_description = "Deduped new Havre, Montana jail bookings from the Havre Police Department daily roster, with direct links to each booking record." %}
+{% set canonical_url = "https://mtblotter.com/jail-bookings/hill/new" ~ ("/" ~ selected_date if is_specific_date else "") %}
+{% set og_title = "New Havre Jail Bookings | Montana Blotter" %}
+{% set og_description = meta_description %}
+{% set og_image = "https://mtblotter.com/static/social/havre-roster-og.jpg" %}
+{% set active_nav = "jail_rosters" %}
+
+{% block breadcrumb %}
+<span class="mx-2">/</span>
+<a href="/jail-rosters" class="hover:text-slate-700">Jail Rosters</a>
+<span class="mx-2">/</span>
+<a href="/jail-bookings/hill" class="hover:text-slate-700">Havre Daily Roster</a>
+<span class="mx-2">/</span>
+<span class="text-slate-900 font-semibold">New Bookings</span>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 py-8 space-y-8">
+
+    <div class="flex items-center justify-between gap-4 flex-wrap">
+        <a href="/jail-bookings/hill" class="inline-flex items-center gap-2 text-sm font-bold text-slate-600 hover:text-slate-900">
+            <i class="fas fa-arrow-left"></i> Back to the full Havre roster
+        </a>
+        <span class="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-black uppercase tracking-[0.14em] text-slate-500">
+            <i class="fas fa-circle text-emerald-500 mr-2 text-[8px]"></i>Public roster — no sign-in
+        </span>
+    </div>
+
+    <section class="bg-white border border-slate-200 rounded-3xl p-6 sm:p-9 shadow-sm">
+        <div class="flex items-center gap-3 mb-4">
+            <div class="bg-slate-900 text-white p-2 rounded-lg">
+                <i class="fas fa-user-plus"></i>
+            </div>
+            <div>
+                <p class="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">Havre Police Department · Hill County</p>
+                <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-slate-900">New Havre Jail Bookings</h1>
+            </div>
+        </div>
+
+        <p class="text-base text-slate-600 leading-7 max-w-3xl">
+            {% if is_specific_date %}
+                New bookings on <strong>{{ selected_date_label }}</strong>.
+            {% else %}
+                New bookings from the <strong>last 7 days</strong>.
+            {% endif %}
+            One row per person/booking; older roster snapshots are hidden so duplicate entries do not inflate the count.
+        </p>
+
+        <div class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
+                <p class="text-[10px] font-black uppercase tracking-[0.16em] text-emerald-700">New bookings</p>
+                <p class="mt-1 text-3xl font-black text-emerald-900">{{ new_count }}</p>
+            </div>
+            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4">
+                <p class="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">Currently booked</p>
+                <p class="mt-1 text-3xl font-black text-slate-900">{{ current_count }}</p>
+            </div>
+            <div class="rounded-2xl bg-white border border-slate-200 p-4">
+                <p class="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">Updated</p>
+                <p class="mt-1 text-sm font-black text-slate-800">{{ freshness_label }}</p>
+            </div>
+            <div class="rounded-2xl bg-white border border-slate-200 p-4">
+                <p class="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">Source</p>
+                <p class="mt-1 text-sm font-black text-slate-800">Havre PD daily email</p>
+            </div>
+        </div>
+    </section>
+
+    {% if archives %}
+    <section class="flex flex-wrap items-center gap-2">
+        <span class="text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">Dates</span>
+        {% for archive in archives %}
+        <a href="{{ archive.url }}"
+           class="rounded-full border px-3 py-1.5 text-xs font-bold {% if (is_specific_date and archive.date == selected_date) or (not is_specific_date and archive.date == today_iso) %}border-slate-900 bg-slate-900 text-white{% else %}border-slate-200 bg-white text-slate-700 hover:border-slate-400{% endif %}">
+            {{ archive.label }}
+            <span class="ml-1 {% if (is_specific_date and archive.date == selected_date) or (not is_specific_date and archive.date == today_iso) %}text-emerald-200{% else %}text-slate-400{% endif %}">{{ archive.new_count }}</span>
+        </a>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    {% if new_bookings %}
+    <section class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-slate-50 text-[11px] font-black uppercase tracking-[0.14em] text-slate-500">
+                    <tr>
+                        <th class="text-left px-5 py-3">Name</th>
+                        <th class="text-left px-5 py-3">Booked</th>
+                        <th class="text-left px-5 py-3">Status</th>
+                        <th class="text-left px-5 py-3">Charges</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for row in new_bookings %}
+                    <tr class="hover:bg-slate-50 transition align-top">
+                        <td class="px-5 py-4">
+                            <a href="/booking/{{ row.id }}" class="font-black text-slate-900 hover:text-orange-700">
+                                {{ row.person_name }}
+                            </a>
+                        </td>
+                        <td class="px-5 py-4 text-slate-600 font-mono text-xs">
+                            {{ row.booking_at_label|default(row.booking_at or '—') }}
+                        </td>
+                        <td class="px-5 py-4">
+                            {% if row.booking_status == 'released' %}
+                            <span class="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-black text-amber-800">Released</span>
+                            {% else %}
+                            <span class="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-black text-emerald-800">Current</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-5 py-4 text-slate-700 max-w-2xl">
+                            <span class="line-clamp-3">{{ row.charges_summary or 'Charge details pending from HPD.' }}</span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% else %}
+    <section class="bg-white border border-slate-200 rounded-2xl p-10 text-center shadow-sm">
+        <i class="fas fa-calendar-check text-3xl text-slate-300 mb-3"></i>
+        <h2 class="text-xl font-black text-slate-900">No new bookings for this date</h2>
+        <p class="mt-2 text-sm text-slate-500 max-w-lg mx-auto">
+            The Havre PD daily roster did not add a new booking on this date. The full current roster is still available.
+        </p>
+        <a href="/jail-bookings/hill" class="mt-5 inline-flex items-center justify-center rounded-2xl bg-slate-900 px-5 py-3 text-sm font-black text-white hover:bg-slate-700">
+            View the full Havre roster
+        </a>
+    </section>
+    {% endif %}
+
+    <section class="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-sm text-amber-900">
+        <p class="font-black mb-2"><i class="fas fa-triangle-exclamation mr-2"></i>Source &amp; Contact</p>
+        <p class="leading-6">
+            This list is built from the daily jail roster emailed by the
+            <a href="{{ hpd_public_url }}" target="_blank" rel="noopener" class="underline font-bold hover:text-amber-700">Havre Police Department</a>
+            (Hill County, MT). The Havre PD does not maintain a public online inmate roster, so we publish the email they share with us.
+        </p>
+        <p class="mt-3 leading-6">
+            <strong>Notice an error?</strong> Contact the Havre Police Department at
+            <a href="tel:{{ hpd_phone }}" class="underline font-bold hover:text-amber-700">{{ hpd_phone }}</a>
+            or by email at <a href="mailto:records@mtblotter.com" class="underline font-bold hover:text-amber-700">records@mtblotter.com</a>.
+        </p>
+        <p class="mt-3 leading-6 text-amber-800 text-xs">
+            <i class="fas fa-info-circle mr-1"></i>
+            Inmate status can change at any time. Montana Blotter is not affiliated with the Havre Police Department or Hill County. Records reflect booking or detention status only and do not imply guilt or conviction.
+        </p>
+    </section>
+</div>
+{% endblock %}
