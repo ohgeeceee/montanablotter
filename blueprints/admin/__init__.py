@@ -100,5 +100,13 @@ def register_admin_blueprint(app):
     from blueprints.admin import lea_management  # noqa: F401
     from blueprints.admin import name_removals  # noqa: F401
     from blueprints.admin import crm_pipeline  # noqa: F401
+    from blueprints.admin import site_controls  # noqa: F401
+    from blueprints.admin import social  # noqa: F401
+    from blueprints.admin import support  # noqa: F401
+    from blueprints.admin import ops_health  # noqa: F401
+
+    # Public banner/settings context (HTML responses only).
+    site_controls.init_app(app)
+
     app.register_blueprint(admin_bp)
     app.register_blueprint(advertising_center.media_kit_bp)

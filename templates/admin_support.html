@@ -1,0 +1,104 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Support Triage | Montana Blotter Admin{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <p class="text-[11px] uppercase tracking-[0.18em] font-black text-slate-600">Inbox triage</p>
+      <h1 class="text-3xl font-black text-slate-900 mt-2">Support Tickets</h1>
+      <p class="text-sm text-slate-500 mt-2">
+        Reviewed email and web support tickets. Each row links to the matched record, Discord notification state, and the full thread.
+      </p>
+    </div>
+    <div class="text-right text-[11px] text-slate-500">
+      {{ counts.all }} total · {{ counts.pending_review }} pending review
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex flex-wrap gap-1">
+      {% for value, label in tabs %}
+      <a href="{{ url_for('admin.admin_support_list', status=value, q=q or None) }}"
+         class="rounded-lg px-3 py-2 text-xs font-black {% if status == value %}bg-slate-900 text-white{% else %}border border-slate-300 bg-white text-slate-700 hover:bg-slate-50{% endif %}">
+        {{ label }}
+        <span class="ml-1 text-[10px] {% if status == value %}text-slate-300{% else %}text-slate-500{% endif %}">{{ counts.get(value, 0) }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    <form method="get" action="{{ url_for('admin.admin_support_list') }}" class="flex gap-2">
+      <input type="hidden" name="status" value="{{ status }}">
+      <input name="q" value="{{ q }}" maxlength="100" placeholder="Search sender, summary, body…"
+             class="rounded-lg border border-slate-300 px-3 py-2 text-sm w-72">
+      <button class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-black text-white">Search</button>
+    </form>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm">
+        <thead>
+          <tr class="text-left text-[11px] uppercase tracking-[0.12em] text-slate-500 border-b border-slate-200">
+            <th class="py-3 pr-3">ID</th>
+            <th class="py-3 pr-3">Received</th>
+            <th class="py-3 pr-3">Sender / channel</th>
+            <th class="py-3 pr-3">Category / urgency</th>
+            <th class="py-3 pr-3">Summary</th>
+            <th class="py-3 pr-3">Status</th>
+            <th class="py-3 pr-3">Record / Discord</th>
+            <th class="py-3 pr-3">Open</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ticket in tickets %}
+          <tr class="border-b border-slate-100 align-top">
+            <td class="py-3 pr-3 font-mono text-xs">#{{ ticket.id }}</td>
+            <td class="py-3 pr-3 text-xs text-slate-600 whitespace-nowrap">{{ ticket.created_at }}</td>
+            <td class="py-3 pr-3 text-xs">
+              <span class="block font-black text-slate-900">{{ ticket.sender_handle or '—' }}</span>
+              <span class="text-slate-500">{{ ticket.channel or '—' }}</span>
+            </td>
+            <td class="py-3 pr-3 text-xs">
+              {{ ticket.category or '—' }}<br>
+              <span class="text-slate-500">{{ ticket.urgency or '—' }}</span>
+            </td>
+            <td class="py-3 pr-3 text-xs text-slate-700 max-w-md">
+              {{ ticket.summary or '—' }}
+              {% if ticket.has_attachments %}<span class="ml-1 text-[10px] font-black text-amber-700">ATTACHMENT</span>{% endif %}
+            </td>
+            <td class="py-3 pr-3">
+              <span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-black
+                {% if ticket.status == 'pending_review' %}bg-amber-100 text-amber-900
+                {% elif ticket.status == 'approved' %}bg-emerald-100 text-emerald-800
+                {% elif ticket.status == 'resolved' %}bg-slate-200 text-slate-700
+                {% elif ticket.status == 'rejected' %}bg-rose-100 text-rose-800
+                {% else %}bg-sky-100 text-sky-900{% endif %}">{{ status_labels.get(ticket.status, ticket.status) }}</span>
+            </td>
+            <td class="py-3 pr-3 text-xs">
+              {% if ticket.matched_record_id %}
+                <span class="text-emerald-700">record {{ ticket.matched_record_id }}</span>
+              {% else %}<span class="text-slate-400">no match</span>{% endif %}
+              <br>
+              {% if ticket.discord_notified_at %}
+                <span class="text-emerald-700">Discord {{ ticket.discord_notified_at }}</span>
+              {% else %}<span class="text-amber-700">Discord not sent</span>{% endif %}
+            </td>
+            <td class="py-3 pr-3">
+              <a href="{{ url_for('admin.admin_support_detail', ticket_id=ticket.id) }}"
+                 class="rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-black text-white hover:bg-slate-800">Open</a>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" class="py-8 text-center text-sm text-slate-500">No tickets in this view.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="text-[11px] text-slate-500">
+    Tickets are created by the mail triage worker. Status changes and notes are audited. Internal notes are never sent to senders.
+  </p>
+</div>
+{% endblock %}

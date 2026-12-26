@@ -1,0 +1,217 @@
+{% extends "admin_base.html" %}
+
+{% block title %}System Health | Montana Blotter Admin{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <p class="text-[11px] uppercase tracking-[0.18em] font-black text-slate-600">Operations</p>
+      <h1 class="text-3xl font-black text-slate-900 mt-2">System Health</h1>
+      <p class="text-sm text-slate-500 mt-2">
+        Database integrity, log tailing with level/search filters, crontab inspection, backups, and recent admin actions.
+      </p>
+    </div>
+    <div class="text-right text-[11px] text-slate-500">
+      {{ now }} UTC<br>
+      {{ db.table_count or '—' }} tables · {{ backup_count }} backups
+    </div>
+  </div>
+
+  <div class="flex flex-wrap gap-2">
+    <a href="#logs" class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-black text-white hover:bg-slate-800">Logs</a>
+    <a href="#crontab" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">Crontab</a>
+    <a href="#backups" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">Backups</a>
+    <a href="#audit" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">Audit</a>
+  </div>
+
+  <!-- ── Summary ─────────────────────────────────────────────────────── -->
+  <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Database integrity</p>
+      <p class="mt-2 text-lg font-black {% if db.integrity == 'ok' %}text-emerald-700{% else %}text-rose-700{% endif %}">{{ db.integrity or 'unknown' }}</p>
+      <p class="text-xs text-slate-500">{{ '%.1f' | format(db.size / 1048576) if db.size else '—' }} MB main · {{ '%.1f' | format((db.wal_size or 0) / 1048576) }} MB WAL</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Schema</p>
+      <p class="mt-2 text-lg font-black text-slate-900">{{ db.table_count or '—' }} tables</p>
+      <p class="text-xs text-slate-500">{{ db.path }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Backups</p>
+      <p class="mt-2 text-lg font-black text-slate-900">{{ backup_count }}</p>
+      <p class="text-xs text-slate-500">{{ '%.1f' | format(backup_bytes / 1048576) }} MB total</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Disk (project)</p>
+      <p class="mt-2 text-lg font-black text-slate-900">{{ '%.1f' | format(disk.free / 1048576) }} MB free</p>
+      <p class="text-xs text-slate-500">of {{ '%.1f' | format(disk.total / 1048576) }} MB total</p>
+    </div>
+  </section>
+
+  <!-- ── Logs ────────────────────────────────────────────────────────── -->
+  <section id="logs" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+      <div>
+        <h2 class="text-lg font-black text-slate-900">Log tail</h2>
+        <p class="text-xs text-slate-500">{{ source.label }} — last {{ total_returned }} lines scanned, {{ lines|length }} shown.</p>
+      </div>
+      <form method="get" action="{{ url_for('admin.admin_system_health') }}" class="flex flex-wrap gap-2 items-center">
+        <select name="log" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+          {% for key, item in sources.items() %}
+          <option value="{{ key }}" {% if key == source_key %}selected{% endif %}>{{ item.label }}</option>
+          {% endfor %}
+        </select>
+        <select name="level" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+          <option value="ALL" {% if level == 'ALL' %}selected{% endif %}>All levels</option>
+          {% for item in levels %}
+          <option value="{{ item }}" {% if level == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+        <input name="q" value="{{ query }}" placeholder="Search lines…" maxlength="100"
+               class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs w-48">
+        <input name="lines" type="number" min="20" max="1000" value="{{ limit }}" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs w-20">
+        <button class="rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-black text-white">Apply</button>
+      </form>
+    </div>
+    <div class="p-0">
+      {% if lines %}
+      <pre class="m-0 max-h-[32rem] overflow-auto bg-slate-950 p-4 text-[11px] leading-relaxed text-slate-200">{% for row in lines %}<span class="{% if row.level == 'ERROR' or row.level == 'FATAL' %}text-rose-400{% elif row.level == 'WARNING' %}text-amber-300{% elif row.level == 'DEBUG' %}text-slate-400{% else %}text-emerald-300{% endif %}">{{ '%-7s' | format(row.level) }}</span> {{ row.line }}{% if not loop.last %}\n{% endif %}{% endfor %}</pre>
+      {% else %}
+      <p class="p-5 text-sm text-slate-500">No lines match the current filter.</p>
+      {% endif %}
+    </div>
+    <div class="px-5 py-3 border-t border-slate-200 text-[11px] text-slate-500">
+      <a href="{{ url_for('admin.admin_api_health_logs', log=source_key, level=level, q=query, lines=limit) }}" class="underline">Open as JSON</a>
+      · Files are read from the tail (up to 512 KB) to stay fast on large logs.
+    </div>
+  </section>
+
+  <!-- ── Crontab ─────────────────────────────────────────────────────── -->
+  <section id="crontab" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200">
+      <h2 class="text-lg font-black text-slate-900">Crontab</h2>
+      <p class="text-xs text-slate-500">Read-only. Repo schedule (<code>crontab.txt</code>) with human-readable cadence, plus the current user's system crontab.</p>
+    </div>
+    <div class="p-5 space-y-5">
+      <div>
+        <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Repo schedule ({{ crontab.repo|length }} entries)</p>
+        <div class="overflow-x-auto mt-2">
+          <table class="min-w-full text-sm">
+            <thead>
+              <tr class="text-left text-[11px] uppercase tracking-[0.12em] text-slate-500 border-b border-slate-200">
+                <th class="py-2 pr-3">Name</th>
+                <th class="py-2 pr-3">Schedule</th>
+                <th class="py-2 pr-3">Cadence</th>
+                <th class="py-2 pr-3">Command</th>
+                <th class="py-2 pr-3">Log</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for job in crontab.repo %}
+              <tr class="border-b border-slate-100 align-top">
+                <td class="py-2 pr-3 font-mono text-xs">{{ job.name }}</td>
+                <td class="py-2 pr-3 font-mono text-xs">{{ job.schedule }}</td>
+                <td class="py-2 pr-3 text-xs text-slate-600">{{ job.cadence }}</td>
+                <td class="py-2 pr-3 text-xs text-slate-700 break-all max-w-2xl">{{ job.command }}</td>
+                <td class="py-2 pr-3 text-xs text-slate-500 break-all">{{ job.log_path or '—' }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="py-3 text-slate-500">No repo schedule parsed.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">System crontab ({{ crontab.system|length }} entries)</p>
+        <ul class="mt-2 space-y-1 font-mono text-xs text-slate-700">
+          {% for job in crontab.system %}
+          <li class="rounded bg-slate-50 px-2 py-1 break-all">{{ job.command }}</li>
+          {% else %}
+          <li class="text-slate-500">No system crontab entries readable by this process.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Backups ─────────────────────────────────────────────────────── -->
+  <section id="backups" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+      <div>
+        <h2 class="text-lg font-black text-slate-900">Backups</h2>
+        <p class="text-xs text-slate-500">Online SQLite backups with integrity verification, plus legacy file copies.</p>
+      </div>
+      <form method="post" action="{{ url_for('admin.admin_system_health_backup') }}" data-confirm="Create a fresh SQLite backup now?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="confirm" value="yes">
+        <button class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-black text-white hover:bg-emerald-800">Create backup now</button>
+      </form>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm">
+        <thead>
+          <tr class="text-left text-[11px] uppercase tracking-[0.12em] text-slate-500 border-b border-slate-200">
+            <th class="py-2 pr-3">File</th>
+            <th class="py-2 pr-3">Kind</th>
+            <th class="py-2 pr-3">Size</th>
+            <th class="py-2 pr-3">Modified (UTC)</th>
+            <th class="py-2 pr-3">Download</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in backups[:100] %}
+          <tr class="border-b border-slate-100">
+            <td class="py-2 pr-3 font-mono text-xs">{{ item.name }}</td>
+            <td class="py-2 pr-3 text-xs text-slate-600">{{ item.kind }}</td>
+            <td class="py-2 pr-3 text-xs text-slate-600">{{ '%.1f' | format(item.size / 1048576) }} MB</td>
+            <td class="py-2 pr-3 text-xs text-slate-600">{{ item.modified }}</td>
+            <td class="py-2 pr-3">
+              <a href="{{ url_for('admin.admin_system_health_backup_download', filename=item.name) }}"
+                 class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-black text-slate-700 hover:bg-slate-50">Download</a>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="py-3 text-slate-500">No backups found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ── Audit ───────────────────────────────────────────────────────── -->
+  <section id="audit" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200">
+      <h2 class="text-lg font-black text-slate-900">Recent admin actions</h2>
+      <p class="text-xs text-slate-500">Latest 20 audit rows. Full history is on <code>/admin/system/audit</code>.</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm">
+        <thead>
+          <tr class="text-left text-[11px] uppercase tracking-[0.12em] text-slate-500 border-b border-slate-200">
+            <th class="py-2 pr-3">When (UTC)</th>
+            <th class="py-2 pr-3">User</th>
+            <th class="py-2 pr-3">Action</th>
+            <th class="py-2 pr-3">Target</th>
+            <th class="py-2 pr-3">IP</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in audit %}
+          <tr class="border-b border-slate-100">
+            <td class="py-2 pr-3 text-xs text-slate-600 whitespace-nowrap">{{ row.timestamp }}</td>
+            <td class="py-2 pr-3 text-xs">{{ row.user_id or '—' }}</td>
+            <td class="py-2 pr-3 font-mono text-xs">{{ row.action }}</td>
+            <td class="py-2 pr-3 text-xs text-slate-600">{{ row.target_type or '—' }}{% if row.target_id %} #{{ row.target_id }}{% endif %}</td>
+            <td class="py-2 pr-3 text-xs text-slate-500">{{ row.ip_address or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="py-3 text-slate-500">No audit rows yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

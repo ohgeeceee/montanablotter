@@ -1207,6 +1207,8 @@ def enforce_admin_access():
     if request.path == '/admin/login':
         return
     if not current_user.is_authenticated:
+        if request.path.startswith('/admin/api/'):
+            return jsonify({'ok': False, 'error': 'authentication_required'}), 401
         return
     if getattr(current_user, 'can_access_admin', False):
         return
@@ -1215,6 +1217,38 @@ def enforce_admin_access():
     session.clear()
     flash('Your account is not authorized for the admin panel.', 'error')
     return redirect(url_for('admin.admin_login'))
+
+
+@app.before_request
+def enforce_maintenance_mode():
+    """Public maintenance window with a hard expiry (set in /admin/system/site).
+
+    Admin, API, static, auth, and health routes stay reachable so the site can
+    be brought back up without shell access. The window auto-expires at the
+    stored end time; if no end time exists it self-closes after 24 hours.
+    """
+    if request.method not in ('GET', 'HEAD'):
+        return None
+    path = request.path or '/'
+    if path.startswith(('/static/', '/admin/', '/api/', '/health', '/login', '/status', '/webhooks/', '/register', '/signup', '/logout')):
+        return None
+    try:
+        from blueprints.admin import site_controls
+
+        if not site_controls.maintenance_window_active():
+            return None
+    except Exception:  # noqa: BLE001 — never take the site down over a settings error
+        current_app.logger.exception('maintenance check failed')
+        return None
+
+    if current_user.is_authenticated and getattr(current_user, 'can_access_admin', False):
+        return None
+
+    response = current_app.make_response(render_template('maintenance.html', retry_after=300))
+    response.status_code = 503
+    response.headers['Retry-After'] = '300'
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 # Paths that anonymous visitors may access even when the sign-in wall is on.

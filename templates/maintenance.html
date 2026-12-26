@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="no-store">
+  <title>Scheduled maintenance | Montana Blotter</title>
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; }
+    main { max-width: 44rem; margin: 0 auto; padding: 4rem 1.25rem; }
+    .eyebrow { font-size: .75rem; letter-spacing: .18em; text-transform: uppercase; font-weight: 800; color: #b45309; }
+    h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1.1; margin: .75rem 0 1rem; }
+    p { line-height: 1.6; color: #334155; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1.5rem; box-shadow: 0 10px 30px rgba(15, 23, 42, .06); }
+    .meta { font-size: .875rem; color: #64748b; }
+    a { color: #1d4ed8; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="card">
+      <p class="eyebrow">Montana Blotter</p>
+      <h1>We're performing scheduled maintenance.</h1>
+      <p>
+        Public records pages are briefly offline while we complete maintenance.
+        The current window is scheduled to end in about {{ retry_after // 60 }} minutes.
+      </p>
+      <p class="meta">If you need urgent records assistance, email
+        <a href="mailto:support@mtblotter.com">support@mtblotter.com</a>.
+        Please try again shortly.</p>
+    </div>
+  </main>
+</body>
+</html>
