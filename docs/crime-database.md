@@ -9,8 +9,8 @@ count and it does not expose raw narratives, descriptions, or officer names.
 | Dataset | Table(s) | Source | Coverage in this snapshot |
 |---|---|---|---|
 | Blotter records | `records`, `blotters` | County blotter PDFs and calls-for-service feeds | Recent ingestion window; only counties with active feeds |
-| MHP crash incidents | `crash_incidents` | Montana Highway Patrol CAD historical feed | 57 counties, November–December 2026 |
-| Historical MTIBRS/FBI CDE | `crime_stats_agency_month`, `crime_stats_county_year` | FBI Crime Data Explorer / MTIBRS-NIBRS | 2016–2025, 57 counties; separate `/crime-trends` page |
+| MHP crash incidents | `crash_incidents` | Montana Highway Patrol CAD historical feed | 56 counties, November–December 2026 |
+| Historical MTIBRS/FBI CDE | `crime_stats_agency_month`, `crime_stats_county_year` | FBI Crime Data Explorer / MTIBRS-NIBRS | 2016–2025, 56 counties; separate `/crime-trends` page |
 
 The blotter and crash tables are deliberately kept separate in the page, API,
 and CSV exports. A blotter record and a CAD event are different reporting
