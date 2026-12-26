@@ -1,5 +1,10 @@
 # Coverage build plan — police logs, blotters, jail rosters
 
+> **Superseded 2026-12-26.** The live coverage is now in
+> `docs/data-coverage-2026-12-26.md`. In particular, Billings is no longer at
+> zero: it has 17,023 records after the 2025–2026 backfill. This file remains
+> useful for historical source notes, but do not use its current-state claims.
+
 Generated 2026-12-04 by Hermes. Every number below came from the live DB, the
 coverage audit (`scripts/maintenance/audit_county_coverage.py`), and direct HTTP
 probes against county/city endpoints. Nothing here is estimated.

@@ -184,3 +184,13 @@ class CrimeDatabaseTests(unittest.TestCase):
         self.assertIsNotNone(row["crashes_per_100k"])
         self.assertEqual(payload["totals"]["combined_counties"], len(payload["counties"]))
         self.assertEqual(payload["totals"]["crash_counties"], 2)
+
+    def test_county_coverage_page_exposes_all_time_counts(self) -> None:
+        client = app_module.app.test_client()
+        response = client.get("/county-coverage")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn("Blotter records", body)
+        self.assertIn("Crash incidents", body)
+        self.assertIn("Jail bookings", body)
+        self.assertIn("Warrants", body)

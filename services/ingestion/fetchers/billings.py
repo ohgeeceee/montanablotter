@@ -354,8 +354,9 @@ def _insert_blotter(
             INSERT INTO records
                 (blotter_id, cfs_number, date, date_sort, date_parse_status,
                  time_sort, time_parse_status, time, incident_type, incident,
-                 location, details, county, officer)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 location, details, county, officer,
+                 agency_name, agency_source, agency_confidence)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 blotter_id,
@@ -372,9 +373,23 @@ def _insert_blotter(
                 row["details"],
                 row["county"],
                 row["officer"],
+                dataset.agency_name,
+                "billings_arcgis",
+                1.0,
             ),
         )
 
+    # Keep the source attribution correct for earlier historical imports too.
+    cursor.execute(
+        """
+        UPDATE records
+        SET agency_name = ?, agency_source = 'billings_arcgis', agency_confidence = 1.0
+        WHERE blotter_id IN (
+            SELECT id FROM blotters WHERE source_type = 'billings_incident_reports'
+        )
+        """,
+        (dataset.agency_name,),
+    )
     conn.commit()
     return blotter_id
 

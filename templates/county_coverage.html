@@ -70,6 +70,9 @@
             <p class="public-card__eyebrow">All 56 Counties</p>
             <p class="mb-2 text-sm text-slate-600">
                 Counties are ordered by population rank so the highest-impact gaps show up first.
+                Counts are all-time rows in the database: blotter records, MHP crash incidents,
+                jail bookings, and warrants. Blotter coverage is concentrated in five counties;
+                crash data covers 56 counties, while jail and warrant rows vary by published source.
             </p>
         </div>
     </div>
@@ -81,6 +84,10 @@
                     <th class="text-left">County</th>
                     <th class="text-left">Status</th>
                     <th class="text-right">Blotters (30d)</th>
+                    <th class="text-right">Blotter records</th>
+                    <th class="text-right">Crash incidents</th>
+                    <th class="text-right">Jail bookings</th>
+                    <th class="text-right">Warrants</th>
                     <th class="text-left">Fetcher / Source</th>
                     <th class="text-right">Pop. Rank</th>
                 </tr>
@@ -93,6 +100,10 @@
                     <span class="public-pill public-pill--{{ row.status }}">{{ row.status|replace('_',' ')|title }}</span>
                 </td>
                 <td class="text-right font-mono text-sm tabular-nums">{{ row.blotters_30d }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ row.blotter_records or 0 }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ row.crash_incidents or 0 }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ row.jail_bookings or 0 }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ row.warrants or 0 }}</td>
                 <td class="text-sm text-slate-600">
                     {% if row.fetcher_module %}<span class="text-slate-900 font-medium">{{ row.fetcher_module }}</span>{% endif %}
                     {% if row.source_types %}<span class="text-slate-500"> · {{ row.source_types }}</span>{% endif %}

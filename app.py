@@ -8299,15 +8299,46 @@ def public_county_coverage():
     ci_rows = conn.execute(
         "SELECT * FROM county_inventory ORDER BY population_rank, county"
     ).fetchall()
-    conn.close()
     rows = [dict(r) for r in ci_rows]
+
+    def _county_key(value: Any) -> str:
+        return str(value or "").strip().upper().replace("LEWIS & CLARK", "LEWIS AND CLARK")
+
+    def _count_counts(table: str, county_column: str) -> dict[str, int]:
+        result: dict[str, int] = {}
+        for row in conn.execute(f"SELECT {county_column}, COUNT(*) AS n FROM {table} GROUP BY {county_column}"):
+            key = _county_key(row[0])
+            if key:
+                result[key] = result.get(key, 0) + int(row[1])
+        return result
+
+    blotter_counts = _count_counts("records", "county")
+    crash_counts = _count_counts("crash_incidents", "county")
+    jail_counts = _count_counts("jail_bookings", "county_name")
+    warrant_counts = _count_counts("warrants", "county")
+
+    for row in rows:
+        key = _county_key(row["county"])
+        row["blotter_records"] = blotter_counts.get(key, 0)
+        row["crash_incidents"] = crash_counts.get(key, 0)
+        row["jail_bookings"] = jail_counts.get(key, 0)
+        row["warrants"] = warrant_counts.get(key, 0)
+
+    coverage_totals = {
+        "blotter_records": sum(row["blotter_records"] for row in rows),
+        "crash_incidents": sum(row["crash_incidents"] for row in rows),
+        "jail_bookings": sum(row["jail_bookings"] for row in rows),
+        "warrants": sum(row["warrants"] for row in rows),
+    }
     status_counts = {}
     for s in ["active", "partial", "configured", "not_covered"]:
         status_counts[s] = sum(1 for r in rows if r["status"] == s)
+    conn.close()
     return render_template(
         'county_coverage.html',
         rows=rows,
         status_counts=status_counts,
+        coverage_totals=coverage_totals,
     )
 
 
