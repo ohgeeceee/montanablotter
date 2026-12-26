@@ -67,6 +67,7 @@ api_bp = Blueprint('api', __name__)
 # Geo/map endpoints are first-party UI calls — give them a generous anonymous
 # quota so Crime Atlas and Crime Map don't hit the default 100 req/day limit.
 _GEO_QUOTA = {"window_seconds": 86400, "max_requests": 2000}
+_CRIME_STATS_QUOTA = {"window_seconds": 86400, "max_requests": 1000}
 
 
 def register_api_blueprint(app):
@@ -1811,7 +1812,7 @@ def api_geo_county_detail():
 
 
 @api_bp.route('/api/stats/crime-calendar')
-@require_api_key(allow_anonymous=True)
+@require_api_key(allow_anonymous=True, anonymous_quota=_CRIME_STATS_QUOTA)
 def api_stats_crime_calendar():
     """Daily incident counts for a given year — used by the crime calendar heatmap."""
     from datetime import datetime
@@ -1835,7 +1836,7 @@ def api_stats_crime_calendar():
 
 
 @api_bp.route('/api/stats/charge-trends')
-@require_api_key(allow_anonymous=True)
+@require_api_key(allow_anonymous=True, anonymous_quota=_CRIME_STATS_QUOTA)
 def api_stats_charge_trends():
     """Monthly charge category counts for stacked area chart."""
     from datetime import datetime, timedelta
@@ -1845,9 +1846,11 @@ def api_stats_charge_trends():
 
     conn = get_db()
     rows = conn.execute(
-        f"SELECT strftime('%Y-%m', {_ISO}) AS mo, charge_category, COUNT(*) AS n "
-        f"FROM records r WHERE {_ISO}>=? AND charge_category IS NOT NULL "
-        f"GROUP BY mo, charge_category ORDER BY mo, charge_category",
+        f"SELECT strftime('%Y-%m', {_ISO}) AS mo, "
+        "COALESCE(NULLIF(trim(charge_category), ''), 'unclassified') AS charge_category, "
+        "COUNT(*) AS n "
+        f"FROM records r WHERE {_ISO}>=? "
+        "GROUP BY mo, charge_category ORDER BY mo, charge_category",
         (date_from,),
     ).fetchall()
     conn.close()
@@ -1869,7 +1872,7 @@ def api_stats_charge_trends():
 
 
 @api_bp.route('/api/stats/agency-activity')
-@require_api_key(allow_anonymous=True)
+@require_api_key(allow_anonymous=True, anonymous_quota=_CRIME_STATS_QUOTA)
 def api_stats_agency_activity():
     """Per-county blotter filing frequency — most active reporting counties."""
     from datetime import datetime, timedelta

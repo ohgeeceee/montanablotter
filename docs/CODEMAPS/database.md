@@ -107,6 +107,11 @@ Additive migrations only. `init_database()` is intended for fresh installs; `mig
 - `missing_persons`, `missing_person_alert_deliveries`, `missing_person_push_subscriptions`, `missing_person_source_stats`.
 - `code_violation_sources`, `property_addresses`, `code_violations`, `license_sanction_*`, `civil_filing_sources`, `civil_filings`.
 - `crash_incidents`, `zip_geocode_cache`.
+- `crime_stats_agency_month` / `crime_stats_county_year` — FBI CDE/MTIBRS
+  agency-month and county-year offense/clearance series (2016–2025).
+- `/crime-database` — read-only curated view over `records` + `crash_incidents`,
+  with safe metadata only and separate blotter/MHP source labels. See
+  `docs/crime-database.md`.
 - `sex_offenders`, `sex_offender_snapshots`, `sex_offender_changes`, `sex_offender_alert_subscriptions`.
 - `fwp_violations` from `services/persons/fwp_violations_scraper.py`.
 - `agency_contacts`.

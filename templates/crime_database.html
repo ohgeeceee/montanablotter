@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Montana Crime Database — MontanaBlotter.com</title>
+  <meta name="description" content="A unified view of Montana blotter records, MHP crash incidents, and the coverage/quality of each data source.">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root{--bg:#070b14;--panel:#111a2b;--panel-2:#162238;--text:#e6edf7;--muted:#93a4bd;--accent:#38bdf8;--good:#34d399;--warn:#fbbf24;--bad:#f87171;--border:#22314a}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
+    a{color:var(--accent);text-decoration:none}
+    a:hover{text-decoration:underline}
+    header{background:var(--panel);border-bottom:1px solid var(--border);padding:14px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+    header h1{font-size:18px;margin:0}
+    header h1 span{color:var(--accent)}
+    header .nav-links{display:flex;gap:14px;margin-left:auto;font-size:13px;flex-wrap:wrap}
+    header .nav-links a{color:var(--muted)}
+    header .nav-links a:hover{color:var(--text)}
+    .wrap{max-width:1240px;margin:0 auto;padding:24px 20px 56px}
+    .hero{margin:0 0 22px}
+    .hero h1{font-size:clamp(28px,4vw,44px);line-height:1.08;margin:0 0 10px}
+    .hero p{max-width:900px;color:var(--muted);margin:0}
+    .hero .meta{color:var(--muted);font-size:13px;margin-top:10px}
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:22px 0}
+    .stat{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--border);border-radius:14px;padding:16px}
+    .stat .label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+    .stat .value{font-size:28px;font-weight:750;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+    .stat .note{color:var(--muted);font-size:12px}
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px;margin:0 0 22px}
+    .card h2{font-size:19px;margin:0 0 4px}
+    .card .sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+    .grid-2{display:grid;grid-template-columns:1.55fr 1fr;gap:18px}
+    .grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+    @media(max-width:900px){.grid-2{grid-template-columns:1fr}}
+    .chart-box{position:relative;height:320px}
+    .chart-box.tall{height:380px}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+    th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;position:sticky;top:0;background:var(--panel)}
+    td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+    tbody tr:hover{background:var(--panel-2)}
+    .table-wrap{overflow:auto;max-height:520px;padding-right:4px}
+    .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+    .pill.good{color:var(--good);border-color:#1f4b3d}
+    .pill.warn{color:var(--warn);border-color:#4b3b1f}
+    .pill.bad{color:var(--bad);border-color:#4b2323}
+    .muted{color:var(--muted)}
+    .small{font-size:12px}
+    .links{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 0}
+    .button{display:inline-block;border:1px solid var(--border);border-radius:9px;padding:8px 12px;font-size:13px;color:var(--text);background:var(--panel-2)}
+    .button:hover{border-color:var(--accent);text-decoration:none}
+    .button.primary{background:var(--accent);border-color:var(--accent);color:#06202e;font-weight:700}
+    .notes{color:var(--muted);font-size:13px}
+    .notes ul{margin:8px 0 0 18px;padding:0}
+    .notes li{margin:5px 0}
+    .quality td:first-child{width:34%}
+    .footer{color:var(--muted);font-size:12px;text-align:center;margin-top:34px}
+  </style>
+</head>
+<body>
+<header>
+  <h1>Montana <span>Crime Database</span></h1>
+  <div class="nav-links">
+    <a href="/crime-data">Blotter Crime Data</a>
+    <a href="/crime-trends">MTIBRS Trends</a>
+    <a href="/crime-atlas">Crime Atlas</a>
+    <a href="/">← Home</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>One database, clearly labeled by source.</h1>
+    <p>
+      This page combines the blotter records currently ingested from county feeds with
+      MHP crash incidents from the CAD historical window. It intentionally keeps the
+      sources separate: blotter records are police/calls-for-service reports, while
+      crash incidents are MHP CAD events. Historical FBI MTIBRS/NIBRS county and agency
+      data lives on the <a href="/crime-trends">Crime Trends</a> page.
+    </p>
+    <p class="meta">Generated {{ data.generated_at }} · Data is public-records derived; see the notes below.</p>
+  </section>
+
+  <section class="stats" aria-label="Database totals">
+    <div class="stat">
+      <div class="label">Blotter records</div>
+      <div class="value">{{ "{:,}".format(data.totals.records) }}</div>
+      <div class="note">{{ data.totals.record_counties }} counties · recent ingestion window</div>
+    </div>
+    <div class="stat">
+      <div class="label">MHP crash incidents</div>
+      <div class="value">{{ "{:,}".format(data.totals.crashes) }}</div>
+      <div class="note">{{ data.totals.crash_counties }} counties · CAD historical window</div>
+    </div>
+    <div class="stat">
+      <div class="label">Combined rows</div>
+      <div class="value">{{ "{:,}".format(data.totals.combined_rows) }}</div>
+      <div class="note">Reported events by source, not deduplicated across source systems</div>
+    </div>
+    <div class="stat">
+      <div class="label">Counties represented</div>
+      <div class="value">{{ data.totals.combined_counties }}</div>
+      <div class="note">Union of blotter and MHP crash counties</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Coverage at a glance</h2>
+    <p class="sub">What is in the database, where it came from, and what it does not cover.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Dataset</th><th>Source</th><th class="num">Counties</th><th>Date range</th><th class="num">Rows</th><th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in data.datasets %}
+          <tr>
+            <td><strong>{{ d.label }}</strong></td>
+            <td>{{ d.source }}</td>
+            <td class="num">{{ d.counties }}</td>
+            <td>{{ (d.date_from or '—')[:10] }} → {{ (d.date_to or '—')[:10] }}</td>
+            <td class="num">{{ "{:,}".format(d.rows) }}</td>
+            <td class="small muted">{{ d.note }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="links">
+      <a class="button primary" href="/api/crime-database/export.csv?format=counties" download>Download county CSV</a>
+      <a class="button" href="/api/crime-database/export.csv?format=monthly" download>Download monthly CSV</a>
+      <a class="button" href="/api/crime-database/export.csv?format=incidents" download>Download incident CSV (safe fields)</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Monthly activity by source</h2>
+    <p class="sub">Blotter records and MHP crash incidents per month. The two lines are not a single incident count.</p>
+    <div class="chart-box tall"><canvas id="monthlyChart"></canvas></div>
+  </section>
+
+  <div class="grid-2">
+    <section class="card">
+      <h2>Top counties by combined rows</h2>
+      <p class="sub">Blotter records plus MHP crash incidents, ranked by total rows.</p>
+      <div class="table-wrap" style="max-height:460px">
+        <table>
+          <thead>
+            <tr><th>County</th><th class="num">Blotter records</th><th class="num">MHP crashes</th><th class="num">Total</th></tr>
+          </thead>
+          <tbody>
+            {% for c in data.counties[:25] %}
+            <tr>
+              <td>{{ c.county }}</td>
+              <td class="num">{{ "{:,}".format(c.records) }}</td>
+              <td class="num">{{ "{:,}".format(c.crashes) }}</td>
+              <td class="num"><strong>{{ "{:,}".format(c.total) }}</strong></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="small muted" style="margin-top:10px">Showing the top 25 of {{ data.counties|length }} county rows.</p>
+    </section>
+
+    <section class="card">
+      <h2>Crash severity</h2>
+      <p class="sub">MHP CAD severity values. “Unknown” means the feed did not provide a severity.</p>
+      <div class="chart-box"><canvas id="severityChart"></canvas></div>
+      <div class="links">
+        {% for s in data.severity %}
+        <span class="pill">{{ s.severity }}: {{ "{:,}".format(s.count) }}</span>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Blotter charge categories</h2>
+    <p class="sub">“Unclassified” means the record has no charge_category. It is not an offense category.</p>
+    <div class="chart-box"><canvas id="categoryChart"></canvas></div>
+  </section>
+
+  <div class="grid-2">
+    <section class="card">
+      <h2>Recent blotter records</h2>
+      <p class="sub">Safe metadata only. Details, narratives, and officer names are not exposed here.</p>
+      <div class="table-wrap" style="max-height:430px">
+        <table>
+          <thead><tr><th>Date</th><th>Time</th><th>County</th><th>Incident type</th><th>Agency</th></tr></thead>
+          <tbody>
+            {% for r in data.recent_records[:25] %}
+            <tr>
+              <td>{{ r.date }}</td>
+              <td>{{ r.time or '—' }}</td>
+              <td>{{ r.county }}</td>
+              <td>{{ r.incident_type or '—' }}</td>
+              <td class="small muted">{{ r.agency_name or '—' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Recent MHP crash incidents</h2>
+      <p class="sub">Safe CAD metadata only. Descriptions and raw HTML are not exposed here.</p>
+      <div class="table-wrap" style="max-height:430px">
+        <table>
+          <thead><tr><th>Occurred</th><th>County</th><th>Type</th><th>Severity</th><th>Location</th></tr></thead>
+          <tbody>
+            {% for c in data.recent_crashes[:25] %}
+            <tr>
+              <td>{{ c.occurred_at[:16] if c.occurred_at else '—' }}</td>
+              <td>{{ c.county }}</td>
+              <td>{{ c.incident_type or '—' }}</td>
+              <td><span class="pill {% if c.severity == 'fatal' %}bad{% elif c.severity in ['serious','minor'] %}warn{% else %}{% endif %}">{{ c.severity or 'unknown' }}</span></td>
+              <td class="small">{{ c.highway or '' }}{{ (' ' ~ c.mile_marker) if c.mile_marker else '' }}{{ (' · ' ~ c.nearest_city) if c.nearest_city else '' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Data quality and limitations</h2>
+    <p class="sub">Read this before treating a count as a statewide rate or a trend.</p>
+    <div class="table-wrap">
+      <table class="quality">
+        <thead><tr><th>Check</th><th>Value</th><th>What it means</th></tr></thead>
+        <tbody>
+          {% for q in data.quality %}
+          <tr><td>{{ q.metric }}</td><td>{{ q.value }}</td><td class="small muted">{{ q.note }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="notes" style="margin-top:16px">
+      <ul>
+        <li><strong>Do not sum the sources into one incident count.</strong> A blotter record and an MHP CAD event can describe different reporting systems; this page keeps them labeled separately.</li>
+        <li><strong>Blotter coverage is recent and partial.</strong> The current records are from a small set of counties and a recent window. Absence of a county is not evidence of no crime.</li>
+        <li><strong>MHP severity is not a count of injuries or fatalities.</strong> The CAD feed does not populate separate injury/fatality columns; use the severity field and note its limits.</li>
+        <li><strong>Historical MTIBRS data is separate.</strong> The <a href="/crime-trends">Crime Trends</a> page covers FBI CDE/MTIBRS agency and county counts from 2016–2025, including clearance rates and agency coverage.</li>
+        <li><strong>No personal data in this page.</strong> The API and CSV exports use safe metadata only; record details, narratives, raw HTML, and officer names are omitted.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Historical MTIBRS / FBI CDE</h2>
+    <p class="sub">County and agency offense/clearance series, 2016–2025, from the FBI Crime Data Explorer's MTIBRS/NIBRS publication.</p>
+    <div class="links">
+      <a class="button primary" href="/crime-trends">Open Crime Trends</a>
+      <a class="button" href="/api/crime-trends">JSON county series</a>
+    </div>
+    <p class="small muted" style="margin-top:12px">
+      The historical page reports reported offenses and clearances, not per-capita rates. A zero in
+      a county-year is not evidence of zero crime; it can reflect reporting coverage or a missing agency.
+    </p>
+  </section>
+
+  <div class="footer">
+    Montana Blotter · Public-records data aggregation · Questions or corrections: see the site support page.
+  </div>
+</main>
+
+<script>
+  const DATA = {{ data|tojson }};
+  const nf = new Intl.NumberFormat("en-US");
+
+  function monthLabel(value) {
+    const [year, month] = value.split("-");
+    const names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return `${names[Number(month) - 1]} ${year}`;
+  }
+
+  function makeChart(id, type, data, options = {}) {
+    const canvas = document.getElementById(id);
+    if (!canvas) return null;
+    return new Chart(canvas.getContext("2d"), {
+      type,
+      data,
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: "#93a4bd" } } },
+        scales: {
+          x: { ticks: { color: "#93a4bd", maxRotation: 0, autoSkipPadding: 18 }, grid: { color: "#22314a" } },
+          y: { ticks: { color: "#93a4bd" }, grid: { color: "#22314a" } },
+        },
+        ...options,
+      },
+    });
+  }
+
+  const monthly = DATA.monthly || [];
+  const monthlyLabels = monthly.map(d => monthLabel(d.month));
+  const monthlyRecords = monthly.map(d => d.records);
+  const monthlyCrashes = monthly.map(d => d.crashes);
+
+  if (monthly.length) {
+    makeChart("monthlyChart", "line", {
+      labels: monthlyLabels,
+      datasets: [
+        {
+          label: "Blotter records",
+          data: monthlyRecords,
+          borderColor: "#38bdf8",
+          backgroundColor: "rgba(56,189,248,0.15)",
+          fill: true,
+          tension: 0.3,
+          pointRadius: 3,
+        },
+        {
+          label: "MHP crash incidents",
+          data: monthlyCrashes,
+          borderColor: "#fbbf24",
+          backgroundColor: "rgba(251,191,36,0.12)",
+          fill: true,
+          tension: 0.3,
+          pointRadius: 3,
+        },
+      ],
+    });
+  }
+
+  const severity = (DATA.severity || []).map(d => d.severity || "unknown");
+  const severityCounts = (DATA.severity || []).map(d => d.count);
+  if (severity.length) {
+    makeChart("severityChart", "doughnut", {
+      labels: severity,
+      datasets: [{
+        data: severityCounts,
+        backgroundColor: ["#f87171", "#fbbf24", "#38bdf8", "#94a3b8"],
+        borderColor: "#111a2b",
+        borderWidth: 2,
+      }],
+    }, { plugins: { legend: { position: "bottom" } } });
+  }
+
+  const categories = (DATA.categories || []).map(d => d.category || "unclassified");
+  const categoryCounts = (DATA.categories || []).map(d => d.count);
+  if (categories.length) {
+    makeChart("categoryChart", "bar", {
+      labels: categories,
+      datasets: [{
+        label: "Blotter records",
+        data: categoryCounts,
+        backgroundColor: "#38bdf8cc",
+        borderColor: "#38bdf8",
+        borderWidth: 1,
+        borderRadius: 4,
+      }],
+    }, {
+      indexAxis: "y",
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: "#93a4bd" }, grid: { color: "#22314a" } },
+        y: { ticks: { color: "#93a4bd" }, grid: { color: "#22314a" } },
+      },
+    });
+  }
+
+  document.documentElement.dataset.ready = "true";
+</script>
+</body>
+</html>

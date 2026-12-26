@@ -155,6 +155,71 @@
         }
       }
     },
+    "/crime-database/overview": {
+      "get": {
+        "tags": ["crime-database"],
+        "summary": "Unified blotter/crash coverage, totals, monthly series, and quality checks",
+        "security": [],
+        "responses": {
+          "200": {"description": "Crime database overview JSON"},
+          "429": {"description": "Anonymous rate limit exceeded"}
+        }
+      }
+    },
+    "/crime-database/counties": {
+      "get": {
+        "tags": ["crime-database"],
+        "summary": "County rows combining blotter records and MHP crashes",
+        "security": [],
+        "responses": {
+          "200": {"description": "County aggregate JSON"},
+          "429": {"description": "Anonymous rate limit exceeded"}
+        }
+      }
+    },
+    "/crime-database/monthly": {
+      "get": {
+        "tags": ["crime-database"],
+        "summary": "Monthly blotter-record and crash-incident series",
+        "security": [],
+        "responses": {
+          "200": {"description": "Monthly aggregate JSON"},
+          "429": {"description": "Anonymous rate limit exceeded"}
+        }
+      }
+    },
+    "/crime-database/incidents": {
+      "get": {
+        "tags": ["crime-database"],
+        "summary": "Paginated safe incident metadata (records or crashes)",
+        "security": [],
+        "parameters": [
+          {"name": "source", "in": "query", "schema": {"type": "string", "enum": ["records", "crashes"]}},
+          {"name": "county", "in": "query", "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}}
+        ],
+        "responses": {
+          "200": {"description": "Paginated safe incident rows"},
+          "400": {"description": "Invalid source or pagination"},
+          "429": {"description": "Anonymous rate limit exceeded"}
+        }
+      }
+    },
+    "/crime-database/export.csv": {
+      "get": {
+        "tags": ["crime-database"],
+        "summary": "CSV export of county aggregates, monthly series, or safe incident fields",
+        "security": [],
+        "parameters": [
+          {"name": "format", "in": "query", "schema": {"type": "string", "enum": ["counties", "monthly", "incidents"], "default": "counties"}}
+        ],
+        "responses": {
+          "200": {"description": "CSV attachment"},
+          "429": {"description": "Anonymous rate limit exceeded"}
+        }
+      }
+    },
     "/v1/warrants": {
       "get": {
         "tags": ["warrants"],

@@ -50,6 +50,7 @@ from blueprints.sex_offender import register_sex_offender_blueprint
 from blueprints.public_salaries import register_public_salaries_blueprint
 from blueprints.government_spending import register_government_spending_blueprint
 from blueprints.crime_trends import register_crime_trends_blueprint
+from blueprints.crime_database import register_crime_database_blueprint
 from blueprints.case_lifecycles import register_case_lifecycles_blueprint
 from blueprints.watchdog import register_watchdog_blueprint
 from blueprints.api_lea import register_api_lea
@@ -1398,6 +1399,7 @@ _SIGNIN_WALL_EXEMPT_EXACT = {
     '/public-meetings',
     '/crime-atlas',
     '/crime-data',
+    '/crime-database',
     '/county-coverage',
     '/trends',
     '/dui',
@@ -6083,6 +6085,7 @@ def inject_public_nav():
             'items': [
                 {'id': 'crime_atlas', 'href': '/crime-atlas', 'label': 'Crime Map'},
                 {'id': 'crime_data', 'href': '/crime-data', 'label': 'Crime Data'},
+                {'id': 'crime_database', 'href': '/crime-database', 'label': 'Crime Database'},
                 {'id': 'crashes', 'href': '/crashes', 'label': 'Highway Crashes'},
                 {'id': 'mhp_records', 'href': '/mhp-records', 'label': 'MHP Records'},
                 {'id': 'crime_trends', 'href': '/crime-trends', 'label': 'Crime Trends'},
@@ -9575,6 +9578,8 @@ def _sitemap_static_urls():
         (f'{BASE_URL}/blog', None),
         (f'{BASE_URL}/warrants', None),
         (f'{BASE_URL}/license-sanctions', None),
+        (f'{BASE_URL}/crime-data', None),
+        (f'{BASE_URL}/crime-database', None),
         (f'{BASE_URL}/feed.xml', None),
     ]
 
@@ -16378,6 +16383,7 @@ register_sex_offender_blueprint(app, get_db=get_db)
 register_public_salaries_blueprint(app, get_db=get_db)
 register_government_spending_blueprint(app, get_db=get_db)
 register_crime_trends_blueprint(app, get_db=get_db)
+register_crime_database_blueprint(app, get_db=get_db)
 register_case_lifecycles_blueprint(app, get_db=get_db)
 register_watchdog_blueprint(app)
 register_api_lea(app)
