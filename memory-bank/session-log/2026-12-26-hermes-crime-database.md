@@ -24,10 +24,18 @@
 
 ## Verification
 
-- `tests/test_crime_database.py`: 8 passed.
-- Targeted suite (`test_crime_database`, wire products, public API, FBI CDE, homepage layout): 39 passed.
+- `tests/test_crime_database.py`: 9 passed.
+- Targeted suite (`test_crime_database`, wire products, public API, FBI CDE, homepage layout): 40 passed.
 - Full suite: 1586 passed, 3 skipped, 10 failed. The failures are the pre-existing/full-suite order-dependent set: `test_jail_roster_search` (7), `test_monitor_memory` (1, stale_hermes=1), `test_server_error_repair` (1). Those modules pass individually and are unrelated to the new blueprint.
-- Production: commit `7aa25b24` pushed, `mtblotter.service` restarted at 2026-12-26 00:49 UTC, `/crime-database`, `/crime-data`, `/crime-trends`, the API endpoints, and `/sitemap-static.xml` return 200.
+- Production: commit `1754ec48` pushed, `mtblotter.service` restarted at 2026-12-26 00:49 UTC, `/crime-database`, `/crime-data`, `/crime-trends`, the API endpoints, and `/sitemap-static.xml` return 200.
+
+## Follow-up: population/rates (same day)
+
+- Added `county_population` (2020 base + 2024 estimates, 56 counties) seeded from `data/county_population_mt.csv` (Census CO-EST2024).
+- Normalized `LEWIS & CLARK` to `LEWIS AND CLARK` in aggregates/API responses.
+- Added `population_2020`, `population_2024`, `records_per_100k`, and `crashes_per_100k` to `/api/crime-database/counties`, the page, and the county CSV; added a “Crude rates per 100k” section.
+- `init_db.migrate()` now creates/seeds the population table; production migration run and verified 56 rows.
+- Production at `1754ec48`; `/crime-database` and APIs return 200; targeted suite 40 passed.
 
 ## Notes
 
