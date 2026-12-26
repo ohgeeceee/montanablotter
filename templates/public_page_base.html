@@ -189,6 +189,27 @@
       </div>
       {% endif %}
       {% endwith %}
+      {% if site_banners %}
+      <div class="site-alert-banners" role="region" aria-label="Site alerts" style="background:#fffbeb;border-bottom:1px solid #fcd34d;">
+        <style>
+          .site-alert-banner{max-width:96rem;margin:0 auto;padding:.75rem 1rem;display:flex;gap:.75rem;align-items:flex-start;flex-wrap:wrap;font-size:.9rem;line-height:1.45;color:#78350f;}
+          .site-alert-banner__body{flex:1 1 24rem;}
+          .site-alert-banner__title{font-weight:800;margin:0 0 .15rem;}
+          .site-alert-banner__link{font-weight:800;color:#92400e;white-space:nowrap;}
+        </style>
+        {% for banner in site_banners %}
+        <div class="site-alert-banner" role="alert">
+          <div class="site-alert-banner__body">
+            <p class="site-alert-banner__title">{{ banner.title }}</p>
+            {% if banner.body %}<span>{{ banner.body }}</span>{% endif %}
+          </div>
+          {% if banner.link_url %}
+          <a class="site-alert-banner__link" href="{{ banner.link_url }}">{{ banner.link_label or 'Learn more' }} →</a>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
       {% block hero %}{% endblock %}
       <div class="{% if request.path == '/' %}pb-4 md:pb-0{% else %}pb-16 md:pb-0{% endif %}">
       {# AdSense in-content unit; needs MB_ADSENSE_SLOT_INCONTENT. #}

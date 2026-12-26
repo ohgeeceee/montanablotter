@@ -1,0 +1,363 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Facebook Poster & Meta | Montana Blotter Admin{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <p class="text-[11px] uppercase tracking-[0.18em] font-black text-slate-600">Content distribution</p>
+      <h1 class="text-3xl font-black text-slate-900 mt-2">Facebook Poster &amp; Meta</h1>
+      <p class="text-sm text-slate-500 mt-2">
+        Today's America/Denver daily snapshot, queue status, and Meta Pixel / Conversions API controls.
+        Tokens are masked and never rendered.
+      </p>
+    </div>
+    <div class="text-right text-[11px] text-slate-500">
+      Queue: {{ queue.total }} total · {{ queue.queued }} queued · {{ queue.processing }} processing<br>
+      Posted: {{ queue.posted }} · Failed: {{ queue.failed }}
+    </div>
+  </div>
+
+  <div class="flex flex-wrap gap-2">
+    <a href="#preview" class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-black text-white hover:bg-slate-800">Preview &amp; publish</a>
+    <a href="#meta" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">Meta Pixel / CAPI</a>
+    <a href="#recap" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">Recap &amp; snippets</a>
+    <a href="#status" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">Queue status</a>
+  </div>
+
+  <!-- ── Status ─────────────────────────────────────────────────────── -->
+  <section id="status" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Facebook page</p>
+      <p class="mt-2 text-lg font-black text-slate-900">{{ 'Enabled' if fb.enabled else 'Disabled' }}</p>
+      <p class="text-xs text-slate-500">Auto-enqueue {{ 'on' if fb.auto_enqueue_enabled else 'off' }} · auto-publish {{ 'on' if fb.auto_publish_enabled else 'off' }}</p>
+      <p class="mt-2 text-[11px] text-slate-500">Token {{ 'configured' if fb.token_configured else 'missing' }} {{ fb.page_id_masked }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Last post</p>
+      {% if last_post and last_post.posted_at %}
+      <p class="mt-2 text-lg font-black text-slate-900">{{ last_post.posted_at }}</p>
+      <p class="text-xs text-slate-500">Queue #{{ last_post.id }} · {{ last_post.content_type }}</p>
+      {% else %}
+      <p class="mt-2 text-lg font-black text-slate-400">No posted items yet</p>
+      <p class="text-xs text-slate-500">Queue #{{ last_post.id if last_post else '—' }}</p>
+      {% endif %}
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Today (MT)</p>
+      <p class="mt-2 text-lg font-black text-slate-900">{{ preview.total }} record{{ '' if preview.total == 1 else 's' }}</p>
+      <p class="text-xs text-slate-500">{{ preview.county_count }} counties · {{ preview.char_count }} character preview</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Meta</p>
+      <p class="mt-2 text-lg font-black text-slate-900">
+        Pixel {{ 'on' if meta.pixel_enabled else 'off' }} · CAPI {{ 'on' if meta.capi_enabled else 'off' }}
+      </p>
+      <p class="text-xs text-slate-500">{{ meta.mode }} mode · token {{ 'configured' if meta.token_configured else 'not set' }}</p>
+    </div>
+  </section>
+
+  <!-- ── Preview & publish ──────────────────────────────────────────── -->
+  <section id="preview" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h2 class="text-lg font-black text-slate-900">Today's generated post</h2>
+        <p class="text-xs text-slate-500">
+          Window: {{ preview.start_utc }} → {{ preview.end_utc }} (UTC). Built from <code>posts</code> rows created in that window.
+        </p>
+      </div>
+      <span class="text-[11px] text-slate-500">{{ preview.date_label }} MT</span>
+    </div>
+
+    <div class="p-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
+      <div class="lg:col-span-2 space-y-3">
+        <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Generated caption</p>
+        <pre class="whitespace-pre-wrap rounded-xl bg-slate-950 p-4 text-sm leading-relaxed text-emerald-50 max-h-96 overflow-auto">{{ preview.text }}</pre>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <p class="text-[11px] font-black text-slate-500">Top counties</p>
+            <ul class="mt-1 space-y-1 text-xs text-slate-700">
+              {% for item in preview.counties[:5] %}
+              <li>{{ item.county }} <span class="text-slate-400">({{ item.count }})</span></li>
+              {% else %}
+              <li class="text-slate-400">No records today</li>
+              {% endfor %}
+            </ul>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <p class="text-[11px] font-black text-slate-500">Top incident types</p>
+            <ul class="mt-1 space-y-1 text-xs text-slate-700">
+              {% for item in preview.types[:5] %}
+              <li>{{ item.type }} <span class="text-slate-400">({{ item.count }})</span></li>
+              {% else %}
+              <li class="text-slate-400">—</li>
+              {% endfor %}
+            </ul>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <p class="text-[11px] font-black text-slate-500">Latest record</p>
+            <p class="mt-1 text-xs text-slate-700">
+              {% if preview.latest %}{{ preview.latest.title or preview.latest.county or '—' }}
+              <span class="text-slate-400">· {{ preview.latest.county or '—' }}</span>{% else %}No records today{% endif %}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <form method="post" action="{{ url_for('admin.admin_social_poster_action') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="preview">
+          <button class="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-black text-slate-800 hover:bg-slate-50">
+            Dry-run preview
+          </button>
+          <p class="mt-1 text-[11px] text-slate-500">Regenerates the caption and shows it here. No API call.</p>
+        </form>
+
+        <form method="post" action="{{ url_for('admin.admin_social_poster_action') }}" data-publish-form="publishDialog">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="publish">
+          <input type="hidden" name="confirm" id="publish-confirm-input" value="">
+          <button type="submit" class="w-full rounded-lg bg-rose-700 px-4 py-2.5 text-xs font-black text-white hover:bg-rose-800">
+            Publish now
+          </button>
+        </form>
+        <p class="text-[11px] text-slate-500">
+          Publishing uses the same pipeline as the cron worker and posts to the connected Facebook page immediately.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Confirmation dialog -->
+  <dialog id="publishDialog" class="rounded-2xl border border-slate-200 bg-white p-0 shadow-xl">
+    <form method="post" action="{{ url_for('admin.admin_social_poster_action') }}" class="p-5 space-y-3 w-[min(92vw,32rem)]">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="publish">
+      <input type="hidden" name="confirm" value="yes">
+      <h2 class="text-lg font-black text-slate-900">Publish today's post to Facebook?</h2>
+      <p class="text-sm text-slate-600">
+        This posts the {{ preview.char_count }}-character caption to the connected page now. It cannot be undone from this panel.
+      </p>
+      <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button type="button" data-dialog-close class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-black text-slate-700">Cancel</button>
+        <button type="submit" class="rounded-lg bg-rose-700 px-4 py-2 text-xs font-black text-white hover:bg-rose-800">Yes, publish now</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ── Meta ───────────────────────────────────────────────────────── -->
+  <section id="meta" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200">
+      <h2 class="text-lg font-black text-slate-900">Meta Pixel / Conversions API</h2>
+      <p class="text-xs text-slate-500">
+        Toggles only. Tokens are read from the environment at send time and are never shown, stored in this form, or returned by the API.
+      </p>
+    </div>
+    <div class="p-5">
+      <form method="post" action="{{ url_for('admin.admin_social_poster_action') }}" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="meta">
+        <label class="flex items-start gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3">
+          <input type="checkbox" name="meta_pixel_enabled" value="1" {% if meta.pixel_enabled %}checked{% endif %} class="mt-1 h-4 w-4 rounded">
+          <span class="text-xs font-black text-slate-800">Meta Pixel<br><span class="font-normal text-slate-500">Browser pixel events.</span></span>
+        </label>
+        <label class="flex items-start gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3">
+          <input type="checkbox" name="meta_capi_enabled" value="1" {% if meta.capi_enabled %}checked{% endif %} class="mt-1 h-4 w-4 rounded">
+          <span class="text-xs font-black text-slate-800">Conversions API<br><span class="font-normal text-slate-500">Server-side events.</span></span>
+        </label>
+        <label class="block text-xs font-bold text-slate-700">
+          Mode
+          <select name="meta_mode" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <option value="test" {% if meta.mode == 'test' %}selected{% endif %}>Test</option>
+            <option value="production" {% if meta.mode == 'production' %}selected{% endif %}>Production</option>
+          </select>
+        </label>
+        <label class="block text-xs font-bold text-slate-700">
+          Pixel ID
+          <input name="meta_pixel_id" maxlength="100" value="{{ meta.pixel_id }}" placeholder="1234567890"
+                 class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        </label>
+        <label class="block text-xs font-bold text-slate-700 sm:col-span-2">
+          CAPI endpoint
+          <input name="meta_capi_endpoint" maxlength="500" value="{{ meta.endpoint }}" placeholder="https://…"
+                 class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        </label>
+        <div class="flex items-end gap-3 sm:col-span-2">
+          <div class="flex-1 rounded-lg bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600">
+            <p class="font-black text-slate-700">Token status</p>
+            <p>{{ 'Configured in environment · ' ~ meta.token_masked if meta.token_masked else ('Configured in environment' if meta.token_configured else 'Not set') }}</p>
+            <p class="mt-1">Source: {{ meta.source }}</p>
+          </div>
+          <button class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-800">Save Meta settings</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ── Recap & snippets ──────────────────────────────────────────── -->
+  <section id="recap" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h2 class="text-lg font-black text-slate-900">Daily recap stats &amp; social snippets</h2>
+        <p class="text-xs text-slate-500">Counts for the current America/Denver day. Export or copy for Instagram / TikTok captions.</p>
+      </div>
+      <div class="flex gap-2">
+        <a href="{{ url_for('admin.admin_social_recap_csv') }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-[11px] font-black text-slate-700 hover:bg-slate-50">CSV</a>
+        <a href="{{ url_for('admin.admin_api_social_recap_csv') }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-[11px] font-black text-slate-700 hover:bg-slate-50">API CSV</a>
+      </div>
+    </div>
+    <div class="p-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead>
+            <tr class="text-left text-[11px] uppercase tracking-[0.12em] text-slate-500 border-b border-slate-200">
+              <th class="py-2 pr-3">County</th>
+              <th class="py-2 pr-3">Records</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in recap[:25] %}
+            <tr class="border-b border-slate-100">
+              <td class="py-2 pr-3">{{ row.county }}</td>
+              <td class="py-2 pr-3 font-black text-slate-900">{{ row.records }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="2" class="py-3 text-slate-500">No records today.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if recap|length > 25 %}<p class="mt-2 text-[11px] text-slate-500">Showing top 25 of {{ recap|length }} counties.</p>{% endif %}
+
+        <div class="mt-4 border-t border-slate-200 pt-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">IG / TikTok platform recap</p>
+            <div class="flex gap-2">
+              <a href="{{ url_for('admin.admin_social_platform_recap_csv') }}" class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-black text-slate-700 hover:bg-slate-50">CSV</a>
+              <a href="{{ url_for('admin.admin_api_social_platform_recap_csv') }}" class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-black text-slate-700 hover:bg-slate-50">API CSV</a>
+            </div>
+          </div>
+          <div class="mt-2 overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead>
+                <tr class="text-left text-[11px] uppercase tracking-[0.12em] text-slate-500 border-b border-slate-200">
+                  <th class="py-2 pr-3">Platform</th>
+                  <th class="py-2 pr-3">Status</th>
+                  <th class="py-2 pr-3">Count</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in platform_recap[:25] %}
+                <tr class="border-b border-slate-100">
+                  <td class="py-2 pr-3 font-semibold text-slate-800">{{ row.platform }}</td>
+                  <td class="py-2 pr-3 text-slate-600">{{ row.status }}</td>
+                  <td class="py-2 pr-3 font-black text-slate-900">{{ row.count }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="3" class="py-3 text-slate-500">No Instagram / TikTok posts or shares recorded today.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <p class="mt-2 text-[11px] text-slate-500">Platform rows come from <code>social_posts_log</code> and <code>social_share_log</code> for the current America/Denver day.</p>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <p class="text-[11px] uppercase tracking-[0.14em] font-black text-slate-500">Copy-ready snippets</p>
+        <div class="rounded-xl border border-slate-200">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
+            <p class="text-xs font-black text-slate-700">Instagram caption</p>
+            <button type="button" data-copy-target="ig-snippet" class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-black text-slate-700">Copy</button>
+          </div>
+          <pre id="ig-snippet" class="whitespace-pre-wrap p-3 text-xs leading-relaxed text-slate-700 max-h-48 overflow-auto">Montana public-safety recap for {{ preview.date_label }}:
+
+{{ preview.total }} new records across {{ preview.county_count }} counties.
+{% if preview.counties %}Top: {{ preview.counties[:3] | map(attribute='county') | join(', ') }}{% else %}Top: No records today{% endif %}
+
+Full blotter: {{ base_url }}/
+#Montana #PublicRecords #JailBookings</pre>
+        </div>
+        <div class="rounded-xl border border-slate-200">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
+            <p class="text-xs font-black text-slate-700">TikTok caption</p>
+            <button type="button" data-copy-target="tt-snippet" class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-black text-slate-700">Copy</button>
+          </div>
+          <pre id="tt-snippet" class="whitespace-pre-wrap p-3 text-xs leading-relaxed text-slate-700 max-h-48 overflow-auto">{{ preview.total }} updates across {{ preview.county_count }} MT counties today.
+
+{% if preview.counties %}Counties: {{ preview.counties[:3] | map(attribute='county') | join(', ') }}{% else %}Counties: —{% endif %}
+
+Full records: {{ base_url }}/
+#Montana #PublicRecords #Blotter</pre>
+        </div>
+        <div class="rounded-xl border border-slate-200">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
+            <p class="text-xs font-black text-slate-700">X / short post</p>
+            <button type="button" data-copy-target="x-snippet" class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-black text-slate-700">Copy</button>
+          </div>
+          <pre id="x-snippet" class="whitespace-pre-wrap p-3 text-xs leading-relaxed text-slate-700 max-h-40 overflow-auto">{{ preview.total }} new Montana records across {{ preview.county_count }} counties today.
+{% if preview.counties %}{{ preview.counties[:3] | map(attribute='county') | join(', ') }}{% else %}—{% endif %}
+{{ base_url }}/</pre>
+        </div>
+        <p class="text-[11px] text-slate-500">Snippets reflect the same Denver-day counts as the caption above.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Recent queue ───────────────────────────────────────────────── -->
+  <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200">
+      <h2 class="text-lg font-black text-slate-900">Recent queue activity</h2>
+      <p class="text-xs text-slate-500">Last 8 queue rows. Failures include the provider error message.</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm">
+        <thead>
+          <tr class="text-left text-[11px] uppercase tracking-[0.12em] text-slate-500 border-b border-slate-200">
+            <th class="py-2 pr-3">ID</th>
+            <th class="py-2 pr-3">Status</th>
+            <th class="py-2 pr-3">Type</th>
+            <th class="py-2 pr-3">Source</th>
+            <th class="py-2 pr-3">Created</th>
+            <th class="py-2 pr-3">Posted</th>
+            <th class="py-2 pr-3">Preview / error</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in recent_queue %}
+          <tr class="border-b border-slate-100 align-top">
+            <td class="py-2 pr-3 font-mono text-xs">{{ row.id }}</td>
+            <td class="py-2 pr-3">
+              <span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-black
+                {% if row.status == 'posted' %}bg-emerald-100 text-emerald-800
+                {% elif row.status in ('queued', 'processing') %}bg-sky-100 text-sky-800
+                {% elif row.status == 'failed' %}bg-rose-100 text-rose-800
+                {% else %}bg-slate-200 text-slate-700{% endif %}">{{ row.status }}</span>
+            </td>
+            <td class="py-2 pr-3 text-xs">{{ row.content_type or '—' }}</td>
+            <td class="py-2 pr-3 text-xs text-slate-600">{{ row.enqueue_source or '—' }}</td>
+            <td class="py-2 pr-3 text-xs text-slate-600 whitespace-nowrap">{{ row.created_at or '—' }}</td>
+            <td class="py-2 pr-3 text-xs text-slate-600 whitespace-nowrap">{{ row.posted_at or '—' }}</td>
+            <td class="py-2 pr-3 text-xs text-slate-600 max-w-md">
+              {% if row.last_error %}<span class="text-rose-700">{{ row.last_error }}</span>
+              {% elif row.custom_message %}{{ row.custom_message[:220] }}{% if row.custom_message|length > 220 %}…{% endif %}
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="py-3 text-slate-500">Queue is empty.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="text-[11px] text-slate-500">
+    API: <code>/admin/api/social/preview</code> (JSON) and <code>/admin/api/social/recap.csv</code>. Both require an admin session.
+  </p>
+</div>
+
+<script src="{{ url_for('static', filename='admin-social.js') }}" defer></script>
+{% endblock %}

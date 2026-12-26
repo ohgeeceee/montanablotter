@@ -1,0 +1,313 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Newsroom Command Center | Montana Blotter Admin{% endblock %}
+
+{% block extra_head %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='admin-newsroom.css') }}">
+{% endblock %}
+
+{% block body_class %}admin-shell font-sans{% endblock %}
+
+{% block content_wrapper_class %}p-0{% endblock %}
+
+{% block admin_nav %}
+<aside class="nc-sidebar" id="nc-sidebar" aria-label="Admin navigation">
+  <div class="nc-nav-group">
+    <p class="nc-nav-title">Command</p>
+    <nav class="nc-nav" aria-label="Command center">
+      <a href="/admin/command-center" aria-current="page"><span class="nc-nav-icon">⌖</span> Command Center</a>
+      <a href="/admin/dashboard"><span class="nc-nav-icon">◫</span> Operations Summary</a>
+      <a href="/admin/operations/live"><span class="nc-nav-icon">◉</span> Live Ops</a>
+    </nav>
+  </div>
+
+  <div class="nc-nav-group">
+    <p class="nc-nav-title">Records</p>
+    <nav class="nc-nav" aria-label="Records">
+      <a href="/admin/operations/blotters"><span class="nc-nav-icon">≡</span> Blotters</a>
+      <a href="/admin/operations/ingestion"><span class="nc-nav-icon">↓</span> Ingestion</a>
+      <a href="/admin/operations/review"><span class="nc-nav-icon">✎</span> Review Queue</a>
+      <a href="/admin/operations/sources"><span class="nc-nav-icon">◻</span> Sources</a>
+      <a href="/admin/operations/warrants"><span class="nc-nav-icon">★</span> Warrants</a>
+    </nav>
+  </div>
+
+  <div class="nc-nav-group">
+    <p class="nc-nav-title">Triage &amp; publishing</p>
+    <nav class="nc-nav" aria-label="Triage and publishing">
+      <a href="/admin/support"><span class="nc-nav-icon">🎧</span> Support Triage</a>
+      <a href="/admin/content/social/poster"><span class="nc-nav-icon">📣</span> Social &amp; Meta</a>
+      <a href="/admin/system/site"><span class="nc-nav-icon">🏛</span> Site &amp; B2B</a>
+      <a href="/admin/system/health"><span class="nc-nav-icon">🩺</span> Health &amp; Backups</a>
+      <a href="/admin/system/audit"><span class="nc-nav-icon">📝</span> Audit Log</a>
+      <a href="/admin/system/users"><span class="nc-nav-icon">👤</span> Users</a>
+    </nav>
+  </div>
+
+  <div class="nc-sidebar-foot">
+    <div>{{ current_user.username if current_user.is_authenticated else 'Admin' }} · {{ current_user.role if current_user.is_authenticated else '—' }}</div>
+    <div style="margin-top:6px;"><a href="/">Open public site ↗</a> · <a href="/admin/logout">Logout</a></div>
+  </div>
+</aside>
+{% endblock %}
+
+{% block admin_breadcrumb %}{% endblock %}
+
+{% block content %}
+<div class="nc-shell">
+  <a class="nc-skip" href="#nc-main" style="position:absolute;left:-9999px;top:0;background:#fff;color:#000;padding:10px 14px;z-index:200;">Skip to content</a>
+
+  <header class="nc-topbar">
+    <button class="nc-icon-btn" id="nc-menu-btn" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="nc-sidebar">☰</button>
+    <a class="nc-brand" href="/admin/command-center">
+      <span class="nc-brand-mark">MB</span>
+      <span>
+        Montana Blotter
+        <span class="nc-brand-sub">Newsroom Operations</span>
+      </span>
+    </a>
+
+    <form class="nc-search" action="/blotter" method="get" role="search">
+      <input type="search" name="q" placeholder="Search records, counties, people…" aria-label="Search public records">
+      <button type="submit">Search</button>
+    </form>
+
+    <div class="nc-quick">
+      <a href="/admin/operations/upload"><span>Upload</span></a>
+      <a href="/admin/operations/ingestion"><span>Ingestion</span></a>
+      <a href="/admin/support"><span>Support</span></a>
+      <a href="/admin/system/health"><span>Health</span></a>
+    </div>
+
+    <div class="nc-status" title="Current health summary">
+      <span class="nc-pulse" aria-hidden="true"></span>
+      <span>Status <strong id="nc-status-text">Operational</strong></span>
+      <span id="nc-clock">--:--:--</span>
+    </div>
+
+    <a class="nc-logout" href="/admin/logout">Logout</a>
+  </header>
+
+  <div class="nc-backdrop" id="nc-backdrop"></div>
+
+  <div class="nc-layout">
+    <main class="nc-main" id="nc-main">
+      <div class="nc-head">
+        <div>
+          <h1>Newsroom Operations Command Center</h1>
+          <p>Live state across ingestion, support, publishing, and public-record coverage.</p>
+        </div>
+        <div class="nc-head-meta">
+          <span class="nc-live"><span class="nc-pulse" aria-hidden="true"></span> Live</span>
+          <span id="nc-last-updated">Updated {{ now[:16].replace('T', ' ') if now else '—' }} MT</span>
+          <button class="nc-icon-btn" id="nc-refresh" type="button">Refresh</button>
+        </div>
+      </div>
+
+      <section class="nc-kpis" aria-label="Key performance indicators">
+        <article class="nc-kpi is-blue">
+          <span>Total records</span>
+          <strong>{{ "{:,}".format(stats.total_records) }}</strong>
+          <small>All-time public archive</small>
+        </article>
+        <article class="nc-kpi is-green">
+          <span>Today's arrests/bookings</span>
+          <strong>{{ "{:,}".format(stats.today_arrests + stats.today_bookings) }}</strong>
+          <small>{{ stats.today_arrests }} arrests · {{ stats.today_bookings }} bookings · {{ stats.today_label }} MT</small>
+        </article>
+        <article class="nc-kpi is-purple">
+          <span>Active warrants</span>
+          <strong>{{ "{:,}".format(stats.active_warrants) }}</strong>
+          <small>Open active warrant records</small>
+        </article>
+        <article class="nc-kpi is-amber">
+          <span>Pending tickets</span>
+          <strong>{{ "{:,}".format(stats.pending_tickets) }}</strong>
+          <small>Awaiting admin review</small>
+        </article>
+        <article class="nc-kpi is-slate">
+          <span>Counties updated 24h</span>
+          <strong>{{ "{:,}".format(stats.counties_24h) }}</strong>
+          <small>of 56 Montana counties</small>
+        </article>
+      </section>
+
+      <div class="nc-grid">
+        <section class="nc-panel" aria-labelledby="nc-health-title">
+          <div class="nc-panel-head">
+            <h2 id="nc-health-title">System health</h2>
+            <a href="/admin/system/health">Health &amp; backups</a>
+          </div>
+          <div class="nc-health-list">
+            {% for row in health %}
+            <div class="nc-health">
+              <span class="nc-dot nc-dot--{{ row.tone }}" aria-hidden="true"></span>
+              <div>
+                <strong>{{ row.label }}</strong>
+                <p>{{ row.detail }}</p>
+              </div>
+              <span class="nc-badge nc-badge--{{ row.tone }}">
+                {% if row.tone == 'green' %}OK
+                {% elif row.tone == 'amber' %}Check
+                {% elif row.tone == 'red' %}Action
+                {% else %}Idle{% endif %}
+              </span>
+            </div>
+            {% else %}
+            <div class="nc-empty">Health data unavailable.</div>
+            {% endfor %}
+          </div>
+          <div class="nc-db">
+            <strong>SQLite / disk:</strong> {{ health[-1].detail if health else 'unavailable' }}
+          </div>
+        </section>
+
+        <section class="nc-panel" aria-labelledby="nc-activity-title">
+          <div class="nc-panel-head">
+            <h2 id="nc-activity-title">Recent activity</h2>
+            <a href="/admin/system/audit">Audit log</a>
+          </div>
+          <div class="nc-feed">
+            {% for item in activity %}
+            <div class="nc-feed-item nc-feed-item--{{ item.kind }}">
+              <span class="nc-feed-kind">{{ item.kind }}</span>
+              <div>
+                <strong>{{ item.title }}</strong>
+                <p>{{ item.meta }}</p>
+              </div>
+              <time datetime="{{ item.at }}">{{ item.at[:16].replace('T', ' ') if item.at else '—' }}</time>
+            </div>
+            {% else %}
+            <div class="nc-empty">No recent records, tickets, or errors.</div>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+
+      <section class="nc-modules" aria-label="Admin modules">
+        {% for module in modules %}
+        <a class="nc-module nc-module--{{ module.accent }}" href="{{ module.href }}">
+          <span>{{ module.label }}</span>
+          <strong>{{ module.meta }}</strong>
+          <small>Open →</small>
+        </a>
+        {% endfor %}
+      </section>
+    </main>
+  </div>
+
+  <div class="nc-toast" id="nc-toast" role="status" aria-live="polite"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var sidebar = document.getElementById('nc-sidebar');
+  var backdrop = document.getElementById('nc-backdrop');
+  var menuBtn = document.getElementById('nc-menu-btn');
+  var toast = document.getElementById('nc-toast');
+  var refreshBtn = document.getElementById('nc-refresh');
+  var clock = document.getElementById('nc-clock');
+  var statusText = document.getElementById('nc-status-text');
+  var lastUpdated = document.getElementById('nc-last-updated');
+
+  function showToast(message) {
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.add('is-visible');
+    window.clearTimeout(showToast._timer);
+    showToast._timer = window.setTimeout(function () {
+      toast.classList.remove('is-visible');
+    }, 3200);
+  }
+
+  function openSidebar() {
+    if (!sidebar || !backdrop) return;
+    sidebar.classList.add('is-open');
+    backdrop.classList.add('is-visible');
+    if (menuBtn) {
+      menuBtn.setAttribute('aria-expanded', 'true');
+      menuBtn.setAttribute('aria-label', 'Close navigation');
+    }
+  }
+
+  function closeSidebar() {
+    if (!sidebar || !backdrop) return;
+    sidebar.classList.remove('is-open');
+    backdrop.classList.remove('is-visible');
+    if (menuBtn) {
+      menuBtn.setAttribute('aria-expanded', 'false');
+      menuBtn.setAttribute('aria-label', 'Open navigation');
+    }
+  }
+
+  if (menuBtn) menuBtn.addEventListener('click', function () {
+    if (sidebar && sidebar.classList.contains('is-open')) closeSidebar();
+    else openSidebar();
+  });
+  if (backdrop) backdrop.addEventListener('click', closeSidebar);
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') closeSidebar();
+  });
+  if (sidebar) {
+    sidebar.addEventListener('click', function (event) {
+      if (event.target.closest('a') && window.matchMedia('(max-width: 1024px)').matches) closeSidebar();
+    });
+  }
+
+  function updateClock() {
+    if (!clock) return;
+    try {
+      clock.textContent = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Denver',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      }).format(new Date());
+    } catch (e) {
+      clock.textContent = new Date().toLocaleTimeString();
+    }
+  }
+  updateClock();
+  window.setInterval(updateClock, 1000);
+
+  if (statusText) {
+    var tones = document.querySelectorAll('.nc-dot--red');
+    var checks = document.querySelectorAll('.nc-dot--amber');
+    if (tones.length) statusText.textContent = 'Action needed';
+    else if (checks.length) statusText.textContent = 'Degraded';
+    else statusText.textContent = 'Operational';
+  }
+
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', function () {
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = 'Refreshing…';
+      fetch('/admin/api/command-center/dashboard', { headers: { 'Accept': 'application/json' }, cache: 'no-store' })
+        .then(function (response) {
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          return response.json();
+        })
+        .then(function (payload) {
+          if (lastUpdated) {
+            lastUpdated.textContent = 'Updated ' + new Date(payload.captured_at).toLocaleString('en-US', {
+              timeZone: 'America/Denver',
+              dateStyle: 'medium',
+              timeStyle: 'short'
+            }) + ' MT';
+          }
+          showToast('Command center data refreshed.');
+        })
+        .catch(function (error) {
+          showToast('Refresh failed: ' + (error && error.message ? error.message : 'unknown error'));
+        })
+        .finally(function () {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = 'Refresh';
+        });
+    });
+  }
+})();
+</script>
+{% endblock %}

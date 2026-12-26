@@ -61,6 +61,9 @@
     <details class="admin-nav-group" {% if admin_path.startswith('/admin/operations') %}open{% endif %}>
       <summary class="admin-nav-group-label">Operations <span class="admin-nav-group-chevron">⌄</span></summary>
       <div class="admin-nav-group-items">
+      <a href="/admin/command-center" class="admin-nav-link {% if admin_path == '/admin/command-center' %}active{% endif %}">
+        <span class="admin-nav-icon">⌖</span> Newsroom Command Center
+      </a>
       <a href="/admin/operations" class="admin-nav-link {% if admin_path == '/admin/operations' %}active{% endif %}">
         <span class="admin-nav-icon">⌂</span> Dashboard
       </a>
@@ -246,6 +249,18 @@
       </a>
       <a href="/admin/system/workspace" class="admin-nav-link {% if admin_path.startswith('/admin/system/workspace') %}active{% endif %}">
         <span class="admin-nav-icon">⌨</span> Workspace
+      </a>
+      <a href="/admin/system/site" class="admin-nav-link {% if admin_path.startswith('/admin/system/site') %}active{% endif %}">
+        <span class="admin-nav-icon">🏛</span> Site &amp; B2B
+      </a>
+      <a href="/admin/content/social/poster" class="admin-nav-link {% if admin_path.startswith('/admin/content/social') %}active{% endif %}">
+        <span class="admin-nav-icon">📣</span> Social &amp; Meta
+      </a>
+      <a href="/admin/support" class="admin-nav-link {% if admin_path.startswith('/admin/support') %}active{% endif %}">
+        <span class="admin-nav-icon">🎧</span> Support Triage
+      </a>
+      <a href="/admin/system/health" class="admin-nav-link {% if admin_path.startswith('/admin/system/health') %}active{% endif %}">
+        <span class="admin-nav-icon">🩺</span> Health &amp; Backups
       </a>
       {% if current_user.is_authenticated and current_user.role == 'super_admin' %}
       <div class="admin-nav-group-divider"></div>
