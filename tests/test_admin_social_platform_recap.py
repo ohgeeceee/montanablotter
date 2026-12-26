@@ -132,3 +132,53 @@ class AdminSocialPlatformRecapTests(unittest.TestCase):
         response = client.get("/admin/content/social/platform-recap.csv")
         self.assertEqual(response.status_code, 302)
         self.assertIn("/admin/login", response.headers.get("Location", ""))
+
+    def test_custom_queue_without_post_id_uses_valid_parent(self) -> None:
+        import facebook_publisher
+
+        previous_fb_db_path = facebook_publisher.DB_PATH
+        facebook_publisher.DB_PATH = self.db_path
+        try:
+            self._run_custom_queue_fk_test()
+        finally:
+            facebook_publisher.DB_PATH = previous_fb_db_path
+
+    def _run_custom_queue_fk_test(self) -> None:
+        from facebook_publisher import queue_post
+
+        conn = app_module.get_db()
+        cursor = conn.execute(
+            "INSERT INTO blotters (filename, county, upload_date, incident_count, status) VALUES (?, ?, ?, ?, ?)",
+            ("custom-queue-test.pdf", "Beaverhead", "2026-12-26", 1, "Published"),
+        )
+        blotter_id = int(cursor.lastrowid)
+        cursor = conn.execute("INSERT INTO posts (blotter_id) VALUES (?)", (blotter_id,))
+        post_id = int(cursor.lastrowid)
+        conn.commit()
+        conn.close()
+
+        result = queue_post(
+            content_type="custom",
+            custom_message="Custom queue FK regression test",
+            link_url="https://mtblotter.com/",
+        )
+        self.assertTrue(result.get("ok"), result)
+        queue_id = int(result["queue_id"])
+        try:
+            conn = sqlite3.connect(self.db_path)
+            row = conn.execute(
+                "SELECT post_id, status FROM facebook_post_queue WHERE id = ?",
+                (queue_id,),
+            ).fetchone()
+            self.assertIsNotNone(row)
+            self.assertEqual(row[0], post_id)
+            self.assertEqual(row[1], "queued")
+            conn.execute("DELETE FROM facebook_post_queue WHERE id = ?", (queue_id,))
+            conn.commit()
+            conn.close()
+        finally:
+            conn = sqlite3.connect(self.db_path)
+            conn.execute("DELETE FROM posts WHERE id = ?", (post_id,))
+            conn.execute("DELETE FROM blotters WHERE id = ?", (blotter_id,))
+            conn.commit()
+            conn.close()

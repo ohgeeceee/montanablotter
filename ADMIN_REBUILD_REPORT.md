@@ -106,7 +106,17 @@ Prior rebuild backup also exists at `/opt/montanablotter/backups/admin-rebuild-2
 - Public crime/incident pages remain metadata-only; no `details`, `officer`, `description`, or `raw_html` exposure was added.
 - `blotter.db` was backed up before the restart; integrity checks pass.
 
-## 7. Follow-ups / notes
+## 7. Live publish verification (2026-12-26)
+
+- Pre-publish database backup: `/opt/montanablotter/backups/blotter.db.pre-publish-20261226T203421Z`.
+- Published the current daily custom post through `/admin/content/social/poster` (Publish Now + confirmation).
+- Queue row `583` → `status=posted`, `posted_at=2026-12-26 20:37:17`, `facebook_post_id=965976219938431_122130014073285535`.
+- Facebook Graph API verification: HTTP 200, `created_time=2026-12-26T20:37:14+0000`, permalink present.
+- Recorded the publication in `facebook_page_actions` as a posted `admin_poster` action.
+- Fixed `facebook_publisher.queue_post` for custom posts: the queue schema requires a valid `posts.id` foreign key, so a custom post now links the latest post as an internal placeholder instead of inserting `0` and returning a 500. Added a regression test for the FK path.
+- Post-publish smoke: `/admin/content/social/poster` returns 302 after a successful publish, and the queue row is `posted`.
+
+## 8. Follow-ups / notes
 
 - The requested literal path `/opt/mtblotter/post_to_fb.py` does not exist on this host. The Facebook panel is implemented at `/opt/montanablotter/blueprints/admin/social.py` and `/admin/content/social/poster`; it has last-post status, today’s preview, dry-run, and Publish Now with a confirmation dialog.
 - `/admin` itself redirects to the dashboard/operations landing; direct admin pages return 200 for authenticated admins.

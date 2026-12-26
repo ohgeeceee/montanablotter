@@ -313,12 +313,19 @@ def queue_post(
 ) -> Dict[str, Any]:
     if content_type not in ("blotter", "blog", "custom"):
         content_type = "blotter"
-    if content_type == "custom" and not post_id:
-        post_id = 0
     owns_conn = conn is None
     if owns_conn:
         conn = _connect_db()
     assert conn is not None
+    if content_type == "custom" and not post_id:
+        # facebook_post_queue.post_id is NOT NULL and has a foreign key to posts.
+        # Custom posts do not use that id for content, but the schema requires a
+        # real parent id; link the latest post as an internal placeholder so the
+        # queue can be published without failing the FK constraint.
+        latest_post = conn.execute("SELECT id FROM posts ORDER BY id DESC LIMIT 1").fetchone()
+        if latest_post is None:
+            return {"ok": False, "error": "custom_requires_post"}
+        post_id = int(latest_post["id"])
 
     # Image attachments are supported for custom (and blotter) posts. Add the
     # column on first use so older databases keep working.
