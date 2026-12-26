@@ -77,6 +77,7 @@ def register_admin_blueprint(app):
     from blueprints.admin import donations  # noqa: F401
     from blueprints.admin import email_campaigns  # noqa: F401
     from blueprints.admin import ingestion  # noqa: F401
+    from blueprints.admin import records_manager  # noqa: F401
     from blueprints.admin import mission_control  # noqa: F401
     from blueprints.admin import operations # noqa: F401
     from blueprints.admin import mail_settings  # noqa: F401

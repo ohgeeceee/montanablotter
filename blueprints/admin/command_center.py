@@ -599,6 +599,7 @@ def _module_cards(conn: sqlite3.Connection) -> list[dict[str, object]]:
     except OSError:
         backups = 0
     return [
+        {"label": "Records", "href": "/admin/operations/records", "meta": "Quick-edit, bulk, export, delete", "accent": "blue"},
         {"label": "Blotters", "href": "/admin/operations/blotters", "meta": f"{blotters:,} source files", "accent": "blue"},
         {"label": "Ingestion", "href": "/admin/operations/ingestion", "meta": "Jobs, retries, source alerts", "accent": "amber"},
         {"label": "Support Triage", "href": "/admin/support", "meta": f"{pending_tickets:,} pending ticket{'s' if pending_tickets != 1 else ''}", "accent": "purple"},

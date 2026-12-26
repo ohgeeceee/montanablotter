@@ -31,6 +31,14 @@ Service: `mtblotter.service` (active)
 - `GET /admin/api/social/platform-recap.csv` — same platform CSV without attachment headers.
 - Poster page now includes an **IG / TikTok platform recap** table and CSV/API CSV links.
 
+### Records Manager
+- `GET /admin/operations/records` — filter by text, county, date range, incident type, normalization status, and blotter; paginated; summary counts; export CSV.
+- `POST /admin/operations/records/create` — manual record creation against an existing blotter, with audit log.
+- `GET/POST /admin/api/records/<id>` — quick-edit JSON API used by the modal; writes are CSRF-protected and audited.
+- `POST /admin/operations/records/bulk` — set normalization status or delete selected records with audit.
+- `POST /admin/operations/records/<id>/delete` — single-record delete with audit.
+- `GET /admin/operations/records/export.csv` — metadata-only CSV export with active filters.
+
 ### Existing / Part 2 modules verified
 - `/admin/support`, `/admin/support/<id>` — support triage tabs, detail, redact/remove, Discord resend, reply templates, audit.
 - `/admin/system/site` — banner/announcement/maintenance/SEO/B2B CRUD.
@@ -53,6 +61,8 @@ Service: `mtblotter.service` (active)
 - `tests/test_admin_command_center.py` — dashboard/API/auth/secret-leak tests.
 - `tests/test_admin_social_platform_recap.py` — platform recap page/CSV/auth tests.
 - `tests/test_admin_part2_modules.py` — Part 2 module tests.
+- `blueprints/admin/records_manager.py`, `templates/admin_records_manager.html`, `static/admin-records.css` — Records Manager CRUD/quick-edit/bulk/export.
+- `tests/test_admin_records_manager.py` — records manager page/API/bulk/export/XSS/CSRF/delete tests.
 
 ## 4. Backups and rollback
 
@@ -77,10 +87,11 @@ Prior rebuild backup also exists at `/opt/montanablotter/backups/admin-rebuild-2
 ## 5. Verification results
 
 - **Syntax:** `py_compile` on modified Python modules passed.
-- **Tests (Part 2 + Part 3):** `24 passed, 31 warnings in 9.34s`:
+- **Tests (Part 2 + Part 3 + Records Manager):** `32 passed, 37 warnings in 11.20s`:
   - `tests/test_admin_part2_modules.py`
   - `tests/test_admin_command_center.py`
   - `tests/test_admin_social_platform_recap.py`
+  - `tests/test_admin_records_manager.py`
 - **Command-center tests:** unauth page 302 to `/admin/login`; unauth API 401; authenticated page 200; JSON API 200; counts reflect seeded records/tickets; no forbidden secret markers.
 - **Social recap tests:** poster page includes platform recap; CSV returns `instagram,posted,1`, `instagram,shared,1`, `tiktok,failed,1`; unauth CSV 302.
 - **Production smoke after restart:**
@@ -92,6 +103,9 @@ Prior rebuild backup also exists at `/opt/montanablotter/backups/admin-rebuild-2
   - `/admin/content/social/poster` → 200 (39,204 bytes; includes IG/TikTok recap, dry-run, publish confirm)
   - `/admin/operations/ingestion` → 200 (78,368 bytes)
   - `/admin/system/site` → 200 (30,834 bytes)
+  - `/admin/operations/records` → 200 (180,983 bytes on the production DB)
+  - `/admin/operations/records/export.csv` → 200 (`text/csv`, 3,305,441 bytes on the production DB)
+  - `/admin/api/records/1` → 200 JSON
   - `/admin` → 302 (dashboard redirect, expected)
 - **Unauthenticated probes:** `/admin/command-center` 302 login; `/admin/api/command-center/dashboard` 401 JSON; `/admin/content/social/platform-recap.csv` 302 login.
 - **Database:** `PRAGMA integrity_check` = `ok`; `PRAGMA quick_check` = `ok`; records 33,767; support_tickets 11.

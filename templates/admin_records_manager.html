@@ -1,0 +1,576 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Records Manager | Montana Blotter Admin{% endblock %}
+
+{% block extra_head %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='admin-records.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto p-4 lg:p-6 record-manager">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between mb-5">
+    <div>
+      <p class="text-[11px] uppercase tracking-[0.18em] font-black text-slate-600">Public records</p>
+      <h1 class="text-3xl font-black text-slate-900 mt-2">Records Manager</h1>
+      <p class="text-sm text-slate-500 mt-2">
+        Quick-edit individual incident rows, bulk-normalize, export metadata, and delete with audit.
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="rm-btn rm-btn--primary" data-open-dialog="create-record-dialog">
+        + New record
+      </button>
+      <a href="{{ url_for('admin.admin_record_export') }}?{{ filter_query }}" class="rm-btn">Export CSV</a>
+    </div>
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="space-y-2 mb-4">
+        {% for category, message in messages %}
+          <div class="rounded-xl px-4 py-3 text-sm border {% if category == 'error' %}bg-rose-50 border-rose-200 text-rose-700{% elif category == 'warning' %}bg-amber-50 border-amber-200 text-amber-800{% else %}bg-emerald-50 border-emerald-200 text-emerald-700{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+    <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <p class="text-[10px] uppercase tracking-[0.14em] font-black text-slate-500">Filtered total</p>
+      <p class="text-2xl font-black text-slate-900 mt-1">{{ total or 0 }}</p>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <p class="text-[10px] uppercase tracking-[0.14em] font-black text-slate-500">Normalized</p>
+      <p class="text-2xl font-black text-emerald-700 mt-1">{{ summary.normalized or 0 if summary else 0 }}</p>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <p class="text-[10px] uppercase tracking-[0.14em] font-black text-slate-500">Partial</p>
+      <p class="text-2xl font-black text-amber-700 mt-1">{{ summary.partial or 0 if summary else 0 }}</p>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <p class="text-[10px] uppercase tracking-[0.14em] font-black text-slate-500">Unmapped</p>
+      <p class="text-2xl font-black text-slate-700 mt-1">{{ summary.unmapped or 0 if summary else 0 }}</p>
+    </div>
+  </div>
+
+  <form method="get" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm mb-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div>
+        <label class="block text-[10px] uppercase tracking-[0.12em] font-black text-slate-500 mb-1">Search</label>
+        <input type="text" name="q" value="{{ filters.q }}" placeholder="Incident, county, charge, CFS…" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </div>
+      <div>
+        <label class="block text-[10px] uppercase tracking-[0.12em] font-black text-slate-500 mb-1">County</label>
+        <select name="county" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          <option value="">All counties</option>
+          {% for county in options.counties %}
+            <option value="{{ county }}" {% if filters.county == county %}selected{% endif %}>{{ county }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] uppercase tracking-[0.12em] font-black text-slate-500 mb-1">Date from</label>
+        <input type="date" name="date_from" value="{{ filters.date_from }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </div>
+      <div>
+        <label class="block text-[10px] uppercase tracking-[0.12em] font-black text-slate-500 mb-1">Date to</label>
+        <input type="date" name="date_to" value="{{ filters.date_to }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </div>
+      <div>
+        <label class="block text-[10px] uppercase tracking-[0.12em] font-black text-slate-500 mb-1">Incident type</label>
+        <select name="incident_type" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          <option value="">All types</option>
+          {% for type in options.types %}
+            <option value="{{ type }}" {% if filters.incident_type == type %}selected{% endif %}>{{ type }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] uppercase tracking-[0.12em] font-black text-slate-500 mb-1">Normalization</label>
+        <select name="normalization_status" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          <option value="">All statuses</option>
+          {% for status in options.statuses %}
+            <option value="{{ status.value }}" {% if filters.normalization_status == status.value %}selected{% endif %}>{{ status.value }} ({{ status.count }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] uppercase tracking-[0.12em] font-black text-slate-500 mb-1">Blotter</label>
+        <select name="blotter_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          <option value="">All blotters</option>
+          {% for blotter in options.blotters %}
+            <option value="{{ blotter.id }}" {% if filters.blotter_id == blotter.id|string %}selected{% endif %}>#{{ blotter.id }} · {{ blotter.filename[:80] }}{% if blotter.county %} · {{ blotter.county }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] uppercase tracking-[0.12em] font-black text-slate-500 mb-1">Per page</label>
+        <select name="per_page" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          {% for size in [25, 50, 100, 200] %}
+            <option value="{{ size }}" {% if per_page == size %}selected{% endif %}>{{ size }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="flex flex-wrap gap-2 mt-3">
+      <button type="submit" class="rm-btn rm-btn--primary">Apply filters</button>
+      <a href="{{ url_for('admin.admin_records_manager') }}" class="rm-btn">Reset</a>
+    </div>
+  </form>
+
+  <form method="post" action="{{ url_for('admin.admin_record_bulk') }}" class="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm mb-3 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="ids" id="bulk-ids" value="">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-[10px] uppercase tracking-[0.12em] font-black text-slate-500">Bulk action</span>
+      <select name="status" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        <option value="normalized">Normalized</option>
+        <option value="partial">Partial</option>
+        <option value="unmapped">Unmapped</option>
+      </select>
+      <button type="submit" name="action" value="set_normalization" class="rm-btn">Apply status</button>
+      <button type="submit" name="action" value="delete" class="rm-btn rm-btn--danger" onclick="return confirm('Delete the selected records? This cannot be undone.');">Delete selected</button>
+    </div>
+    <span class="text-[11px] text-slate-500" id="bulk-selection">0 selected</span>
+  </form>
+
+  <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <div class="px-4 py-3 border-b border-slate-200 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      <div class="text-sm font-black text-slate-900">
+        Records
+        <span class="ml-2 text-xs font-semibold text-slate-500">
+          {% if total %}Showing {{ (page - 1) * per_page + 1 }}–{{ [page * per_page, total] | min }} of {{ total }}{% else %}No records match the current filters{% endif %}
+        </span>
+      </div>
+      <div class="text-[11px] text-slate-500">Page {{ page }} of {{ pages }} · {{ per_page }} per page</div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="rm-table">
+        <thead>
+          <tr>
+            <th class="w-10"><input type="checkbox" id="select-all" class="rm-select-all" aria-label="Select all visible records"></th>
+            <th>#</th>
+            <th>Date</th>
+            <th>County</th>
+            <th>Incident</th>
+            <th>Type</th>
+            <th>Normalization</th>
+            <th>Blotter</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td><input type="checkbox" class="rm-select-all record-check" name="ids" value="{{ row.id }}" aria-label="Select record {{ row.id }}"></td>
+            <td class="rm-muted font-mono text-[11px]">{{ row.id }}</td>
+            <td class="whitespace-nowrap">{{ row.date or '—' }}</td>
+            <td>{{ row.county or '—' }}</td>
+            <td>
+              <p class="rm-title">{{ row.incident or '—' }}</p>
+              <p class="rm-sub">
+                {% if row.cfs_number %}CFS {{ row.cfs_number }} · {% endif %}
+                {% if row.blotter_filename %}Blotter #{{ row.blotter_id }} · {{ row.blotter_filename[:70] }}{% else %}Blotter #{{ row.blotter_id }}{% endif %}
+              </p>
+            </td>
+            <td><span class="text-slate-700">{{ row.incident_type or '—' }}</span></td>
+            <td>
+              <span class="rm-badge rm-badge--{{ row.normalization_status or 'unmapped' }}">{{ row.normalization_status or 'unmapped' }}</span>
+            </td>
+            <td class="rm-muted max-w-[220px] truncate">{{ row.blotter_filename or '—' }}</td>
+            <td class="text-right whitespace-nowrap">
+              <button type="button" class="rm-btn" data-quick-edit="{{ row.id }}">Edit</button>
+              <form method="post" action="{{ url_for('admin.admin_record_delete', record_id=row.id) }}" class="inline" onsubmit="return confirm('Delete record #{{ row.id }}? This cannot be undone.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="rm-btn rm-btn--danger">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="9" class="px-5 py-10 text-center text-sm text-slate-500">No records matched the current filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if pages > 1 %}
+    <div class="px-4 py-3 border-t border-slate-200 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div class="text-[11px] text-slate-500">
+        {% if page > 1 %}<a class="rm-btn" href="{{ page_query }}&per_page={{ per_page }}&page={{ page - 1 }}">Previous</a>{% endif %}
+        <span>Page {{ page }} of {{ pages }}</span>
+        {% if page < pages %}<a class="rm-btn" href="{{ page_query }}&per_page={{ per_page }}&page={{ page + 1 }}">Next</a>{% endif %}
+      </div>
+      <div class="text-[11px] text-slate-500">Use Export CSV for the full filtered set.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<dialog id="quick-edit-dialog" class="rm-dialog">
+  <form id="quick-edit-form" class="m-0">
+    <div class="rm-dialog-head">
+      <div>
+        <h2 class="text-lg font-black text-slate-900">Quick-edit record</h2>
+        <p class="text-xs text-slate-500" id="quick-edit-subtitle">Loading…</p>
+      </div>
+      <button type="button" class="rm-btn" data-close-dialog="quick-edit-dialog">Close</button>
+    </div>
+    <div class="rm-dialog-body">
+      <div id="quick-edit-error" class="rm-error hidden mb-3"></div>
+      <div class="rm-grid">
+        <div class="rm-field">
+          <label for="qe-blotter_id">Source blotter</label>
+          <select id="qe-blotter_id" name="blotter_id" required></select>
+        </div>
+        <div class="rm-field">
+          <label for="qe-cfs_number">CFS number</label>
+          <input id="qe-cfs_number" name="cfs_number" maxlength="80">
+        </div>
+        <div class="rm-field">
+          <label for="qe-date">Incident date</label>
+          <input id="qe-date" name="date" maxlength="32" required>
+        </div>
+        <div class="rm-field">
+          <label for="qe-time">Time</label>
+          <input id="qe-time" name="time" maxlength="16" placeholder="HH:MM">
+        </div>
+        <div class="rm-field rm-field--full">
+          <label for="qe-incident">Incident</label>
+          <textarea id="qe-incident" name="incident" maxlength="500" required></textarea>
+        </div>
+        <div class="rm-field">
+          <label for="qe-incident_type">Incident type</label>
+          <input id="qe-incident_type" name="incident_type" maxlength="120">
+        </div>
+        <div class="rm-field">
+          <label for="qe-county">County</label>
+          <input id="qe-county" name="county" maxlength="120" required>
+        </div>
+        <div class="rm-field">
+          <label for="qe-location">Location</label>
+          <input id="qe-location" name="location" maxlength="500">
+        </div>
+        <div class="rm-field">
+          <label for="qe-charge_category">Charge category</label>
+          <input id="qe-charge_category" name="charge_category" maxlength="120">
+        </div>
+        <div class="rm-field">
+          <label for="qe-officer">Officer</label>
+          <input id="qe-officer" name="officer" maxlength="200">
+        </div>
+        <div class="rm-field">
+          <label for="qe-normalization_status">Normalization</label>
+          <select id="qe-normalization_status" name="normalization_status">
+            <option value="unmapped">Unmapped</option>
+            <option value="partial">Partial</option>
+            <option value="normalized">Normalized</option>
+          </select>
+        </div>
+        <div class="rm-field">
+          <label for="qe-date_parse_status">Date parse</label>
+          <select id="qe-date_parse_status" name="date_parse_status">
+            <option value="ok">OK</option>
+            <option value="partial">Partial</option>
+            <option value="failed">Failed</option>
+          </select>
+        </div>
+        <div class="rm-field">
+          <label for="qe-time_parse_status">Time parse</label>
+          <select id="qe-time_parse_status" name="time_parse_status">
+            <option value="ok">OK</option>
+            <option value="partial">Partial</option>
+            <option value="failed">Failed</option>
+          </select>
+        </div>
+        <div class="rm-field rm-field--full">
+          <label for="qe-normalization_notes">Normalization notes</label>
+          <textarea id="qe-normalization_notes" name="normalization_notes" maxlength="2000"></textarea>
+        </div>
+        <div class="rm-field rm-field--full">
+          <label for="qe-details">Details</label>
+          <textarea id="qe-details" name="details" maxlength="20000"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="rm-dialog-foot">
+      <button type="button" class="rm-btn" data-close-dialog="quick-edit-dialog">Cancel</button>
+      <button type="submit" id="quick-edit-save" class="rm-btn rm-btn--primary">Save changes</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="create-record-dialog" class="rm-dialog">
+  <form method="post" action="{{ url_for('admin.admin_record_create') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="rm-dialog-head">
+      <div>
+        <h2 class="text-lg font-black text-slate-900">New record</h2>
+        <p class="text-xs text-slate-500">Create a manual incident row against an existing blotter.</p>
+      </div>
+      <button type="button" class="rm-btn" data-close-dialog="create-record-dialog">Close</button>
+    </div>
+    <div class="rm-dialog-body">
+      <div class="rm-grid">
+        <div class="rm-field">
+          <label for="create-blotter_id">Source blotter</label>
+          <select id="create-blotter_id" name="blotter_id" required>
+            <option value="">Choose a blotter…</option>
+            {% for blotter in options.blotters %}
+              <option value="{{ blotter.id }}">#{{ blotter.id }} · {{ blotter.filename[:90] }}{% if blotter.county %} · {{ blotter.county }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="rm-field">
+          <label for="create-cfs_number">CFS number</label>
+          <input id="create-cfs_number" name="cfs_number" maxlength="80">
+        </div>
+        <div class="rm-field">
+          <label for="create-date">Incident date</label>
+          <input id="create-date" name="date" maxlength="32" required>
+        </div>
+        <div class="rm-field">
+          <label for="create-time">Time</label>
+          <input id="create-time" name="time" maxlength="16" placeholder="HH:MM">
+        </div>
+        <div class="rm-field rm-field--full">
+          <label for="create-incident">Incident</label>
+          <textarea id="create-incident" name="incident" maxlength="500" required></textarea>
+        </div>
+        <div class="rm-field">
+          <label for="create-incident_type">Incident type</label>
+          <input id="create-incident_type" name="incident_type" maxlength="120">
+        </div>
+        <div class="rm-field">
+          <label for="create-county">County</label>
+          <input id="create-county" name="county" maxlength="120" required>
+        </div>
+        <div class="rm-field">
+          <label for="create-location">Location</label>
+          <input id="create-location" name="location" maxlength="500">
+        </div>
+        <div class="rm-field">
+          <label for="create-charge_category">Charge category</label>
+          <input id="create-charge_category" name="charge_category" maxlength="120">
+        </div>
+        <div class="rm-field">
+          <label for="create-officer">Officer</label>
+          <input id="create-officer" name="officer" maxlength="200">
+        </div>
+        <div class="rm-field">
+          <label for="create-normalization_status">Normalization</label>
+          <select id="create-normalization_status" name="normalization_status">
+            <option value="unmapped">Unmapped</option>
+            <option value="partial">Partial</option>
+            <option value="normalized">Normalized</option>
+          </select>
+        </div>
+        <div class="rm-field">
+          <label for="create-date_parse_status">Date parse</label>
+          <select id="create-date_parse_status" name="date_parse_status">
+            <option value="ok">OK</option>
+            <option value="partial">Partial</option>
+            <option value="failed">Failed</option>
+          </select>
+        </div>
+        <div class="rm-field">
+          <label for="create-time_parse_status">Time parse</label>
+          <select id="create-time_parse_status" name="time_parse_status">
+            <option value="ok">OK</option>
+            <option value="partial">Partial</option>
+            <option value="failed">Failed</option>
+          </select>
+        </div>
+        <div class="rm-field rm-field--full">
+          <label for="create-normalization_notes">Normalization notes</label>
+          <textarea id="create-normalization_notes" name="normalization_notes" maxlength="2000"></textarea>
+        </div>
+        <div class="rm-field rm-field--full">
+          <label for="create-details">Details</label>
+          <textarea id="create-details" name="details" maxlength="20000"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="rm-dialog-foot">
+      <button type="button" class="rm-btn" data-close-dialog="create-record-dialog">Cancel</button>
+      <button type="submit" class="rm-btn rm-btn--primary">Create record</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="rm-toast" id="records-toast" role="status" aria-live="polite"></div>
+<script>window.__recordBlotters = {{ options.blotters|tojson }};</script>
+
+<script>
+(function () {
+  'use strict';
+  var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  var toast = document.getElementById('records-toast');
+  var quickDialog = document.getElementById('quick-edit-dialog');
+  var quickForm = document.getElementById('quick-edit-form');
+  var quickError = document.getElementById('quick-edit-error');
+  var quickSave = document.getElementById('quick-edit-save');
+  var quickSubtitle = document.getElementById('quick-edit-subtitle');
+  var createDialog = document.getElementById('create-record-dialog');
+  var blotterSelect = document.getElementById('qe-blotter_id');
+  var currentRecordId = null;
+
+  function showToast(message, isError) {
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.toggle('is-error', Boolean(isError));
+    toast.classList.add('is-visible');
+    window.clearTimeout(showToast._timer);
+    showToast._timer = window.setTimeout(function () { toast.classList.remove('is-visible'); }, 3600);
+  }
+
+  function closeDialog(dialog) {
+    if (dialog && typeof dialog.close === 'function') dialog.close();
+  }
+
+  document.querySelectorAll('[data-open-dialog]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var dialog = document.getElementById(button.getAttribute('data-open-dialog'));
+      if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
+    });
+  });
+
+  document.querySelectorAll('[data-close-dialog]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      closeDialog(document.getElementById(button.getAttribute('data-close-dialog')));
+    });
+  });
+
+  var selectAll = document.getElementById('select-all');
+  var checks = Array.prototype.slice.call(document.querySelectorAll('.record-check'));
+  var bulkSelection = document.getElementById('bulk-selection');
+
+  function updateSelection() {
+    var selected = checks.filter(function (box) { return box.checked; }).length;
+    if (bulkSelection) bulkSelection.textContent = selected + ' selected';
+    if (selectAll) selectAll.checked = checks.length > 0 && selected === checks.length;
+  }
+
+  var bulkForm = document.querySelector('form[action="/admin/operations/records/bulk"]');
+  var bulkIds = document.getElementById('bulk-ids');
+  if (bulkForm) {
+    bulkForm.addEventListener('submit', function () {
+      if (bulkIds) bulkIds.value = checks.filter(function (box) { return box.checked; }).map(function (box) { return box.value; }).join(',');
+    });
+  }
+
+  if (selectAll) selectAll.addEventListener('change', function () {
+    checks.forEach(function (box) { box.checked = selectAll.checked; });
+    updateSelection();
+  });
+  checks.forEach(function (box) { box.addEventListener('change', updateSelection); });
+  updateSelection();
+
+  function fillBlotters(records) {
+    if (!blotterSelect) return;
+    blotterSelect.innerHTML = '';
+    (records || []).forEach(function (blotter) {
+      var option = document.createElement('option');
+      option.value = String(blotter.id);
+      option.textContent = '#' + blotter.id + ' · ' + (blotter.filename || '') + (blotter.county ? ' · ' + blotter.county : '');
+      blotterSelect.appendChild(option);
+    });
+  }
+
+  document.querySelectorAll('[data-quick-edit]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var id = button.getAttribute('data-quick-edit');
+      currentRecordId = id;
+      quickError.classList.add('hidden');
+      quickError.textContent = '';
+      quickSubtitle.textContent = 'Loading…';
+      quickSave.disabled = true;
+      quickSave.textContent = 'Loading…';
+
+      fetch('/admin/api/records/' + encodeURIComponent(id), {
+        headers: { 'Accept': 'application/json' },
+        cache: 'no-store'
+      })
+      .then(function (response) { return response.json(); })
+      .then(function (payload) {
+        if (!payload.ok) throw new Error(payload.error || 'Could not load record');
+        var record = payload.record;
+        fillBlotters(window.__recordBlotters || []);
+        var map = {
+          'blotter_id': record.blotter_id,
+          'cfs_number': record.cfs_number,
+          'date': record.date,
+          'time': record.time,
+          'incident': record.incident,
+          'incident_type': record.incident_type,
+          'county': record.county,
+          'location': record.location,
+          'charge_category': record.charge_category,
+          'officer': record.officer,
+          'normalization_status': record.normalization_status,
+          'normalization_notes': record.normalization_notes,
+          'date_parse_status': record.date_parse_status,
+          'time_parse_status': record.time_parse_status,
+          'details': record.details
+        };
+        Object.keys(map).forEach(function (name) {
+          var field = quickForm.elements[name];
+          if (field) field.value = map[name] == null ? '' : map[name];
+        });
+        quickSubtitle.textContent = 'Record #' + record.id + ' · ' + (record.county || 'Unknown county');
+        if (quickDialog && typeof quickDialog.showModal === 'function') quickDialog.showModal();
+      })
+      .catch(function (error) {
+        quickSubtitle.textContent = 'Could not load record';
+        quickError.textContent = error.message || 'Could not load record.';
+        quickError.classList.remove('hidden');
+      })
+      .finally(function () {
+        quickSave.disabled = false;
+        quickSave.textContent = 'Save changes';
+      });
+    });
+  });
+
+  if (quickForm) {
+    quickForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (!currentRecordId) return;
+      var saveButton = document.getElementById('quick-edit-save');
+      saveButton.disabled = true;
+      saveButton.textContent = 'Saving…';
+      quickError.classList.add('hidden');
+
+      var payload = {};
+      new FormData(quickForm).forEach(function (value, key) { payload[key] = value; });
+
+      fetch('/admin/api/records/' + encodeURIComponent(currentRecordId), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrf,
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      })
+      .then(function (response) { return response.json().then(function (data) { return { ok: response.ok, data: data }; }); })
+      .then(function (result) {
+        if (!result.ok) throw new Error((result.data.errors && result.data.errors[0]) || result.data.error || 'Save failed.');
+        closeDialog(quickDialog);
+        showToast('Record #' + currentRecordId + ' updated.');
+        window.setTimeout(function () { window.location.reload(); }, 350);
+      })
+      .catch(function (error) {
+        quickError.textContent = error.message || 'Save failed.';
+        quickError.classList.remove('hidden');
+        saveButton.disabled = false;
+        saveButton.textContent = 'Save changes';
+      });
+    });
+  }
+})();
+</script>
+{% endblock %}
