@@ -76,6 +76,7 @@ later; verify on the server if unsure.*
 
 ## Recent production repairs
 
+- **Montana crime database (2026-12-26):** `/crime-database` live at commit `ab752e7e`, with source-separated blotter/MHP aggregates, county/monthly stats, safe incident APIs/CSV exports, data-quality checks, and nav/sitemap/OpenAPI links. `mtblotter.service` restarted; key routes return 200. Full suite: 1586 passed, 3 skipped, 10 pre-existing order-dependent failures; targeted suite 39 passed.
 - **Blog detail 500s (2026-11-28):** Production `blog_posts` lacks the optional
   `primary_category` column. The detail route now falls back to a null category,
   matching the index's older-schema behavior. The scoped patch is deployed in both
