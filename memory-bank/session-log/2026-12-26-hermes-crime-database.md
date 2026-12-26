@@ -24,10 +24,27 @@
 
 ## Verification
 
-- `tests/test_crime_database.py`: 9 passed.
-- Targeted suite (`test_crime_database`, wire products, public API, FBI CDE, homepage layout): 40 passed.
-- Full suite: 1587 passed, 3 skipped, 10 failed. The failures are the pre-existing/full-suite order-dependent set: `test_jail_roster_search` (7), `test_monitor_memory` (1, stale_hermes=1), `test_server_error_repair` (1). Those modules pass individually and are unrelated to the new blueprint.
+- `tests/test_crime_database.py`: 10 passed.
+- Targeted suite (`test_crime_database`, wire products, public API, FBI CDE, homepage layout): 41 passed.
+- Full suite: 1588 passed, 3 skipped, 10 failed. The failures are the pre-existing/full-suite order-dependent set: `test_jail_roster_search` (7), `test_monitor_memory` (1, stale_hermes=1), `test_server_error_repair` (1). Those modules pass individually and are unrelated to the new blueprint.
 - Production: commit `1754ec48` pushed, `mtblotter.service` restarted at 2026-12-26 00:49 UTC, `/crime-database`, `/crime-data`, `/crime-trends`, the API endpoints, and `/sitemap-static.xml` return 200.
+
+## Follow-up: Billings backfill + coverage matrix (same day)
+
+- Ran `billings.py --days-back 3650`: fetched 17,934 records, added 12,370 rows
+  (2025-12-26–2026-12-07; source newest 2026-12-15). Records total 33,654;
+  Yellowstone 17,023; `/crime-database` totals 39,578 across 56 counties.
+- Updated Billings fetcher to set/refresh agency attribution
+  (`Billings Police Department`, `billings_arcgis`, confidence 1.0) and uses
+  district-level public locations.
+- `/county-coverage` now computes and shows all-time blotter records, crash
+  incidents, jail bookings, and warrants per county; formatted counts and a
+  56-county coverage table.
+- Added `docs/data-coverage-2026-12-26.md`; documented Billings 17,934-feed
+  10-row post-2026-12-15 lag, CrimeMapping API failure, no Great Falls/Helena/
+  Kalispell feed, jail-roster ceiling, warrant/court-event gaps, and next actions.
+- Production at `8e093bbd`; targeted suite 41 passed; full suite 1588 passed,
+  3 skipped, 10 pre-existing order-dependent failures.
 
 ## Follow-up: population/rates (same day)
 
