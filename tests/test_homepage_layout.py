@@ -165,8 +165,12 @@ class HomepageLayoutTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('mb-blotter-item mb-blotter-item--link', html)
         self.assertNotIn("onclick=\"window.location.href='/post/", html)
+        self.assertIn('<h2 class="mb-lead-report__headline">', html)
         self.assertIn('href="/jail-bookings">', html)
         self.assertNotIn("onclick=\"window.location.href='/jail-bookings'\"", html)
+        sponsor_pos = html.find('mb-record-card__kicker">Sponsored')
+        if sponsor_pos != -1:
+            self.assertLess(html.find('class="mb-dark-cta"'), sponsor_pos)
 
     def test_homepage_hides_warrant_spotlight_without_access(self) -> None:
         client = app_module.app.test_client()
