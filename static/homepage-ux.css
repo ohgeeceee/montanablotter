@@ -385,7 +385,7 @@
   }
 
   .newsroom-body .mb-np-nav {
-    display: flex;
+    display: none;
     flex-wrap: nowrap;
     gap: 0;
     overflow-x: auto;

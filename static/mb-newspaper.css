@@ -1452,9 +1452,8 @@ article.mb-newspaper.mb-newspaper--dark-inset > .grid {
   .mb-np-user-menu { right: -8px; min-width: 180px; }
 }
 
-/* The desktop masthead is a three-column newspaper lockup. On a phone the
-   fixed account column plus the oversized title force the page to a 680px
-   layout viewport. Stack the title full-width and let the nav groups wrap.
+/* On a phone the bottom tab bar is the primary navigation, so replace
+   the wrapping masthead nav groups with a single scroll-free tab bar.
    Kept last so it overrides the base .mb-np-nav/.mb-np-masthead rules. */
 @media (max-width: 720px) {
   .mb-np-masthead {
@@ -1489,6 +1488,7 @@ article.mb-newspaper.mb-newspaper--dark-inset > .grid {
     display: none;
   }
   .mb-np-nav {
+    display: none;
     gap: 4px;
     font-size: 10px;
   }
