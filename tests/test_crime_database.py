@@ -132,7 +132,7 @@ class CrimeDatabaseTests(unittest.TestCase):
         self.assertEqual(counties.status_code, 200)
         self.assertIn("text/csv", counties.content_type)
         county_text = counties.get_data(as_text=True)
-        self.assertIn("county,records,crashes,total", county_text)
+        self.assertIn("county,records,crashes,total,population_2020,population_2024,records_per_100k,crashes_per_100k", county_text)
         self.assertIn("GALLATIN", county_text)
         self.assertNotIn("SECRET_RECORD_DETAILS", county_text)
 
@@ -160,3 +160,27 @@ class CrimeDatabaseTests(unittest.TestCase):
         client = app_module.app.test_client()
         body = client.get("/sitemap-static.xml").get_data(as_text=True)
         self.assertIn("/crime-database", body)
+
+    def test_county_alias_population_and_rates(self) -> None:
+        conn = sqlite3.connect(self.db_path)
+        try:
+            conn.execute(
+                "INSERT INTO crash_incidents "
+                "(external_id, source, title, description, incident_type, severity, status, county, lat, lon, occurred_at, raw_html) "
+                "VALUES ('TEST-CRASH-2', 'mhp_cad', 'Alias crash', NULL, 'crash', 'minor', 'historical', 'LEWIS & CLARK', 46.0, -112.0, '2026-12-04 09:00:00', NULL)"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        client = app_module.app.test_client()
+        payload = client.get("/api/crime-database/overview").get_json()
+        counties = {row["county"]: row for row in payload["counties"]}
+        self.assertIn("LEWIS AND CLARK", counties)
+        self.assertNotIn("LEWIS & CLARK", counties)
+        row = counties["LEWIS AND CLARK"]
+        self.assertGreaterEqual(row["crashes"], 1)
+        self.assertIsNotNone(row["population_2024"])
+        self.assertIsNotNone(row["crashes_per_100k"])
+        self.assertEqual(payload["totals"]["combined_counties"], len(payload["counties"]))
+        self.assertEqual(payload["totals"]["crash_counties"], 2)

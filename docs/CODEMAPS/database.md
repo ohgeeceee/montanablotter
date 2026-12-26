@@ -112,6 +112,9 @@ Additive migrations only. `init_database()` is intended for fresh installs; `mig
 - `/crime-database` — read-only curated view over `records` + `crash_incidents`,
   with safe metadata only and separate blotter/MHP source labels. See
   `docs/crime-database.md`.
+- `county_population` — 2020 base and 2024 estimate for each of Montana's 56
+  counties, seeded from `data/county_population_mt.csv` (Census CO-EST2024).
+  Used by `/crime-database` for crude per-100k rates.
 - `sex_offenders`, `sex_offender_snapshots`, `sex_offender_changes`, `sex_offender_alert_subscriptions`.
 - `fwp_violations` from `services/persons/fwp_violations_scraper.py`.
 - `agency_contacts`.

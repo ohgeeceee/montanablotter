@@ -11,6 +11,7 @@ from services.api.auth import ensure_api_auth_schema
 from services.admin.case_journeys import ensure_case_journey_schema, seed_case_journeys
 from services.court.tracker import ensure_court_tracker_schema
 from services.consumer.protection import ensure_consumer_source_schema
+from services.crime_database.population import ensure_county_population_schema
 from services.alerts.bail_bonds import ensure_bail_bonds_alert_schema
 from services.monetization.bondsman import ensure_bondsman_command_center_schema
 from services.agents.mission_control import ensure_agent_mission_control_schema
@@ -677,6 +678,7 @@ def init_database():
     ensure_civil_filing_schema(conn)
     seed_civil_filing_sources(conn)
     ensure_crash_incident_schema(conn)
+    ensure_county_population_schema(conn)
     ensure_sex_offender_schema(conn)
     ensure_advertise_sales_lead_schema(conn)
 
@@ -1701,6 +1703,7 @@ def migrate():
     ensure_consumer_source_schema(conn)
     ensure_civil_filing_schema(conn)
     ensure_crash_incident_schema(conn)
+    ensure_county_population_schema(conn)
     ensure_agency_contacts_schema(conn)
     ensure_civic_records_requests_schema(conn)
 

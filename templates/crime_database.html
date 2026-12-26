@@ -150,7 +150,7 @@
       <div class="table-wrap" style="max-height:460px">
         <table>
           <thead>
-            <tr><th>County</th><th class="num">Blotter records</th><th class="num">MHP crashes</th><th class="num">Total</th></tr>
+            <tr><th>County</th><th class="num">Blotter records</th><th class="num">MHP crashes</th><th class="num">Total</th><th class="num">Population 2024</th><th class="num">Records / 100k</th><th class="num">Crashes / 100k</th></tr>
           </thead>
           <tbody>
             {% for c in data.counties[:25] %}
@@ -159,6 +159,9 @@
               <td class="num">{{ "{:,}".format(c.records) }}</td>
               <td class="num">{{ "{:,}".format(c.crashes) }}</td>
               <td class="num"><strong>{{ "{:,}".format(c.total) }}</strong></td>
+              <td class="num">{{ "{:,}".format(c.population_2024) if c.population_2024 is not none else '—' }}</td>
+              <td class="num">{{ "%.1f"|format(c.records_per_100k) if c.records_per_100k is not none else '—' }}</td>
+              <td class="num">{{ "%.1f"|format(c.crashes_per_100k) if c.crashes_per_100k is not none else '—' }}</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -178,6 +181,39 @@
       </div>
     </section>
   </div>
+
+  <section class="card">
+    <h2>Crude rates per 100k</h2>
+    <p class="sub">
+      2024 Census population estimates. Records rates are only meaningful for the
+      five counties with active blotter feeds; for the other 51, a zero means no
+      blotter records were ingested, not that no incidents occurred. Crash rates
+      cover all 56 counties in the MHP snapshot. These are crude counts, not
+      age-adjusted crime rates.
+    </p>
+    <div class="table-wrap" style="max-height:560px">
+      <table>
+        <thead>
+          <tr>
+            <th>County</th><th class="num">Population 2024</th><th class="num">Records</th>
+            <th class="num">Records / 100k</th><th class="num">Crashes</th><th class="num">Crashes / 100k</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in data.counties %}
+          <tr>
+            <td>{{ c.county }}</td>
+            <td class="num">{{ "{:,}".format(c.population_2024) if c.population_2024 is not none else '—' }}</td>
+            <td class="num">{{ "{:,}".format(c.records) }}</td>
+            <td class="num">{{ "%.1f"|format(c.records_per_100k) if c.records_per_100k is not none else '—' }}</td>
+            <td class="num">{{ "{:,}".format(c.crashes) }}</td>
+            <td class="num">{{ "%.1f"|format(c.crashes_per_100k) if c.crashes_per_100k is not none else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
 
   <section class="card">
     <h2>Blotter charge categories</h2>

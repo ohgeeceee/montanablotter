@@ -14,6 +14,12 @@ from services.api.auth import require_api_key
 ANON_QUOTA = {"window_seconds": 86400, "max_requests": 1000}
 RECENT_LIMIT = 50
 
+_COUNTY_NORMALIZE_SQL = (
+    "CASE WHEN upper(trim(county)) = 'LEWIS & CLARK' "
+    "THEN 'LEWIS AND CLARK' "
+    "ELSE COALESCE(NULLIF(upper(trim(county)), ''), 'UNKNOWN') END"
+)
+
 
 def _connect() -> sqlite3.Connection:
     conn = get_db()
@@ -62,16 +68,32 @@ def _county_rows(conn: sqlite3.Connection, limit: int = 0) -> list[dict]:
         conn,
         f"""
         SELECT
-            COALESCE(NULLIF(upper(trim(county)), ''), 'UNKNOWN') AS county,
-            SUM(CASE WHEN source = 'records' THEN 1 ELSE 0 END) AS records,
-            SUM(CASE WHEN source = 'crashes' THEN 1 ELSE 0 END) AS crashes
+            c.county,
+            c.records,
+            c.crashes,
+            c.total,
+            p.population_2020,
+            p.population_2024,
+            CASE WHEN p.population_2024 > 0
+                 THEN ROUND(c.records * 100000.0 / p.population_2024, 1) END AS records_per_100k,
+            CASE WHEN p.population_2024 > 0
+                 THEN ROUND(c.crashes * 100000.0 / p.population_2024, 1) END AS crashes_per_100k
         FROM (
-            SELECT county, 'records' AS source FROM records
-            UNION ALL
-            SELECT county, 'crashes' AS source FROM crash_incidents
-        )
-        GROUP BY COALESCE(NULLIF(upper(trim(county)), ''), 'UNKNOWN')
-        ORDER BY (records + crashes) DESC, county
+            SELECT
+                {_COUNTY_NORMALIZE_SQL} AS county,
+                SUM(CASE WHEN source = 'records' THEN 1 ELSE 0 END) AS records,
+                SUM(CASE WHEN source = 'crashes' THEN 1 ELSE 0 END) AS crashes,
+                SUM(CASE WHEN source = 'records' THEN 1 ELSE 0 END)
+                + SUM(CASE WHEN source = 'crashes' THEN 1 ELSE 0 END) AS total
+            FROM (
+                SELECT county, 'records' AS source FROM records
+                UNION ALL
+                SELECT county, 'crashes' AS source FROM crash_incidents
+            )
+            GROUP BY {_COUNTY_NORMALIZE_SQL}
+        ) c
+        LEFT JOIN county_population p ON p.county = c.county
+        ORDER BY c.total DESC, c.county
         {limit_sql}
         """,
         params,
@@ -142,6 +164,7 @@ def _quality_rows(conn: sqlite3.Connection) -> list[dict]:
         "SELECT COUNT(*) FROM crash_incidents "
         "WHERE injuries IS NOT NULL OR fatalities IS NOT NULL",
     )
+    population_rows = _count(conn, "SELECT COUNT(*) FROM county_population")
     records_span = _rows(
         conn, "SELECT MIN(date) AS start, MAX(date) AS end FROM records"
     )
@@ -187,6 +210,12 @@ def _quality_rows(conn: sqlite3.Connection) -> list[dict]:
                     "Use the severity field and do not infer counts from it.",
         },
         {
+            "metric": "Counties with 2024 population data",
+            "value": f"{population_rows:,} of 56",
+            "note": "Census Bureau Vintage 2024 county estimates; used for crude per-100k rates. "
+                    "Rates are not age-adjusted and are not a homicide or crime-rate measure.",
+        },
+        {
             "metric": "Blotter date range",
             "value": f"{records_start or '—'} through {records_end or '—'}",
             "note": "Recent county ingestion only; this is not a statewide historical series.",
@@ -199,27 +228,19 @@ def _quality_rows(conn: sqlite3.Connection) -> list[dict]:
     ]
 
 
+def _distinct_county_count(conn: sqlite3.Connection, table: str) -> int:
+    return _count(
+        conn,
+        f"SELECT COUNT(DISTINCT {_COUNTY_NORMALIZE_SQL}) FROM {table}",
+    )
+
+
 def _overview(conn: sqlite3.Connection) -> dict:
     records_total = _count(conn, "SELECT COUNT(*) FROM records")
     crash_total = _count(conn, "SELECT COUNT(*) FROM crash_incidents")
-    record_county_rows = _rows(
-        conn,
-        "SELECT COUNT(DISTINCT COALESCE(NULLIF(upper(trim(county)), ''), 'UNKNOWN')) AS n "
-        "FROM records",
-    )
-    crash_county_rows = _rows(
-        conn,
-        "SELECT COUNT(DISTINCT COALESCE(NULLIF(upper(trim(county)), ''), 'UNKNOWN')) AS n "
-        "FROM crash_incidents",
-    )
-    combined_county_rows = _rows(
-        conn,
-        "SELECT COUNT(*) AS n FROM ("
-        "  SELECT COALESCE(NULLIF(upper(trim(county)), ''), 'UNKNOWN') AS county FROM records "
-        "  UNION "
-        "  SELECT COALESCE(NULLIF(upper(trim(county)), ''), 'UNKNOWN') FROM crash_incidents"
-        ")",
-    )
+    record_counties = _distinct_county_count(conn, "records")
+    crash_counties = _distinct_county_count(conn, "crash_incidents")
+    county_rows = _county_rows(conn)
     record_span = _rows(conn, "SELECT MIN(date) AS start, MAX(date) AS end FROM records")
     crash_span = _rows(
         conn, "SELECT MIN(occurred_at) AS start, MAX(occurred_at) AS end FROM crash_incidents"
@@ -237,8 +258,6 @@ def _overview(conn: sqlite3.Connection) -> dict:
         "SELECT COALESCE(NULLIF(trim(charge_category), ''), 'unclassified') AS category, "
         "COUNT(*) AS n FROM records GROUP BY category ORDER BY n DESC",
     )
-    county_rows = _county_rows(conn)
-
     monthly = _monthly_rows(conn)
     quality = _quality_rows(conn)
 
@@ -247,7 +266,7 @@ def _overview(conn: sqlite3.Connection) -> dict:
             "key": "blotter_records",
             "label": "Blotter records",
             "source": "County blotter PDFs and calls-for-service feeds",
-            "counties": int(record_county_rows[0]["n"] or 0),
+            "counties": record_counties,
             "date_from": record_span["start"],
             "date_to": record_span["end"],
             "rows": records_total,
@@ -259,7 +278,7 @@ def _overview(conn: sqlite3.Connection) -> dict:
             "key": "crash_incidents",
             "label": "MHP crash incidents",
             "source": "Montana Highway Patrol CAD",
-            "counties": int(crash_county_rows[0]["n"] or 0),
+            "counties": crash_counties,
             "date_from": crash_span["start"],
             "date_to": crash_span["end"],
             "rows": crash_total,
@@ -297,9 +316,9 @@ def _overview(conn: sqlite3.Connection) -> dict:
             "records": records_total,
             "crashes": crash_total,
             "combined_rows": records_total + crash_total,
-            "combined_counties": int(combined_county_rows[0]["n"] or 0),
-            "record_counties": int(record_county_rows[0]["n"] or 0),
-            "crash_counties": int(crash_county_rows[0]["n"] or 0),
+            "combined_counties": len(county_rows),
+            "record_counties": record_counties,
+            "crash_counties": crash_counties,
         },
         "datasets": datasets,
         "monthly": monthly,
@@ -323,14 +342,15 @@ def _incident_rows(conn: sqlite3.Connection, source: str, limit: int, offset: in
     where = ""
     params: list[Any] = []
     if county:
-        where = " WHERE upper(trim(county)) = ?"
+        where = f" WHERE {_COUNTY_NORMALIZE_SQL} = ?"
         params.append(county.upper())
 
     if source == "records":
         total = _count(conn, "SELECT COUNT(*) FROM records" + where, params)
         rows = _rows(
             conn,
-            "SELECT date, time, county, incident_type, agency_name "
+            "SELECT date, time, "
+            f"{_COUNTY_NORMALIZE_SQL} AS county, incident_type, agency_name "
             "FROM records" + where +
             " ORDER BY date DESC, time DESC, id DESC LIMIT ? OFFSET ?",
             [*params, limit, offset],
@@ -339,7 +359,8 @@ def _incident_rows(conn: sqlite3.Connection, source: str, limit: int, offset: in
         total = _count(conn, "SELECT COUNT(*) FROM crash_incidents" + where, params)
         rows = _rows(
             conn,
-            "SELECT occurred_at, county, incident_type, severity, "
+            "SELECT occurred_at, "
+            f"{_COUNTY_NORMALIZE_SQL} AS county, incident_type, severity, "
             "highway, mile_marker, nearest_city "
             "FROM crash_incidents" + where +
             " ORDER BY occurred_at DESC LIMIT ? OFFSET ?",
@@ -448,9 +469,17 @@ def register_crime_database_blueprint(app, get_db=get_db):
                     ])
                 filename = "montana-crime-incidents.csv"
             else:
-                writer.writerow(["county", "records", "crashes", "total"])
+                writer.writerow([
+                    "county", "records", "crashes", "total",
+                    "population_2020", "population_2024",
+                    "records_per_100k", "crashes_per_100k",
+                ])
                 for row in _county_rows(conn):
-                    writer.writerow([row["county"], row["records"], row["crashes"], row["total"]])
+                    writer.writerow([
+                        row["county"], row["records"], row["crashes"], row["total"],
+                        row.get("population_2020"), row.get("population_2024"),
+                        row.get("records_per_100k"), row.get("crashes_per_100k"),
+                    ])
                 filename = "montana-crime-counties.csv"
         finally:
             conn.close()

@@ -39,12 +39,13 @@ All endpoints are anonymous with a per-IP daily quota (1,000 requests by default
   county rows, severity counts, charge categories, quality checks, and recent
   safe records/crashes.
 - `GET /api/crime-database/counties` — county rows with `records`, `crashes`,
-  and `total`.
+  `total`, `population_2020`, `population_2024`, `records_per_100k`, and
+  `crashes_per_100k`.
 - `GET /api/crime-database/monthly` — `month`, `records`, `crashes`.
 - `GET /api/crime-database/incidents?source=records|crashes&county=...&limit=...&offset=...`
   — paginated safe metadata; `limit` is capped at 200.
 - `GET /api/crime-database/export.csv?format=counties|monthly|incidents`
-  — CSV attachment.
+  — CSV attachment. The county CSV includes population and per-100k columns.
 
 Example:
 
@@ -66,6 +67,19 @@ The page reports:
 The MHP feed uses `severity` as its injury/fatality signal. Do not infer counts
 from severity. A zero in a county-year or a missing county is not evidence of
 zero crime; it can mean no reporting or a feed gap.
+
+## Population and crude rates
+
+`county_population` holds 2020 base and 2024 estimate populations for all 56
+Montana counties, seeded from `data/county_population_mt.csv` (Census
+CO-EST2024). `/crime-database` and the county API use these for crude
+records-per-100k and crashes-per-100k values.
+
+The rates are descriptive, not age-adjusted crime rates. Records rates are
+only meaningful for the five counties with active blotter feeds; for the other
+51, zero records means no ingestion, not zero incidents. Crash rates cover the
+56 counties in the MHP CAD snapshot. The `LEWIS & CLARK` source spelling is
+normalized to `LEWIS AND CLARK` in aggregates and API responses.
 
 ## Historical MTIBRS
 
