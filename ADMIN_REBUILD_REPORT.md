@@ -1,0 +1,113 @@
+# mtblotter.com Admin Panel Rebuild — Report
+
+Date: 2026-12-26  
+Scope: Parts 1–3 (Command Center, core admin modules, social/system/security/delivery)  
+App: `/opt/montanablotter` (Flask + SQLite + Gunicorn behind nginx)  
+Service: `mtblotter.service` (active)
+
+## 1. Architecture
+
+- **Application:** Flask app in `/opt/montanablotter/app.py`, admin blueprint package in `blueprints/admin/`.
+- **Database:** `/opt/montanablotter/blotter.db` (SQLite, WAL-compatible; admin backup uses SQLite online backup).
+- **Admin shell:** dark Newsroom Operations Command Center at `/admin/command-center`, with collapsible mobile sidebar, topbar search/quick actions/status/logout, KPI cards, health panel, activity feed, module launchers, refresh action, toasts, and Denver time.
+- **Core modules:** support triage, social/Meta poster, site controls/B2B, system health/backups/audit, ingestion/blotters.
+- **Public site:** unchanged data surfaces; site banners, maintenance window, and settings are rendered through `public_page_base.html` / `site_controls.py`.
+- **Security model:** existing admin auth/session plus a global `/admin` access hook; `/admin/api/*` returns JSON `401` for anonymous requests while page routes redirect to login. CSRF tokens are enforced on admin POSTs; new SQL is parameterized; Jinja autoescapes output. No `.env` secrets or raw Meta tokens are rendered.
+
+## 2. New / changed routes
+
+### Newsroom Command Center
+- `GET /admin/command-center` — dark dashboard with:
+  - total records, today’s Denver arrests/bookings, active warrants, pending tickets, counties updated in 24h;
+  - health rows for county scrapers, mail triage, Discord/support triage, Facebook poster, and SQLite/disk;
+  - recent records/tickets/errors feed;
+  - module launchers for Blotters, Ingestion, Support Triage, Social & Meta, Site & B2B, Health & Backups, Audit Log, Users;
+  - Denver clock, refresh button, mobile sidebar drawer, toasts, and loading state.
+- `GET /admin/api/command-center/dashboard` — JSON stats/health/feed for authenticated admin clients.
+
+### Social / Meta
+- `GET /admin/content/social/poster` — existing Facebook poster panel with last post/status, today’s preview, dry-run, and Publish Now with confirmation modal.
+- `GET /admin/content/social/platform-recap.csv` — new platform CSV: `platform,status,count` for `social_posts_log` and `social_share_log` for the current America/Denver day.
+- `GET /admin/api/social/platform-recap.csv` — same platform CSV without attachment headers.
+- Poster page now includes an **IG / TikTok platform recap** table and CSV/API CSV links.
+
+### Existing / Part 2 modules verified
+- `/admin/support`, `/admin/support/<id>` — support triage tabs, detail, redact/remove, Discord resend, reply templates, audit.
+- `/admin/system/site` — banner/announcement/maintenance/SEO/B2B CRUD.
+- `/admin/system/health` — logs, readable crontab, backups/audit, SQLite/disk status.
+- `/admin/operations/ingestion`, `/admin/operations/blotters`, `/admin/operations/warrants`, `/admin/system/users`, `/admin/system/audit` — existing admin surfaces.
+
+## 3. Modified / added files
+
+- `app.py` — anonymous API 401 handling, maintenance-mode guard, public banner/settings context.
+- `blueprints/admin/__init__.py` — registers site controls, social, support, and ops health; initializes public settings context.
+- `blueprints/admin/command_center.py` — command-center dashboard/API data helpers (counts, Denver-day bounds, health, activity, module cards).
+- `blueprints/admin/social.py` — platform recap helper and platform CSV routes; `Response` import.
+- `blueprints/admin/support.py`, `site_controls.py`, `ops_health.py` — Part 2 modules.
+- `templates/admin_newsroom.html`, `static/admin-newsroom.css` — new command-center shell and styling.
+- `templates/admin_social_poster.html` — IG/TikTok platform recap section and CSV/API links.
+- `templates/admin_base.html` — command-center entry in the Operations navigation.
+- `templates/public_page_base.html` — site banner injection.
+- `templates/admin_health.html`, `admin_site.html`, `admin_support.html`, `admin_support_detail.html`, `maintenance.html` — Part 2 admin pages.
+- `static/admin-site.js`, `static/admin-social.js` — Part 2 page behavior.
+- `tests/test_admin_command_center.py` — dashboard/API/auth/secret-leak tests.
+- `tests/test_admin_social_platform_recap.py` — platform recap page/CSV/auth tests.
+- `tests/test_admin_part2_modules.py` — Part 2 module tests.
+
+## 4. Backups and rollback
+
+Created before this deploy:
+
+- `/opt/montanablotter/backups/blotter.db.pre-command-center-20261226T192305Z` (354 MB SQLite snapshot)
+- `/opt/montanablotter/backups/code-pre-command-center-20261226T192305Z.tar.gz` (13 MB app/code snapshot)
+
+Rollback (stop service first; restore DB and code):
+
+```bash
+cd /opt/montanablotter
+sudo -n systemctl stop mtblotter
+cp backups/blotter.db.pre-command-center-20261226T192305Z blotter.db
+rm -f blotter.db-wal blotter.db-shm
+tar -xzf backups/code-pre-command-center-20261226T192305Z.tar.gz -C /opt/montanablotter
+sudo -n systemctl start mtblotter
+```
+
+Prior rebuild backup also exists at `/opt/montanablotter/backups/admin-rebuild-20261226T191342Z/`.
+
+## 5. Verification results
+
+- **Syntax:** `py_compile` on modified Python modules passed.
+- **Tests (Part 2 + Part 3):** `24 passed, 31 warnings in 9.34s`:
+  - `tests/test_admin_part2_modules.py`
+  - `tests/test_admin_command_center.py`
+  - `tests/test_admin_social_platform_recap.py`
+- **Command-center tests:** unauth page 302 to `/admin/login`; unauth API 401; authenticated page 200; JSON API 200; counts reflect seeded records/tickets; no forbidden secret markers.
+- **Social recap tests:** poster page includes platform recap; CSV returns `instagram,posted,1`, `instagram,shared,1`, `tiktok,failed,1`; unauth CSV 302.
+- **Production smoke after restart:**
+  - `/` → 200 (68,285 bytes)
+  - `/crime-trends` → 200 (15,394 bytes)
+  - `/admin/command-center` (authenticated production session) → 200 (22,960 bytes; total records 33,767)
+  - `/admin/system/health` → 200 (142,849 bytes)
+  - `/admin/support` → 200 (17,892 bytes)
+  - `/admin/content/social/poster` → 200 (39,204 bytes; includes IG/TikTok recap, dry-run, publish confirm)
+  - `/admin/operations/ingestion` → 200 (78,368 bytes)
+  - `/admin/system/site` → 200 (30,834 bytes)
+  - `/admin` → 302 (dashboard redirect, expected)
+- **Unauthenticated probes:** `/admin/command-center` 302 login; `/admin/api/command-center/dashboard` 401 JSON; `/admin/content/social/platform-recap.csv` 302 login.
+- **Database:** `PRAGMA integrity_check` = `ok`; `PRAGMA quick_check` = `ok`; records 33,767; support_tickets 11.
+- **Crons/scripts:** `crontab -l` intact with 303 entries; scraper job (`20 */6 * * *`), DB backup (`0 3 * * *`), and support IMAP polling (`7-59/5 * * * *`) present. `poll_support_imap.py`, `notify_support_discord.py`, `fetch_mail.py`, `scripts/ops/backup_db.sh` present.
+- **Service:** `mtblotter.service` and `nginx.service` active after clean restart.
+
+## 6. Security / data notes
+
+- New code uses `?` placeholders for all SQLite parameters; no string-built SQL in new routes.
+- Admin pages redirect anonymous users to login; `/admin/api/*` returns `401 JSON`.
+- Meta token is exposed only as a masked suffix (`…last4`) by the existing `meta_public` helper; raw tokens/secrets are not rendered. Tests assert no secret markers on the command center.
+- Public crime/incident pages remain metadata-only; no `details`, `officer`, `description`, or `raw_html` exposure was added.
+- `blotter.db` was backed up before the restart; integrity checks pass.
+
+## 7. Follow-ups / notes
+
+- The requested literal path `/opt/mtblotter/post_to_fb.py` does not exist on this host. The Facebook panel is implemented at `/opt/montanablotter/blueprints/admin/social.py` and `/admin/content/social/poster`; it has last-post status, today’s preview, dry-run, and Publish Now with a confirmation dialog.
+- `/admin` itself redirects to the dashboard/operations landing; direct admin pages return 200 for authenticated admins.
+- Consider adding a dedicated CI check that fails if `/admin/api/*` ever returns a redirect instead of 401, and a smoke test for the platform CSV when `social_posts_log`/`social_share_log` are empty.
