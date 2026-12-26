@@ -99,11 +99,11 @@
                 <td>
                     <span class="public-pill public-pill--{{ row.status }}">{{ row.status|replace('_',' ')|title }}</span>
                 </td>
-                <td class="text-right font-mono text-sm tabular-nums">{{ row.blotters_30d }}</td>
-                <td class="text-right font-mono text-sm tabular-nums">{{ row.blotter_records or 0 }}</td>
-                <td class="text-right font-mono text-sm tabular-nums">{{ row.crash_incidents or 0 }}</td>
-                <td class="text-right font-mono text-sm tabular-nums">{{ row.jail_bookings or 0 }}</td>
-                <td class="text-right font-mono text-sm tabular-nums">{{ row.warrants or 0 }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ "{:,}".format(row.blotters_30d) }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ "{:,}".format(row.blotter_records or 0) }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ "{:,}".format(row.crash_incidents or 0) }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ "{:,}".format(row.jail_bookings or 0) }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ "{:,}".format(row.warrants or 0) }}</td>
                 <td class="text-sm text-slate-600">
                     {% if row.fetcher_module %}<span class="text-slate-900 font-medium">{{ row.fetcher_module }}</span>{% endif %}
                     {% if row.source_types %}<span class="text-slate-500"> · {{ row.source_types }}</span>{% endif %}
