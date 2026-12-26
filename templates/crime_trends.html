@@ -217,9 +217,9 @@ function renderSelected(selected) {
   }
 
   const canvas = document.getElementById("trendChart");
+  const wrap = canvas.parentNode;
   if (state.chart) { state.chart.destroy(); state.chart = null; }
   if (!selected) {
-    const wrap = canvas.parentNode;
     wrap.innerHTML = '<div class="empty">Choose a county to see its trend.</div>';
     return;
   }
