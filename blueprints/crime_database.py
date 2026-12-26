@@ -70,7 +70,7 @@ def _county_rows(conn: sqlite3.Connection, limit: int = 0) -> list[dict]:
             UNION ALL
             SELECT county, 'crashes' AS source FROM crash_incidents
         )
-        GROUP BY county
+        GROUP BY COALESCE(NULLIF(upper(trim(county)), ''), 'UNKNOWN')
         ORDER BY (records + crashes) DESC, county
         {limit_sql}
         """,

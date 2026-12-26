@@ -74,6 +74,7 @@ class CrimeDatabaseTests(unittest.TestCase):
         self.assertEqual(payload["totals"]["combined_rows"], 3)
         self.assertEqual(payload["datasets"][0]["rows"], 2)
         self.assertEqual(payload["datasets"][1]["rows"], 1)
+        self.assertEqual(payload["totals"]["combined_counties"], len(payload["counties"]))
         self.assertGreaterEqual(payload["totals"]["combined_counties"], 2)
         self.assertIn("unclassified", {row["category"] for row in payload["categories"]})
 
