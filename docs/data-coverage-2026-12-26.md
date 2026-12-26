@@ -81,12 +81,34 @@ MHP crash incidents, jail bookings, and warrants, alongside the existing active
 / partial / configured / not-covered status. It is built from the live database
 and is safe for anonymous visitors.
 
+## Agency records requests filed 2026-12-26
+
+A pilot request for public call-for-service / dispatch metadata covering
+2026-01-01 through 2026-12-15 was prepared for the three largest coverage gaps.
+
+- **Helena Police Department** — emailed `SSD@helenamt.gov` on 2026-12-26.
+  Requests CFS reports with redactions, structured export if available, and a
+  cost/volume estimate if not. Follow-up due 2027-01-09 (3–6 week batch window).
+- **City of Kalispell** — emailed `cityclerk@kalispell.com` on 2026-12-26.
+  Asks for public police-generated administrative/CFS records and notes the
+  city's stated limitation that arrest records cannot be requested through the
+  normal form. Follow-up due 2027-01-09; formal NextRequest submission may still
+  be required.
+- **Great Falls** — the JustFOIA portal requires requester credentials, so the
+  request is staged in `docs/foia-2026-12-26/great-falls-cfs-request.md` for
+  submission through the City's portal or City Attorney document form. It asks
+  only for the public CFS command/dispatch log, not full case reports.
+
+The request set and status are in `docs/foia-2026-12-26/tracking.csv`.
+
 ## Recommended next actions
 
 1. **Add a daily Billings catch-up job** (`--days-back 14`) and monitor the
    2026-12-15 feed lag. This is the highest-value reliability fix.
-2. **Send records/FOIA requests** to Great Falls, Helena, and Kalispell for
-   machine-readable or PDF incident reports; do not build scrapers for dead URLs.
+2. **Follow up on the filed Helena/Kalispell requests** and submit the staged
+   Great Falls request through JustFOIA/City Attorney form. If records arrive,
+   ingest them through the existing blotter/county pipeline and update
+   `docs/data-coverage-2026-12-26.md` with delivery dates and counts.
 3. **Expand jail roster delivery** through the existing outreach/FOIA path for
    the 22 switched-off counties, prioritizing the 20 reachable-but-empty sites.
 4. **Fix the court event portal** or add a filing-only court index; filings are
