@@ -76,6 +76,7 @@ later; verify on the server if unsure.*
 
 ## Recent production repairs
 
+- **Agency records requests (2026-12-26):** Helena and Kalispell CFS requests emailed; Great Falls staged for JustFOIA/City Attorney submission (portal login required). Follow-up due 2027-01-09; see `docs/foia-2026-12-26/tracking.csv`.
 - **Billings history + coverage matrix (2026-12-26):** backfilled 12,370 Billings NIBRS rows (17,023 Yellowstone; records total 33,654; `/crime-database` 39,578 rows); `/county-coverage` now shows all-time blotter/crash/jail/warrant counts per county; `docs/data-coverage-2026-12-26.md` records the research and gaps. Production at `8e093bbd`.
 - **Montana crime database (2026-12-26):** `/crime-database` live at commit `1754ec48`, with source-separated blotter/MHP aggregates, county/monthly stats, 2024 population-based per-100k rates, safe incident APIs/CSV exports, data-quality checks, and nav/sitemap/OpenAPI links. `mtblotter.service` restarted; key routes return 200. Full suite: 1587 passed, 3 skipped, 10 pre-existing order-dependent failures; targeted suite 40 passed.
 - **Blog detail 500s (2026-11-28):** Production `blog_posts` lacks the optional

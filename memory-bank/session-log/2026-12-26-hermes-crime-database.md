@@ -29,6 +29,17 @@
 - Full suite: 1588 passed, 3 skipped, 10 failed. The failures are the pre-existing/full-suite order-dependent set: `test_jail_roster_search` (7), `test_monitor_memory` (1, stale_hermes=1), `test_server_error_repair` (1). Those modules pass individually and are unrelated to the new blueprint.
 - Production: commit `1754ec48` pushed, `mtblotter.service` restarted at 2026-12-26 00:49 UTC, `/crime-database`, `/crime-data`, `/crime-trends`, the API endpoints, and `/sitemap-static.xml` return 200.
 
+## Follow-up: agency records requests (same day)
+
+- Prepared and filed public call-for-service / dispatch metadata requests for
+  2026-01-01–2026-12-15. Helena emailed `SSD@helenamt.gov`; Kalispell emailed
+  `cityclerk@kalispell.com`; Great Falls staged because JustFOIA requires
+  requester credentials. Tracking is in `docs/foia-2026-12-26/tracking.csv`,
+  follow-up due 2027-01-09.
+- Great Falls request deliberately asks only for the public CFS command/dispatch
+  log, not full case reports; Helena/Kalispell requests ask for structured
+  exports or a sample plus cost/volume estimates.
+
 ## Follow-up: Billings backfill + coverage matrix (same day)
 
 - Ran `billings.py --days-back 3650`: fetched 17,934 records, added 12,370 rows
