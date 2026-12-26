@@ -27,7 +27,7 @@
 - `tests/test_crime_database.py`: 8 passed.
 - Targeted suite (`test_crime_database`, wire products, public API, FBI CDE, homepage layout): 39 passed.
 - Full suite: 1586 passed, 3 skipped, 10 failed. The failures are the pre-existing/full-suite order-dependent set: `test_jail_roster_search` (7), `test_monitor_memory` (1, stale_hermes=1), `test_server_error_repair` (1). Those modules pass individually and are unrelated to the new blueprint.
-- Production: commit `ab752e7e` pushed, `mtblotter.service` restarted at 2026-12-26 00:49 UTC, `/crime-database`, `/crime-data`, `/crime-trends`, the API endpoints, and `/sitemap-static.xml` return 200.
+- Production: commit `7aa25b24` pushed, `mtblotter.service` restarted at 2026-12-26 00:49 UTC, `/crime-database`, `/crime-data`, `/crime-trends`, the API endpoints, and `/sitemap-static.xml` return 200.
 
 ## Notes
 
