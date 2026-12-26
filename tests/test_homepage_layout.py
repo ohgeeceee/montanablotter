@@ -101,6 +101,73 @@ class HomepageLayoutTests(unittest.TestCase):
         self.assertNotIn('mb-rss-ticker', html)
         self.assertTrue('>Get Alerts<' in html or '>Subscribe<' in html)
 
+    def test_homepage_has_hero_search_and_single_h1(self) -> None:
+        client = app_module.app.test_client()
+        response = client.get('/')
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('mb-home-hero', html)
+        self.assertIn('Public records, reported plainly.', html)
+        self.assertIn('name="q"', html)
+        self.assertEqual(html.count('<h1'), 1)
+        self.assertIn('Court events', html)
+
+    def _seed_latest_blotter_post(self) -> int:
+        conn = sqlite3.connect(self.db_path)
+        blotter_id = conn.execute(
+            """
+            INSERT INTO blotters (filename, county, status, file_path, source_type, upload_date)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                'homepage-link-test.pdf',
+                'Missoula',
+                'processed',
+                '/tmp/homepage-link-test.pdf',
+                'local_pdf',
+                '2026-07-29 21:56:00',
+            ),
+        ).lastrowid
+        post_id = conn.execute(
+            """
+            INSERT INTO posts (
+                blotter_id, title, summary, city, county, agency_type,
+                agency_name, incident_date, incident_type, created_at,
+                audit_status, case_status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                blotter_id,
+                'Missoula daily activity report',
+                'Recent public safety calls.',
+                'Missoula',
+                'Missoula',
+                'police',
+                'Missoula Police Department',
+                '2026-07-29',
+                'Daily Activity',
+                '2026-07-29 22:00:00',
+                'clean',
+                'active',
+            ),
+        ).lastrowid
+        conn.commit()
+        conn.close()
+        return post_id
+
+    def test_homepage_blotter_and_jail_rows_are_real_links(self) -> None:
+        self._seed_latest_blotter_post()
+        client = app_module.app.test_client()
+        response = client.get('/')
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('mb-blotter-item mb-blotter-item--link', html)
+        self.assertNotIn("onclick=\"window.location.href='/post/", html)
+        self.assertIn('href="/jail-bookings">', html)
+        self.assertNotIn("onclick=\"window.location.href='/jail-bookings'\"", html)
+
     def test_homepage_hides_warrant_spotlight_without_access(self) -> None:
         client = app_module.app.test_client()
         with patch.object(app_module, 'user_has_warrant_access', return_value=False):

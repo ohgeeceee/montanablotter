@@ -36,6 +36,54 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='front-page-photo.css') }}">
 {% endblock %}
 
+{% block homepage_hero %}
+{% set hero_lead = posts[0] if posts else none %}
+{% set hero_record = hero_lead.lead_record if hero_lead and hero_lead.lead_record else none %}
+<section class="mb-home-hero" aria-labelledby="mb-home-hero-title">
+  <div class="mb-home-hero__inner">
+    <div class="mb-home-hero__copy">
+      <p class="mb-home-hero__kicker">Montana public records · Updated daily</p>
+      <h1 id="mb-home-hero-title" class="mb-home-hero__title">Public records, reported plainly.</h1>
+      <p class="mb-home-hero__dek">Search incidents, jail bookings, warrants, missing persons, and court hearings across all 56 Montana counties.</p>
+
+      <form class="mb-home-hero__search" action="/blotter" method="get" role="search">
+        <label class="sr-only" for="home-q">Search Montana public records</label>
+        <input id="home-q" name="q" type="search" value="{{ q or '' }}" placeholder="County, city, agency, or keyword" autocomplete="off">
+        <button type="submit">Search records</button>
+      </form>
+
+      <div class="mb-home-hero__actions">
+        <a href="/blotter" class="mb-button mb-button--primary">See today’s blotter</a>
+        <a href="/counties" class="mb-button mb-button--inverse">Browse all 56 counties</a>
+      </div>
+      <p class="mb-home-hero__note">Free to use. Updated daily from official sources.</p>
+    </div>
+
+    <aside class="mb-home-hero__aside" aria-label="Latest report">
+      <p class="mb-home-hero__kicker">Latest from the wire</p>
+      {% if hero_lead %}
+      <a class="mb-home-hero__latest" href="/post/{{ hero_lead.id }}">
+        <strong>{{ hero_record.incident_label if hero_record and hero_record.incident_label else (hero_lead.title or 'Latest report') }}</strong>
+        <span>{{ hero_lead.county or 'Montana' }}{% if hero_record and hero_record.location %} · {{ hero_record.location }}{% endif %}{% if hero_lead.incident_date %} · {{ hero_lead.incident_date }}{% endif %}</span>
+      </a>
+      {% else %}
+      <p>No new reports have been indexed yet today.</p>
+      {% endif %}
+      <a class="mb-home-hero__aside-link" href="/blotter">Browse the full blotter →</a>
+    </aside>
+  </div>
+
+  <nav class="mb-home-quicklinks" aria-label="Browse by topic">
+    <a href="/blotter">Latest blotter</a>
+    <a href="/jail-bookings">Jail bookings</a>
+    <a href="/wanted">Warrants</a>
+    <a href="/missing-persons">Missing persons</a>
+    <a href="/court-hearings">Court hearings</a>
+    <a href="/counties">All 56 counties</a>
+  </nav>
+</section>
+{% endblock %}
+
 {% block content %}
 
   {% if missing_persons_alert and missing_persons_alert.rows %}
@@ -82,41 +130,6 @@
     <a class="mb-crime-ticker__feed" href="/feed.xml" type="application/atom+xml" title="Subscribe to the Montana Blotter feed">RSS</a>
   </section>
 
-  {% if front_page_photo %}
-  <section class="mfp" aria-labelledby="mfp-title">
-    <figure class="mfp__figure">
-      <div class="mfp__frame">
-        {% if front_page_photo.photo_url %}
-        <img class="mfp__img"
-             src="{{ front_page_photo.photo_url }}"
-             alt="{{ front_page_photo.photo_alt }}"
-             loading="eager" fetchpriority="high">
-        <span class="mfp__tag">Front page photo</span>
-        {% else %}
-        <div class="mfp__placeholder" role="status">Photo pending</div>
-        {% endif %}
-      </div>
-      <figcaption class="mfp__caption">
-        {{ front_page_photo.photo_caption }}
-        {% if front_page_photo.photo_credit_url %}
-          <br><a href="{{ front_page_photo.photo_credit_url }}" rel="license noopener" target="_blank">{{ front_page_photo.photo_credit }}</a>
-        {% else %}
-          <br>{{ front_page_photo.photo_credit }}
-        {% endif %}
-      </figcaption>
-    </figure>
-    <div class="mfp__body">
-      <div class="mfp__kicker">{{ front_page_photo.kicker }}</div>
-      <h2 class="mfp__title" id="mfp-title">{{ front_page_photo.headline }}</h2>
-      <p class="mfp__deck">{{ front_page_photo.detail }}</p>
-      <div class="mfp__meta">
-        <span>{{ front_page_photo.edition }}</span>
-        <a class="mfp__link" href="{{ front_page_photo.link_url }}">{{ front_page_photo.link_text }} <span aria-hidden="true">→</span></a>
-      </div>
-    </div>
-  </section>
-  {% endif %}
-
   <div class="mb-layout-grid mb-layout-grid--2">
     <div>
       {% if posts %}
@@ -124,18 +137,19 @@
       {% set lead_record = lead.lead_record %}
       <article class="mb-lead-report">
         <div class="mb-lead-report__kicker">Lead Report</div>
-        <h1 class="mb-lead-report__headline">
+        <h2 class="mb-lead-report__headline">
           {% if lead_record and lead_record.incident_label %}
             {{ lead_record.incident_label }}{% if lead_record.location %} at {{ lead_record.location }}{% endif %}
           {% else %}
             {{ lead.title or 'Daily incident report' }}
           {% endif %}
-        </h1>
+        </h2>
         <p class="mb-lead-report__summary">
           {{ (lead.summary or '') | striptags | truncate(260, True, '…') }}
         </p>
         <div class="mb-lead-report__meta">
           <span>Source: {{ lead.agency_name or 'Montana law enforcement' }}</span>
+          {% if lead_record and lead_record.time %}<span>{{ lead_record.time }}</span>{% endif %}
           <time datetime="{{ lead.incident_date or lead.created_at }}">{{ lead.incident_date or (lead.created_at[:10] if lead.created_at else 'Date pending') }}</time>
         </div>
         <div style="margin-top: var(--space-4);">
@@ -155,7 +169,7 @@
       <div class="mb-blotter-list">
         {% for post in posts[:6] %}
         {% set rec = post.lead_record %}
-        <article class="mb-blotter-item mb-blotter-item--link" onclick="window.location.href='/post/{{ post.id }}'">
+        <a class="mb-blotter-item mb-blotter-item--link" href="/post/{{ post.id }}">
           <span class="mb-blotter-item__time">{{ rec.time if rec and rec.time else (post.created_at[11:16] if post.created_at else '—') }}</span>
           <span class="mb-blotter-item__county">{{ post.county or 'Montana' }}</span>
           <span class="mb-blotter-item__text">
@@ -165,30 +179,14 @@
               {{ post.title or 'Daily incident report' }}
             {% endif %}
           </span>
-        </article>
+        </a>
         {% else %}
-        <div class="mb-empty-state">No reports have been published yet today.</div>
+        <div class="mb-empty-state">No new reports have been indexed yet today. Check the full blotter for earlier records.</div>
         {% endfor %}
       </div>
     </div>
 
     <aside style="display:flex; flex-direction:column; gap:var(--space-4);">
-      {% if homepage_sponsors %}
-      <div class="mb-record-card" style="background: var(--surface-page, #f8fafc);">
-        <div class="mb-record-card__kicker">Sponsored</div>
-        {% for sponsor in homepage_sponsors %}
-        <div style="padding: var(--space-2) 0;{% if not loop.last %} border-bottom: 1px solid var(--border-subtle, #e2e8f0);{% endif %}">
-          <h3 class="mb-record-card__headline" style="margin-bottom: var(--space-1);">{{ sponsor.headline or sponsor.name }}</h3>
-          {% if sponsor.body %}<p class="mb-record-card__summary">{{ sponsor.body }}</p>{% endif %}
-          <div class="mb-record-card__meta">
-            {% if sponsor.phone %}<a href="{{ sponsor.phone_href }}">{{ sponsor.phone }}</a>{% endif %}
-            <a href="{{ sponsor.target_url or sponsor.website_url or sponsor.phone_href }}" {% if (sponsor.target_url or sponsor.website_url or '').startswith('http') %}target="_blank" rel="sponsored noopener"{% endif %}>{{ sponsor.cta_text or 'Contact Now' }}</a>
-          </div>
-        </div>
-        {% endfor %}
-      </div>
-      {% endif %}
-
       <header class="mb-section-header mb-section-header--light">
         <h2 class="mb-section-header__title">Missing</h2>
         <a href="/missing-persons" class="mb-section-header__action">See all &rarr;</a>
@@ -255,8 +253,59 @@
         <p class="mb-dark-cta__text">Blotters, bookings, and warrants for all 56 Montana counties.</p>
         <a href="/counties" class="mb-button mb-button--inverse mb-button--sm">Browse counties</a>
       </div>
+
+      {% if homepage_sponsors %}
+      <div class="mb-record-card" style="background: var(--surface-page, #f8fafc);">
+        <div class="mb-record-card__kicker">Sponsored</div>
+        {% for sponsor in homepage_sponsors %}
+        <div style="padding: var(--space-2) 0;{% if not loop.last %} border-bottom: 1px solid var(--border-subtle, #e2e8f0);{% endif %}">
+          <h3 class="mb-record-card__headline" style="margin-bottom: var(--space-1);">{{ sponsor.headline or sponsor.name }}</h3>
+          {% if sponsor.body %}<p class="mb-record-card__summary">{{ sponsor.body }}</p>{% endif %}
+          <div class="mb-record-card__meta">
+            {% if sponsor.phone %}<a href="{{ sponsor.phone_href }}">{{ sponsor.phone }}</a>{% endif %}
+            <a href="{{ sponsor.target_url or sponsor.website_url or sponsor.phone_href }}" {% if (sponsor.target_url or sponsor.website_url or '').startswith('http') %}target="_blank" rel="sponsored noopener"{% endif %}>{{ sponsor.cta_text or 'Contact Now' }}</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
     </aside>
   </div>
+
+  {% if front_page_photo %}
+  <section class="mfp" aria-labelledby="mfp-title">
+    <figure class="mfp__figure">
+      <div class="mfp__frame">
+        {% if front_page_photo.photo_url %}
+        <img class="mfp__img"
+             src="{{ front_page_photo.photo_url }}"
+             alt="{{ front_page_photo.photo_alt }}"
+             loading="lazy">
+        <span class="mfp__tag">Front page photo</span>
+        {% else %}
+        <div class="mfp__placeholder" role="status">Photo pending</div>
+        {% endif %}
+      </div>
+      <figcaption class="mfp__caption">
+        {{ front_page_photo.photo_caption }}
+        {% if front_page_photo.photo_credit_url %}
+          <br><a href="{{ front_page_photo.photo_credit_url }}" rel="license noopener" target="_blank">{{ front_page_photo.photo_credit }}</a>
+        {% else %}
+          <br>{{ front_page_photo.photo_credit }}
+        {% endif %}
+      </figcaption>
+    </figure>
+    <div class="mfp__body">
+      <div class="mfp__kicker">{{ front_page_photo.kicker }}</div>
+      <h2 class="mfp__title" id="mfp-title">{{ front_page_photo.headline }}</h2>
+      <p class="mfp__deck">{{ front_page_photo.detail }}</p>
+      <div class="mfp__meta">
+        <span>{{ front_page_photo.edition }}</span>
+        <a class="mfp__link" href="{{ front_page_photo.link_url }}">{{ front_page_photo.link_text }} <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+  {% endif %}
 
   {% include "includes/homepage_followup_records.html" %}
 
@@ -313,8 +362,8 @@
       </thead>
       <tbody>
         {% for b in recent_jail_bookings[:5] %}
-        <tr class="mb-data-table__row" onclick="window.location.href='/jail-bookings'">
-          <td class="mb-data-table__cell">{{ b.person_name }}</td>
+        <tr class="mb-data-table__row">
+          <td class="mb-data-table__cell"><a href="/jail-bookings">{{ b.person_name }}</a></td>
           <td class="mb-data-table__cell">{{ b.county_name }}</td>
           <td class="mb-data-table__cell">{{ b.charges_summary or 'Charges pending' }}</td>
           <td class="mb-data-table__cell mb-data-table__cell--mono">{{ b.booking_at or '—' }}</td>

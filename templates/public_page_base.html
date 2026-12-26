@@ -149,6 +149,9 @@
        remove this conditional to revert to the chrome-only look. #}
     {% if request.args.get('newspaper') != '0' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='mb-newspaper.css') }}">
+    {% if request.path == '/' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='homepage-ux.css') }}">
+    {% endif %}
     {% endif %}
     <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-WZ448FHV"></script>
     <script>
@@ -290,6 +293,8 @@
             </div>
           </nav>
 
+          {% block homepage_hero %}{% endblock %}
+
           {# Dateline strip — live record counts #}
           <!-- Enhanced front-page statistics panel -->
 <div class="mb-np-stat-panel" aria-label="Front page statistics">
@@ -327,14 +332,14 @@
     <div class="mb-np-stat-panel__item">
       <div class="mb-np-stat-panel__label mb-np-stat-panel__label--small">Bookings</div>
       <div class="mb-np-stat-panel__value font-black text-3xl sm:text-4xl font-serif tracking-tight">{{ '{:,}'.format(np_jails or 0) }}</div>
-      <div class="mb-np-stat-panel__subcaption text-slate-500 text-xs sm:text-sm"> inmate bookings</div>
+      <div class="mb-np-stat-panel__subcaption text-slate-500 text-xs sm:text-sm">inmate bookings</div>
     </div>
     
     <!-- Court -->
     <div class="mb-np-stat-panel__item">
-      <div class="mb-np-stat-panel__label mb-np-stat-panel__label--small">Court</div>
+      <div class="mb-np-stat-panel__label mb-np-stat-panel__label--small">Court events</div>
       <div class="mb-np-stat-panel__value font-black text-3xl sm:text-4xl font-serif tracking-tight">{{ '{:,}'.format(np_courts or 0) }}</div>
-      <div class="mb-np-stat-panel__subcaption text-slate-500 text-xs sm:text-sm"> case events</div>
+      <div class="mb-np-stat-panel__subcaption text-slate-500 text-xs sm:text-sm">indexed case events</div>
     </div>
     
     <!-- Counties -->
