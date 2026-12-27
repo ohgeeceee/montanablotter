@@ -8,8 +8,10 @@ import tempfile
 import unittest
 
 import app as app_module
+import csv
 import config
 import init_db
+import io
 
 
 class MontanaObservatoryTests(unittest.TestCase):
@@ -195,6 +197,36 @@ class MontanaObservatoryTests(unittest.TestCase):
         self.assertIn("NOT SPECIFIED", html)
         self.assertIn("County snapshot", html)
         self.assertIn("Data quality and coverage", html)
+
+    def test_api_counties_and_csv_share_the_same_rows(self) -> None:
+        client = app_module.app.test_client()
+        counties = client.get(
+            "/api/montana-observatory/counties",
+            headers={"X-Forwarded-For": "203.0.113.21"},
+        )
+        self.assertEqual(counties.status_code, 200)
+        payload = counties.get_json()["counties"]
+        self.assertEqual(len(payload), 2)
+        by_name = {row["county"]: row for row in payload}
+        self.assertEqual(set(by_name), {"Test County", "Second County"})
+        self.assertEqual(by_name["Test County"]["fbi_2025_total"], 30)
+        self.assertEqual(by_name["Second County"]["fbi_2025_total"], 52)
+
+        csv_response = client.get(
+            "/api/montana-observatory/export.csv",
+            headers={"X-Forwarded-For": "203.0.113.22"},
+        )
+        self.assertEqual(csv_response.status_code, 200)
+        self.assertEqual(csv_response.mimetype, "text/csv")
+        csv_rows = list(csv.DictReader(io.StringIO(csv_response.get_data(as_text=True))))
+        self.assertEqual(len(csv_rows), 2)
+        csv_by_name = {row["county"]: row for row in csv_rows}
+        self.assertEqual(set(csv_by_name), {"Test County", "Second County"})
+        self.assertEqual(csv_by_name["Test County"]["fbi_2025_total"], "30")
+        self.assertEqual(csv_by_name["Test County"]["blotter_records"], "2")
+        self.assertEqual(csv_by_name["Test County"]["mhp_crashes"], "1")
+        self.assertNotIn("details", csv_response.get_data(as_text=True).lower())
+        self.assertNotIn("officer", csv_response.get_data(as_text=True).lower())
 
 
 if __name__ == "__main__":

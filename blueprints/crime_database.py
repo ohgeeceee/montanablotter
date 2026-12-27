@@ -10,7 +10,7 @@ from flask import Blueprint, Response, jsonify, render_template, request
 
 from db import get_db
 from services.api.auth import require_api_key
-from services.crime_database.observatory import build_observatory
+from services.crime_database.observatory import build_county_rows, build_observatory
 
 ANON_QUOTA = {"window_seconds": 86400, "max_requests": 1000}
 RECENT_LIMIT = 50

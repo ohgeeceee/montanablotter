@@ -9647,6 +9647,7 @@ def _sitemap_static_urls():
         (f'{BASE_URL}/license-sanctions', None),
         (f'{BASE_URL}/crime-data', None),
         (f'{BASE_URL}/crime-database', None),
+        (f'{BASE_URL}/montana-observatory', None),
         (f'{BASE_URL}/feed.xml', None),
     ]
 
