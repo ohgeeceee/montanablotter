@@ -1,0 +1,103 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = "Refer a Friend" %}
+{% set meta_description = "Invite a friend or colleague to Montana Blotter. Share a referral and our team will review it for a welcome credit." %}
+{% set canonical_url = "https://mtblotter.com/referral" %}
+{% set og_title = "Refer a Friend | Montana Blotter" %}
+{% set og_description = meta_description %}
+
+{% block body_class %}public-referral-page{% endblock %}
+
+{% block content %}
+<main class="public-main-stack">
+    <section class="public-hero">
+        <div class="public-hero__frame">
+            <div class="max-w-3xl">
+                <p class="public-eyebrow">Share the archive</p>
+                <h1 class="public-title">
+                    Refer a friend
+                    <span class="block" style="color: var(--public-amber);">and help them find the records</span>
+                </h1>
+                <p class="public-copy">
+                    Montana Blotter covers blotters, jail bookings, warrants, crashes, and court events across Montana. If you know someone who would use it, send them our way. We review each referral and apply a welcome credit to the friend’s first month.
+                </p>
+                <div class="mt-6 flex flex-wrap gap-3">
+                    <a href="/pricing" class="public-cta public-cta--accent">See plans</a>
+                    <a href="/subscribe" class="public-cta public-cta--outline">Get free alerts</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="public-section">
+        <div class="max-w-4xl mx-auto">
+            <div class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+                {% if contact == 'submitted' %}
+                <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                    <strong>Thanks. We received your referral.</strong> We will review it and follow up about the welcome credit.
+                </div>
+                {% elif contact == 'error' %}
+                <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+                    <strong>Please check the form.</strong>
+                    {% for error in errors %}<div>{{ error }}</div>{% endfor %}
+                </div>
+                {% endif %}
+
+                <form method="POST" action="/referral" class="grid gap-4 md:grid-cols-2">
+                    <div>
+                        <label class="public-label" for="referrer-name">Your name <span class="text-red-600">*</span></label>
+                        <input id="referrer-name" name="referrer_name" type="text" required maxlength="200" value="{{ form['referrer_name'] }}" class="public-input" autocomplete="name">
+                    </div>
+                    <div>
+                        <label class="public-label" for="referrer-email">Your email <span class="text-red-600">*</span></label>
+                        <input id="referrer-email" name="referrer_email" type="email" required maxlength="200" value="{{ form['referrer_email'] }}" class="public-input" autocomplete="email">
+                    </div>
+                    <div>
+                        <label class="public-label" for="friend-name">Friend’s name <span class="text-red-600">*</span></label>
+                        <input id="friend-name" name="friend_name" type="text" required maxlength="200" value="{{ form['friend_name'] }}" class="public-input" autocomplete="off">
+                    </div>
+                    <div>
+                        <label class="public-label" for="friend-email">Friend’s email <span class="text-red-600">*</span></label>
+                        <input id="friend-email" name="friend_email" type="email" required maxlength="200" value="{{ form['friend_email'] }}" class="public-input" autocomplete="off">
+                    </div>
+                    <div>
+                        <label class="public-label" for="referral-county">County / area</label>
+                        <input id="referral-county" name="county" type="text" maxlength="120" value="{{ form['county'] }}" class="public-input" placeholder="e.g. Missoula">
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="public-label" for="referral-message">Anything we should know?</label>
+                        <textarea id="referral-message" name="message" rows="4" maxlength="2000" class="public-input" placeholder="Why they might use Montana Blotter, what they work on, or how you know them.">{{ form['message'] }}</textarea>
+                    </div>
+                    <div class="md:col-span-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <p class="text-xs text-slate-500">By submitting, you agree to our <a href="/privacy">Privacy Policy</a>. We use this information to review the referral.</p>
+                        <button type="submit" class="public-cta public-cta--accent">Send referral</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <section class="public-section">
+        <div class="max-w-7xl mx-auto grid gap-4 md:grid-cols-3">
+            <div class="public-card">
+                <div class="public-card__body">
+                    <h3 class="public-card__title">For families &amp; residents</h3>
+                    <p class="public-card__text">Keep up with local arrests, jail bookings, and court events in one place.</p>
+                </div>
+            </div>
+            <div class="public-card">
+                <div class="public-card__body">
+                    <h3 class="public-card__title">For journalists &amp; researchers</h3>
+                    <p class="public-card__text">Search across counties and pull exports for stories and investigations.</p>
+                </div>
+            </div>
+            <div class="public-card">
+                <div class="public-card__body">
+                    <h3 class="public-card__title">For professionals</h3>
+                    <p class="public-card__text">Use Pro for full-history, statewide alerts, watchlists, and exports.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+{% endblock %}

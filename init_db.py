@@ -1542,6 +1542,33 @@ def ensure_advertise_sales_lead_schema(conn):
     conn.commit()
 
 
+def ensure_referral_lead_schema(conn):
+    """Referral signups from /referral, kept separate from paid orders."""
+    conn.execute(
+        '''
+        CREATE TABLE IF NOT EXISTS referral_leads (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            referrer_name TEXT NOT NULL DEFAULT '',
+            referrer_email TEXT NOT NULL DEFAULT '',
+            friend_name TEXT NOT NULL DEFAULT '',
+            friend_email TEXT NOT NULL DEFAULT '',
+            county TEXT NOT NULL DEFAULT '',
+            message TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT 'referral_page',
+            ip_hash TEXT NOT NULL DEFAULT '',
+            user_agent TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'new',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+        '''
+    )
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_referral_created ON referral_leads(created_at DESC)'
+    )
+    conn.commit()
+
+
 @schema_bootstrap_once
 def ensure_advertising_center_schema(conn):
     """Canonical business pipeline; source orders remain in their own systems."""

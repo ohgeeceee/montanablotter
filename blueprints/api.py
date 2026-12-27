@@ -1038,6 +1038,63 @@ def track_subscribe_event():
     return ('', 204)
 
 
+@api_bp.route('/referral', methods=['GET', 'POST'])
+def referral_page():
+    """Public referral form; submissions are reviewed and tracked manually."""
+    form = {
+        'referrer_name': '',
+        'referrer_email': '',
+        'friend_name': '',
+        'friend_email': '',
+        'county': '',
+        'message': '',
+    }
+    if request.method == 'POST':
+        form.update({
+            'referrer_name': (request.form.get('referrer_name') or '').strip()[:200],
+            'referrer_email': (request.form.get('referrer_email') or '').strip().lower()[:200],
+            'friend_name': (request.form.get('friend_name') or '').strip()[:200],
+            'friend_email': (request.form.get('friend_email') or '').strip().lower()[:200],
+            'county': (request.form.get('county') or '').strip()[:120],
+            'message': (request.form.get('message') or '').strip()[:2000],
+        })
+        errors = []
+        if not form['referrer_name']:
+            errors.append('Your name is required.')
+        if not form['referrer_email'] or '@' not in form['referrer_email']:
+            errors.append('A valid email for you is required.')
+        if not form['friend_name']:
+            errors.append('The friend’s name is required.')
+        if not form['friend_email'] or '@' not in form['friend_email']:
+            errors.append('A valid email for your friend is required.')
+        if errors:
+            return render_template('referral.html', contact='error', form=form, errors=errors), 400
+        from init_db import ensure_referral_lead_schema
+        conn = get_db()
+        try:
+            ensure_referral_lead_schema(conn)
+            ip_hash = hashlib.sha256((request.remote_addr or '').encode()).hexdigest()[:32]
+            conn.execute(
+                """
+                INSERT INTO referral_leads (
+                    referrer_name, referrer_email, friend_name, friend_email,
+                    county, message, source, ip_hash, user_agent, status
+                ) VALUES (?, ?, ?, ?, ?, ?, 'referral_page', ?, ?, 'new')
+                """,
+                (
+                    form['referrer_name'], form['referrer_email'], form['friend_name'],
+                    form['friend_email'], form['county'], form['message'], ip_hash,
+                    (request.headers.get('User-Agent') or '')[:500],
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return render_template('referral.html', contact='submitted', form=form, errors=[]), 201
+
+    return render_template('referral.html', contact=request.args.get('contact'), form=form, errors=[])
+
+
 @api_bp.route('/business', methods=['GET', 'POST'])
 def business_lead_page():
     """Public business/team/API sales page and lead intake.

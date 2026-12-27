@@ -90,6 +90,39 @@ class GrowthPageTests(unittest.TestCase):
         self.assertIn("API access", row[5])
         self.assertEqual(row[6], "business_landing")
 
+
+    def test_referral_page_and_form(self) -> None:
+        client = app_module.app.test_client()
+        page = client.get("/referral")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Refer a friend", page.get_data(as_text=True))
+        response = client.post(
+            "/referral",
+            data={
+                "referrer_name": "Test Referrer",
+                "referrer_email": "referrer@example.com",
+                "friend_name": "Test Friend",
+                "friend_email": "friend@example.com",
+                "county": "Missoula",
+                "message": "They work on investigations.",
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+        conn = sqlite3.connect(self.db_path)
+        try:
+            row = conn.execute(
+                "SELECT referrer_name, referrer_email, friend_name, friend_email, county, source FROM referral_leads"
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertIsNotNone(row)
+        self.assertEqual(row[0], "Test Referrer")
+        self.assertEqual(row[1], "referrer@example.com")
+        self.assertEqual(row[2], "Test Friend")
+        self.assertEqual(row[3], "friend@example.com")
+        self.assertEqual(row[4], "Missoula")
+        self.assertEqual(row[5], "referral_page")
+
     def test_county_page_has_upgrade_band(self) -> None:
         response = app_module.app.test_client().get("/county/missoula")
         self.assertEqual(response.status_code, 200)
