@@ -12,6 +12,7 @@ import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import app as app_module
 import config
@@ -80,7 +81,7 @@ class AdminCommandCenterTests(unittest.TestCase):
         return user_id
 
     def _seed_activity(self) -> None:
-        today = datetime.now(timezone.utc).astimezone().date().isoformat()
+        today = datetime.now(ZoneInfo("America/Denver")).date().isoformat()
         conn = app_module.get_db()
         cursor = conn.execute(
             "INSERT INTO blotters (filename, county, upload_date, incident_count, status) VALUES (?, ?, ?, ?, ?)",

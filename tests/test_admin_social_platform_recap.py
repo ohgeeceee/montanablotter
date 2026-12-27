@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import app as app_module
 import config
@@ -60,7 +61,7 @@ class AdminSocialPlatformRecapTests(unittest.TestCase):
             )
             """
         )
-        today = datetime.now(timezone.utc).astimezone().date().isoformat()
+        today = datetime.now(ZoneInfo("America/Denver")).date().isoformat()
         conn.execute(
             "INSERT INTO social_posts_log (platform, status, created_at) VALUES (?, ?, ?)",
             ("instagram", "posted", today + " 08:00:00"),

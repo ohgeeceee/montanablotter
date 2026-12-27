@@ -24,6 +24,18 @@
 
 {% block content %}
 <div class="max-w-7xl mx-auto space-y-6">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="space-y-2">
+          {% for category, message in messages %}
+            <div class="rounded-xl px-4 py-3 text-sm border {% if category == 'error' %}bg-rose-50 border-rose-200 text-rose-700{% elif category == 'warning' %}bg-amber-50 border-amber-200 text-amber-800{% else %}bg-emerald-50 border-emerald-200 text-emerald-700{% endif %}">
+              {{ message }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
     <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
             <p class="text-[11px] uppercase tracking-[0.18em] font-black text-blue-600">Operations</p>
@@ -132,6 +144,7 @@
                         <th class="px-4 py-3 font-black">Completeness</th>
                         <th class="px-4 py-3 font-black">Status</th>
                         <th class="px-4 py-3 font-black">Alerts</th>
+                        <th class="px-4 py-3 font-black">Retry</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -190,6 +203,64 @@
                                 </span>
                             {% else %}
                             <span class="text-xs text-slate-400">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 align-top">
+                            {% set retryable = e.enabled and e.family == 'jail' and e.status in ['stale', 'lagging', 'failing', 'never_run', 'no_data'] %}
+                            {% if retryable %}
+                                <form method="post" action="{{ url_for('admin.admin_source_health_retry', slug=e.source_key.split(':', 1)[1]) }}" class="inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-black text-white hover:bg-slate-800">Retry</button>
+                                </form>
+                            {% elif e.status == 'blocked' %}
+                                <span class="text-[11px] text-slate-400">external</span>
+                            {% else %}
+                                <span class="text-[11px] text-slate-400">—</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if manual_runs %}
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-lg font-black text-slate-900">Manual jail retries</h2>
+            <p class="text-xs text-slate-500 mt-1">
+                Background runs queued from this page. Each is serialized behind the shared SQLite writer lock and recorded in <code>scheduled_job_runs</code>.
+            </p>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-[0.12em] text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3 font-black">County job</th>
+                        <th class="px-4 py-3 font-black">Status</th>
+                        <th class="px-4 py-3 font-black">Exit</th>
+                        <th class="px-4 py-3 font-black">Started</th>
+                        <th class="px-4 py-3 font-black">Finished</th>
+                        <th class="px-4 py-3 font-black">Duration</th>
+                        <th class="px-4 py-3 font-black">Log</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                {% for run in manual_runs %}
+                    <tr>
+                        <td class="px-4 py-3 font-mono text-xs">{{ run.job_name }}</td>
+                        <td class="px-4 py-3"><span class="rounded-full px-2 py-0.5 text-[10px] font-black uppercase {% if run.status == 'ok' %}bg-emerald-100 text-emerald-800{% elif run.status == 'failed' %}bg-rose-100 text-rose-800{% else %}bg-slate-100 text-slate-700{% endif %}">{{ run.status }}</span></td>
+                        <td class="px-4 py-3 font-mono text-xs">{{ run.exit_code if run.exit_code is not none else '—' }}</td>
+                        <td class="px-4 py-3 font-mono text-xs">{{ run.started_at or '—' }}</td>
+                        <td class="px-4 py-3 font-mono text-xs">{{ run.finished_at or 'running…' }}</td>
+                        <td class="px-4 py-3 font-mono text-xs">{{ '%.1fs'|format(run.duration_seconds) if run.duration_seconds is not none else '—' }}</td>
+                        <td class="px-4 py-3">
+                            {% if run.log_path %}
+                                <a href="{{ url_for('admin.admin_source_health_log', job_name=run.job_name) }}" class="text-xs font-black text-blue-700 hover:text-blue-900">View log</a>
+                            {% else %}
+                                <span class="text-xs text-slate-400">—</span>
                             {% endif %}
                         </td>
                     </tr>

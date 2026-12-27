@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import os
+import re
 import sqlite3
-
+import subprocess
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
-from flask import current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask import Response, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 import config
@@ -1160,6 +1164,96 @@ def get_email_template(template_type):
     return redirect(url_for('admin.admin_email_ops'), code=301)
 
 
+_JAIL_RETRY_JOB_PREFIX = "manual_jail_retry_"
+_JAIL_RETRY_LOCK = "blotter_db_writer"
+_JAIL_RETRY_TIMEOUT = 900
+_JAIL_RETRY_DEDUP_SECONDS = 600
+_JAIL_RETRYABLE_STATUSES = {"stale", "lagging", "failing", "never_run", "no_data"}
+
+
+def _app_root_for_ingest() -> str:
+    """Repository root, derived from the active DB path so test copies are portable."""
+    db_path = str(getattr(config, "DB_PATH", "") or "").strip()
+    if db_path:
+        return str(Path(db_path).resolve().parent)
+    return "/opt/montanablotter"
+
+
+def _manual_retry_job_name(county_slug: str) -> str:
+    return f"{_JAIL_RETRY_JOB_PREFIX}{county_slug}"
+
+
+def _manual_retry_recently_finished(conn: sqlite3.Connection, job_name: str) -> bool:
+    """True when a manual retry is running or recently failed/ran (dedupe window)."""
+    try:
+        running = conn.execute(
+            "SELECT 1 FROM scheduled_job_runs WHERE job_name = ? AND finished_at IS NULL ORDER BY id DESC LIMIT 1",
+            (job_name,),
+        ).fetchone()
+        if running:
+            return True
+        row = conn.execute(
+            "SELECT last_status AS status, last_finished_at AS finished_at FROM scheduled_job_state WHERE job_name = ?",
+            (job_name,),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        return False
+    if row is None:
+        return False
+    if str(row["status"]) == "ok":
+        return False
+    finished = row["finished_at"]
+    if not finished:
+        return True
+    try:
+        finished_dt = datetime.fromisoformat(str(finished).replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if finished_dt.tzinfo is None:
+        finished_dt = finished_dt.replace(tzinfo=timezone.utc)
+    age_seconds = (datetime.now(timezone.utc) - finished_dt).total_seconds()
+    return 0 <= age_seconds < _JAIL_RETRY_DEDUP_SECONDS
+
+
+def _spawn_manual_jail_retry(county_slug: str) -> tuple[str, str]:
+    """Queue a background jail retry through job_runner; return job/log paths."""
+    app_root = _app_root_for_ingest()
+    job_name = _manual_retry_job_name(county_slug)
+    log_path = os.path.join(app_root, "logs", f"{job_name}.log")
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+
+    command = [
+        sys.executable,
+        os.path.join(app_root, "job_runner.py"),
+        "--name", job_name,
+        "--log", log_path,
+        "--workdir", app_root,
+        "--timeout", str(_JAIL_RETRY_TIMEOUT),
+        "--shared-lock", _JAIL_RETRY_LOCK,
+        "--wait-for-lock", "300",
+        "--",
+        sys.executable,
+        os.path.join(app_root, "services", "ingestion", "jail_bookings.py"),
+        "--county", county_slug,
+    ]
+    env = os.environ.copy()
+    env["MB_DB_PATH"] = str(config.DB_PATH)
+    env["MB_ROSTER_RETRY"] = "1"
+    existing_pythonpath = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = app_root + ((os.pathsep + existing_pythonpath) if existing_pythonpath else "")
+    with open(log_path, "ab") as log_handle:
+        subprocess.Popen(
+            command,
+            cwd=app_root,
+            env=env,
+            stdout=log_handle,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
+    return job_name, log_path
+
+
 @admin_bp.route('/operations/source-health')
 @login_required
 @require_role(*ADMIN_ACCESS_ROLES)
@@ -1188,6 +1282,19 @@ def admin_source_health():
                 ).lower()
             ]
         try:
+            manual_runs = conn.execute(
+                """
+                SELECT job_name, status, exit_code, started_at, finished_at,
+                       duration_seconds, log_path
+                FROM scheduled_job_runs
+                WHERE job_name LIKE 'manual_jail_retry_%'
+                ORDER BY id DESC
+                LIMIT 20
+                """
+            ).fetchall()
+        except sqlite3.OperationalError:
+            manual_runs = []
+        try:
             open_alerts = conn.execute(
                 """
                 SELECT source_key, alert_kind, state, summary, last_sent_at
@@ -1213,8 +1320,75 @@ def admin_source_health():
         family_filter=family_filter,
         status_filter=status_filter,
         q=q,
+        manual_runs=manual_runs,
         families=['jail', 'blotter', 'court', 'code_violations', 'civil_filings', 'license_sanctions'],
         statuses=['ok', 'lagging', 'incomplete', 'degraded', 'failing', 'stale', 'never_run', 'no_data', 'blocked', 'disabled', 'pending'],
+    )
+
+
+@admin_bp.route('/operations/source-health/retry/<slug>', methods=['POST'])
+@login_required
+@require_role(*ADMIN_ACCESS_ROLES)
+def admin_source_health_retry(slug: str):
+    """Queue a background jail-roster retry for one county.
+
+    This runs the existing ``jail_bookings.py --county`` adapter through
+    ``job_runner.py`` so it is serialized behind the shared SQLite writer
+    lock, recorded in ``scheduled_job_runs``, and logged. It must never run
+    inline in the web request.
+    """
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", slug or ""):
+        abort(404)
+
+    conn = get_db()
+    try:
+        source = conn.execute(
+            "SELECT id, county_slug, county_name, is_enabled FROM jail_booking_sources WHERE county_slug = ?",
+            (slug,),
+        ).fetchone()
+        if source is None:
+            flash(f'Unknown jail source: {slug}.', 'error')
+            return redirect(url_for('admin.admin_source_health', family='jail'))
+        if not source['is_enabled']:
+            flash(f'{source["county_name"]} is disabled; enable it before retrying.', 'error')
+            return redirect(url_for('admin.admin_source_health', family='jail'))
+
+        job_name = _manual_retry_job_name(slug)
+        if _manual_retry_recently_finished(conn, job_name):
+            flash(f'A manual retry for {source["county_name"]} is running or was attempted recently. Check back before queueing another.', 'warning')
+            return redirect(url_for('admin.admin_source_health', family='jail'))
+
+        job_name, log_path = _spawn_manual_jail_retry(slug)
+        _log_admin_action(
+            'source_health.jail_retry',
+            'jail_booking_source',
+            source['id'],
+            {'county_slug': slug, 'job_name': job_name, 'log_path': log_path},
+        )
+        flash(f'Manual retry queued for {source["county_name"]}. It runs in the background; check Source Health or the log in a few minutes.', 'success')
+    finally:
+        conn.close()
+    return redirect(url_for('admin.admin_source_health', family='jail'))
+
+
+@admin_bp.route('/operations/source-health/log/<job_name>')
+@login_required
+@require_role(*ADMIN_ACCESS_ROLES)
+def admin_source_health_log(job_name: str):
+    """Tail the last 200 lines of a manual jail retry log (job names are server-generated)."""
+    if not re.fullmatch(r"manual_jail_retry_[a-z0-9-]{1,80}", job_name or ""):
+        abort(404)
+    log_path = os.path.join(_app_root_for_ingest(), "logs", f"{job_name}.log")
+    try:
+        with open(log_path, "r", encoding="utf-8", errors="replace") as handle:
+            lines = handle.readlines()[-200:]
+    except FileNotFoundError:
+        abort(404)
+    body = "".join(lines)
+    return Response(
+        f"Job: {job_name}\nLog: {log_path}\n\n" + body,
+        mimetype="text/plain; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
     )
 
 
