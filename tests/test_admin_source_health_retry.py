@@ -198,6 +198,38 @@ class AdminSourceHealthRetryTests(unittest.TestCase):
         self.assertIn("Manual jail retries", html)
         self.assertIn("manual_jail_retry_missoula", html)
 
+    def test_zero_fetch_incomplete_source_offers_retry(self) -> None:
+        from services.ops.source_health import ensure_schema
+
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        try:
+            ensure_schema(conn)
+            conn.execute(
+                """
+                INSERT INTO source_health_snapshots
+                    (source_key, family, county, name, source_url, enabled, status,
+                     last_new_record_at, last_fetch_at, created_at, last_error,
+                     http_status, http_note, rows_total, rows_recent,
+                     last_fetch_count, zero_fetch_streak, metrics_json, issues_json, checked_at)
+                VALUES ('jail:missoula', 'jail', 'Missoula', 'Missoula Jail', NULL, 1, 'incomplete',
+                        '2026-12-20 00:00:00', '2026-12-27 00:00:00', '2026-12-27 00:00:00', NULL,
+                        NULL, NULL, 1, 0, 0, 3, '{}', '["0 fetched in 3 consecutive successful runs"]',
+                        '2026-12-27 00:00:00')
+                """
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        client = app_module.app.test_client()
+        self._login(client)
+        response = client.get("/admin/operations/source-health?family=jail")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("0 fetched × 3 runs", html)
+        self.assertIn(">Retry<", html)
+
     def test_log_route_returns_tail(self) -> None:
         log_dir = os.path.join(os.path.dirname(self.db_path), "logs")
         os.makedirs(log_dir, exist_ok=True)

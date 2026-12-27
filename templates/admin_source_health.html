@@ -213,7 +213,7 @@
                             {% endif %}
                         </td>
                         <td class="px-4 py-3 align-top">
-                            {% set retryable = e.enabled and e.family == 'jail' and e.status in ['stale', 'lagging', 'failing', 'never_run', 'no_data'] %}
+                            {% set retryable = e.enabled and e.family == 'jail' and e.status in ['stale', 'lagging', 'failing', 'never_run', 'no_data', 'incomplete', 'degraded'] %}
                             {% if retryable %}
                                 <form method="post" action="{{ url_for('admin.admin_source_health_retry', slug=e.source_key.split(':', 1)[1]) }}" class="inline">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

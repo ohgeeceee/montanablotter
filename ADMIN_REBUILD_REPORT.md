@@ -42,7 +42,7 @@ Service: `mtblotter.service` (active)
 ### Manual jail retries (Source Health)
 - `POST /admin/operations/source-health/retry/<slug>` — queues `jail_bookings.py --county <slug>` through `job_runner.py` in the background, serialized behind the shared `blotter_db_writer` lock, with a 15-minute timeout and 10-minute dedupe window.
 - `GET /admin/operations/source-health/log/<job_name>` — tails the last 200 lines of a manual retry log.
-- Source Health shows a **Retry** button for enabled jail sources that are stale/lagging/failing/never-run/no-data, plus a recent manual-run history table.
+- Source Health shows a **Retry** button for enabled jail sources that are stale/lagging/failing/never-run/no-data/incomplete/degraded, plus a recent manual-run history table.
 - Writes are CSRF-protected and audited as `source_health.jail_retry`; unknown, disabled, or concurrent retries are rejected without spawning.
 
 ### Zero-fetch detection in Source Health
@@ -101,13 +101,14 @@ Prior rebuild backup also exists at `/opt/montanablotter/backups/admin-rebuild-2
 ## 5. Verification results
 
 - **Syntax:** `py_compile` on modified Python modules passed.
-- **Tests (Part 2 + Part 3 + Records Manager + Source Health retry + zero-fetch):** `39 passed, 38 warnings in 13.05s`:
+- **Tests (Part 2 + Part 3 + Records Manager + Source Health retry + zero-fetch):** `40 passed, 39 warnings in 13.38s`:
   - `tests/test_admin_part2_modules.py`
   - `tests/test_admin_command_center.py`
   - `tests/test_admin_social_platform_recap.py`
   - `tests/test_admin_records_manager.py`
   - `tests/test_admin_source_health_retry.py`
   - `tests/test_source_health_zero_fetch.py`
+  - `tests/test_admin_source_health_retry.py` includes the incomplete/degraded retry-visibility case.
 - **Command-center tests:** unauth page 302 to `/admin/login`; unauth API 401; authenticated page 200; JSON API 200; counts reflect seeded records/tickets; no forbidden secret markers.
 - **Social recap tests:** poster page includes platform recap; CSV returns `instagram,posted,1`, `instagram,shared,1`, `tiktok,failed,1`; unauth CSV 302.
 - **Production smoke after restart:**
