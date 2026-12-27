@@ -1569,6 +1569,26 @@ def ensure_referral_lead_schema(conn):
     conn.commit()
 
 
+def ensure_lifecycle_email_schema(conn):
+    """Dedupe ledger for the automated lifecycle email cadence."""
+    conn.execute(
+        '''
+        CREATE TABLE IF NOT EXISTS lifecycle_emails (
+            email TEXT NOT NULL,
+            stage TEXT NOT NULL,
+            period_key TEXT NOT NULL,
+            subject TEXT NOT NULL DEFAULT '',
+            sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (email, stage, period_key)
+        )
+        '''
+    )
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_lifecycle_sent ON lifecycle_emails(sent_at DESC)'
+    )
+    conn.commit()
+
+
 @schema_bootstrap_once
 def ensure_advertising_center_schema(conn):
     """Canonical business pipeline; source orders remain in their own systems."""
