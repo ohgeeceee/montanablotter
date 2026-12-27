@@ -2533,12 +2533,17 @@ def checkout_tier(plan):
         flash('Please log in or create an account to subscribe.', 'info')
         return redirect('/login?next=/subscribe')
     email = None
+    existing_subscription = False
     try:
         conn = get_db()
-        row = conn.execute('SELECT email FROM public_users WHERE id = ?', (int(public_user_id),)).fetchone()
+        row = conn.execute(
+            'SELECT email, is_subscribed, subscription_status FROM public_users WHERE id = ?',
+            (int(public_user_id),),
+        ).fetchone()
         conn.close()
         if row:
             email = row['email'] or None
+            existing_subscription = bool(row['is_subscribed']) or (row['subscription_status'] or '') not in {'', 'canceled'}
     except Exception:
         log.exception('subscription checkout: DB error fetching user %s', public_user_id)
 
@@ -2582,6 +2587,17 @@ def checkout_tier(plan):
     if promotion_code_id:
         metadata['campaign'] = BLACK_FRIDAY_SLUG
     line_item = _plan_checkout_line_item(plan, interval)
+    trial_days = 0
+    if plan == 'pro' and request.args.get('trial_days', '').isdigit():
+        trial_days = int(request.args.get('trial_days', '0'))
+        if trial_days != 7:
+            trial_days = 0
+        if existing_subscription:
+            flash('This account already has an active subscription. Use your account billing page to manage or upgrade it.', 'info')
+            return redirect('/account/subscription')
+    if trial_days:
+        metadata['trial_days'] = str(trial_days)
+
     checkout_params = {
         'mode': 'subscription',
         'client_reference_id': str(public_user_id),
@@ -2592,6 +2608,8 @@ def checkout_tier(plan):
         'subscription_data': {'metadata': dict(metadata)},
         'metadata': metadata,
     }
+    if trial_days:
+        checkout_params['subscription_data']['trial_period_days'] = trial_days
     if promotion_code_id:
         checkout_params['discounts'] = [{'promotion_code': promotion_code_id}]
 
