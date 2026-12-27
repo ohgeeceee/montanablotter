@@ -51,6 +51,7 @@ class GrowthPageTests(unittest.TestCase):
         self.assertIn('"highPrice": "260"', html)
         self.assertIn('/checkout/pro?interval=monthly&trial_days=7', html)
         self.assertIn('Start a 7-day Pro trial', html)
+        self.assertIn('href="/business"', html)
 
 
     def test_business_page_and_lead_form(self) -> None:
