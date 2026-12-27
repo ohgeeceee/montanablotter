@@ -1,0 +1,70 @@
+{% extends "admin_base.html" %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+            <p class="text-[11px] uppercase tracking-[0.18em] font-black text-blue-600">Growth</p>
+            <h1 class="text-3xl font-black text-slate-900 mt-2">Funnel Events</h1>
+            <p class="text-sm text-slate-500 mt-2">
+                Last 30 days of anonymous signup, CTA, checkout, and upgrade events.
+                Emails are stored as hashes; source strings may include plan/county context.
+            </p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+            <p class="text-[10px] uppercase tracking-[0.14em] font-black text-slate-500">Events / 30d</p>
+            <p class="text-2xl font-black text-slate-900 mt-1">{{ total_events }}</p>
+        </div>
+    </div>
+
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-lg font-black text-slate-900">By event / source</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-[0.12em] text-slate-500">
+                    <tr><th class="px-4 py-3">Event</th><th class="px-4 py-3">Source</th><th class="px-4 py-3 text-right">Events</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                {% for row in by_event %}
+                    <tr>
+                        <td class="px-4 py-2 font-semibold text-slate-900">{{ row['event_type'] }}</td>
+                        <td class="px-4 py-2 text-slate-600">{{ row['source'] or '—' }}</td>
+                        <td class="px-4 py-2 text-right font-black">{{ row['events'] }}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="3" class="px-4 py-8 text-center text-slate-500">No events in the last 30 days.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-lg font-black text-slate-900">Recent events</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-[0.12em] text-slate-500">
+                    <tr><th class="px-4 py-3">Time</th><th class="px-4 py-3">Event</th><th class="px-4 py-3">Source</th><th class="px-4 py-3">Page</th><th class="px-4 py-3">Email hash</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                {% for row in recent %}
+                    <tr>
+                        <td class="px-4 py-2 whitespace-nowrap text-slate-500">{{ row['created_at'] }}</td>
+                        <td class="px-4 py-2 font-semibold text-slate-900">{{ row['event_type'] }}</td>
+                        <td class="px-4 py-2 text-slate-600">{{ row['source'] or '—' }}</td>
+                        <td class="px-4 py-2 text-slate-600">{{ row['page_path'] or '—' }}</td>
+                        <td class="px-4 py-2 font-mono text-xs text-slate-500">{{ row['email_hash'] or '—' }}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">No events yet.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

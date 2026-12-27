@@ -6321,6 +6321,7 @@ def track_page_view():
     if request.path in (
         '/api/pattern-click',
         '/api/subscribe-event',
+        '/api/funnel/event',
         '/api/donate-event',
         '/api/donate/create-checkout-session',
         '/webhooks/stripe',

@@ -98,10 +98,12 @@
                 </ul>
                 {% if is_logged_in %}
                 <a href="/checkout/plus?interval=monthly"
+                   data-funnel="plan_cta_click" data-funnel-source="pricing_plus"
                    class="mt-auto block w-full rounded-xl bg-red-600 py-3.5 text-base font-black text-white hover:bg-red-700 transition-colors text-center">
                     Subscribe <span class="text-red-200">$7.99</span>/mo
                 </a>
                 <a href="{{ url_for('bail_bond_ads.checkout_tier', plan='plus', interval='annual', campaign=bf.slug) if bf_available else url_for('bail_bond_ads.checkout_tier', plan='plus', interval='annual') }}"
+                   data-funnel="plan_cta_click" data-funnel-source="pricing_plus_annual"
                    data-subscribe-source="{{ 'black_friday_2026_plus' if bf_available else 'pricing_plus_annual' }}"
                    class="mt-2 block w-full rounded-xl border border-red-300 bg-white py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 transition-colors text-center">
                     {% if bf_available %}or <strong>$39.50/first year</strong>{% else %}or <strong>$79/year</strong>{% endif %}
@@ -163,10 +165,12 @@
                         </ul>
                 {% if is_logged_in %}
                 <a href="/checkout/pro?interval=monthly"
+                   data-funnel="plan_cta_click" data-funnel-source="pricing_pro"
                    class="mt-auto block w-full rounded-xl bg-amber-600 py-3.5 text-base font-black text-white hover:bg-amber-700 transition-colors text-center">
                     Subscribe <span class="text-amber-200">$26</span>/mo
                 </a>
                 <a href="{{ url_for('bail_bond_ads.checkout_tier', plan='pro', interval='annual', campaign=bf.slug) if bf_available else url_for('bail_bond_ads.checkout_tier', plan='pro', interval='annual') }}"
+                   data-funnel="plan_cta_click" data-funnel-source="pricing_pro_annual"
                    data-subscribe-source="{{ 'black_friday_2026_pro' if bf_available else 'pricing_pro_annual' }}"
                    class="mt-2 block w-full rounded-xl border border-amber-300 bg-white py-2.5 text-sm font-bold text-amber-700 hover:bg-amber-50 transition-colors text-center">
                     {% if bf_available %}or <strong>$130/first year</strong>{% else %}or <strong>$260/year</strong>{% endif %}

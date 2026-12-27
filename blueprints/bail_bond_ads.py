@@ -2559,6 +2559,16 @@ def checkout_tier(plan):
         flash('This Black Friday price is available only to new customers buying an annual plan during the offer window.', 'info')
         return redirect('/black-friday' if black_friday_is_live() else '/pricing')
 
+    from services.monetization.funnel import log_event
+
+    log_event(
+        'checkout_started',
+        source='checkout:subscription',
+        page_path=request.path,
+        plan=plan,
+        user_id=int(public_user_id),
+    )
+
     keys = _app()._stripe_keys()
     base_url = (getattr(config, 'BASE_URL', '') or '').strip() or request.host_url.rstrip('/')
     stripe.api_key = keys['secret_key']

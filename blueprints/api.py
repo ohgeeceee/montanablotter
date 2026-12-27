@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from services.monetization.funnel import log_event
+
 import datetime
 import hmac
 import hashlib
@@ -1033,6 +1035,32 @@ def track_subscribe_event():
     source = payload.get('source') or ''
     page_path = payload.get('page_path') or request.path
     _app()._record_subscribe_event(event_type, source=source, page_path=page_path)
+    return ('', 204)
+
+
+@api_bp.route('/api/funnel/event', methods=['POST'])
+def track_funnel_event():
+    payload = request.get_json(silent=True)
+    if payload is None:
+        raw = request.get_data(as_text=True)
+        try:
+            payload = json.loads(raw) if raw else {}
+        except (TypeError, ValueError):
+            payload = {}
+    event_type = (payload.get('event_type') or '').strip()
+    if not event_type:
+        return ('', 204)
+    source = (payload.get('source') or '').strip()[:80]
+    page_path = (payload.get('page_path') or request.path)[:255]
+    plan = (payload.get('plan') or '').strip()[:40]
+    county = (payload.get('county') or '').strip()[:80]
+    log_event(
+        event_type[:40],
+        source=source,
+        page_path=page_path,
+        plan=plan,
+        county=county,
+    )
     return ('', 204)
 
 

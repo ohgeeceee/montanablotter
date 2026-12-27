@@ -1476,6 +1476,54 @@ def admin_source_health_log(job_name: str):
     )
 
 
+@admin_bp.route('/operations/funnel')
+@login_required
+def admin_funnel():
+    """Funnel event counts and recent activity for acquisition/conversion review."""
+    conn = get_db()
+    try:
+        by_event = conn.execute(
+            """
+            SELECT event_type, source, COUNT(*) AS events
+            FROM subscribe_events
+            WHERE created_at >= datetime('now', '-30 days')
+            GROUP BY event_type, source
+            ORDER BY events DESC
+            LIMIT 100
+            """
+        ).fetchall()
+        by_day = conn.execute(
+            """
+            SELECT DATE(created_at) AS day, COUNT(*) AS events
+            FROM subscribe_events
+            WHERE created_at >= datetime('now', '-30 days')
+            GROUP BY DATE(created_at)
+            ORDER BY day DESC
+            LIMIT 30
+            """
+        ).fetchall()
+        recent = conn.execute(
+            """
+            SELECT id, event_type, source, page_path, email_hash, created_at
+            FROM subscribe_events
+            ORDER BY id DESC
+            LIMIT 100
+            """
+        ).fetchall()
+        totals = conn.execute(
+            "SELECT COUNT(*) AS n FROM subscribe_events WHERE created_at >= datetime('now', '-30 days')"
+        ).fetchone()
+    finally:
+        conn.close()
+    return render_template(
+        'admin_funnel.html',
+        by_event=by_event,
+        by_day=by_day,
+        recent=recent,
+        total_events=totals['n'] if totals else 0,
+    )
+
+
 @admin_bp.route('/operations/landing-conversions')
 @login_required
 @require_role(*ADMIN_ACCESS_ROLES)
