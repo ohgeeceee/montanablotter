@@ -66,6 +66,11 @@ without autonomous production changes.
   extraction. The full no-key run wrote 441 records / 440 active rows and left
   the 13 HTML homepages unchanged. The 13 board homepages still need real
   order/list pages or PDFs; the Kimi key is not required for the ODC source.
+- License 13-source investigation: board pages only have rule notices/meeting
+  notices; newsletters only an aggregate FY2024-25 report (counts, no names);
+  DLI hearing pages are stubs/404 and their PDF link is a privacy policy. No
+  individual discipline data is published. The queue item now records this and
+  proposes records requests/manual intake instead of scraping stubs.
 - Current digest: 2 yellow findings (seasonal, missing digest sections), queue
   2 open. Backlog finding cleared.
 - iCourtCase: fixed both wrappers to default `/opt` and load only the three
