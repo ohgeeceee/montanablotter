@@ -14,6 +14,10 @@ import config
 import init_db
 
 
+def command_index(command: list[str], needle: str) -> int:
+    return command.index(needle)
+
+
 class AdminSourceHealthRetryTests(unittest.TestCase):
     def setUp(self) -> None:
         fd, self.db_path = tempfile.mkstemp(prefix="mb-source-health-", suffix=".db")
@@ -198,7 +202,113 @@ class AdminSourceHealthRetryTests(unittest.TestCase):
         self.assertIn("Manual jail retries", html)
         self.assertIn("manual_jail_retry_missoula", html)
 
-    def test_zero_fetch_incomplete_source_offers_retry(self) -> None:
+    def _add_zero_fetch_snapshot(self, slug: str, county: str, streak: int) -> None:
+        from services.ops.source_health import ensure_schema
+
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        try:
+            ensure_schema(conn)
+            conn.execute(
+                """
+                INSERT INTO source_health_snapshots
+                    (source_key, family, county, name, source_url, enabled, status,
+                     last_new_record_at, last_fetch_at, created_at, last_error,
+                     http_status, http_note, rows_total, rows_recent,
+                     last_fetch_count, zero_fetch_streak, metrics_json, issues_json, checked_at)
+                VALUES (?, 'jail', ?, ?, NULL, 1, 'incomplete',
+                        '2026-12-20 00:00:00', '2026-12-27 00:00:00', '2026-12-27 00:00:00', NULL,
+                        NULL, NULL, 1, 0, 0, ?, '{}',
+                        ?, '2026-12-27 00:00:00')
+                """,
+                (f"jail:{slug}", county, county.title(), streak,
+                 f'["0 fetched in {streak} consecutive successful runs"]'),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def test_retry_zero_fetch_queues_each_eligible_source(self) -> None:
+        self._add_zero_fetch_snapshot("missoula", "Missoula", 3)
+        self._add_zero_fetch_snapshot("granite", "Granite", 4)
+        self._add_zero_fetch_snapshot("powell", "Powell", 5)
+        conn = sqlite3.connect(self.db_path)
+        try:
+            for slug in ("granite", "powell"):
+                conn.execute(
+                    "INSERT INTO jail_booking_sources (county_slug, county_name, facility_name, roster_url, is_enabled) VALUES (?, ?, ?, 'https://example.invalid/roster', 1)",
+                    (slug, slug.title(), f"{slug.title()} Jail"),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
+        client = app_module.app.test_client()
+        self._login(client)
+        with patch("blueprints.admin.operations.subprocess.Popen") as popen:
+            response = client.post(
+                "/admin/operations/source-health/retry-zero-fetch",
+                data={"csrf_token": "test-csrf-token"},
+                follow_redirects=False,
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(popen.call_count, 3)
+        queued = {call.args[0][command_index(call.args[0], "--county") + 1] for call in popen.call_args_list}
+        self.assertEqual(queued, {"missoula", "granite", "powell"})
+
+        conn = sqlite3.connect(self.db_path)
+        try:
+            audit = conn.execute(
+                "SELECT action, metadata_json FROM audit_logs WHERE action = 'source_health.zero_fetch_retry_bulk'"
+            ).fetchone()
+            self.assertIsNotNone(audit)
+            self.assertIn('"queued": 3', audit[1])
+        finally:
+            conn.close()
+
+    def test_retry_zero_fetch_skips_recent_and_disabled(self) -> None:
+        self._add_zero_fetch_snapshot("missoula", "Missoula", 3)
+        self._add_zero_fetch_snapshot("granite", "Granite", 4)
+        conn = sqlite3.connect(self.db_path)
+        try:
+            conn.execute(
+                "INSERT INTO jail_booking_sources (county_slug, county_name, facility_name, roster_url, is_enabled) VALUES ('granite', 'Granite', 'Granite Jail', 'https://example.invalid/roster', 1)"
+            )
+            conn.execute(
+                "INSERT INTO jail_booking_sources (county_slug, county_name, facility_name, roster_url, is_enabled) VALUES ('powell', 'Powell', 'Powell Jail', 'https://example.invalid/roster', 0)"
+            )
+            finished = (datetime.now(timezone.utc) - timedelta(minutes=2)).strftime("%Y-%m-%d %H:%M:%S")
+            conn.execute(
+                "INSERT INTO scheduled_job_state (job_name, last_status, last_finished_at, updated_at) VALUES (?, 'failed', ?, ?)",
+                ("manual_jail_retry_missoula", finished, finished),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        client = app_module.app.test_client()
+        self._login(client)
+        with patch("blueprints.admin.operations.subprocess.Popen") as popen:
+            response = client.post(
+                "/admin/operations/source-health/retry-zero-fetch",
+                data={"csrf_token": "test-csrf-token"},
+                follow_redirects=False,
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(popen.call_count, 1)
+        args = popen.call_args.args[0]
+        self.assertIn("granite", args)
+
+    def test_retry_zero_fetch_page_offers_bulk_action(self) -> None:
+        self._add_zero_fetch_snapshot("missoula", "Missoula", 3)
+        self._add_zero_fetch_snapshot("granite", "Granite", 4)
+        client = app_module.app.test_client()
+        self._login(client)
+        response = client.get("/admin/operations/source-health?family=jail")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Retry all 2 zero-fetch sources", response.get_data(as_text=True))
+
+    def test_log_route_returns_tail(self) -> None:
         from services.ops.source_health import ensure_schema
 
         conn = sqlite3.connect(self.db_path)

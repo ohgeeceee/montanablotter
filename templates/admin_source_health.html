@@ -233,6 +233,26 @@
     </section>
     {% endif %}
 
+    {% if zero_fetch_sources %}
+    <section class="rounded-2xl border border-rose-200 bg-rose-50 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-rose-200 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+                <h2 class="text-lg font-black text-rose-900">Zero-fetch jail sources</h2>
+                <p class="text-xs text-rose-800 mt-1">
+                    {{ zero_fetch_sources|length }} enabled jail source{{ '' if zero_fetch_sources|length == 1 else 's' }} with 3+ consecutive successful zero-row fetches.
+                    Queue a background retry for each one.
+                </p>
+            </div>
+            <form method="post" action="{{ url_for('admin.admin_source_health_retry_zero_fetch') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="rounded-xl bg-rose-700 px-4 py-2 text-xs font-black text-white hover:bg-rose-800">
+                    Retry all {{ zero_fetch_sources|length }} zero-fetch source{{ '' if zero_fetch_sources|length == 1 else 's' }}
+                </button>
+            </form>
+        </div>
+    </section>
+    {% endif %}
+
     {% if manual_runs %}
     <section class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         <div class="px-5 py-4 border-b border-slate-200">

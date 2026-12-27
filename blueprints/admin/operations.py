@@ -1282,6 +1282,25 @@ def admin_source_health():
                 ).lower()
             ]
         try:
+            zero_fetch_sources = conn.execute(
+                """
+                SELECT s.source_key, s.county, s.name, s.zero_fetch_streak, s.status
+                FROM source_health_snapshots s
+                JOIN (
+                    SELECT source_key, MAX(id) AS max_id
+                    FROM source_health_snapshots
+                    GROUP BY source_key
+                ) latest ON latest.max_id = s.id
+                WHERE s.zero_fetch_streak >= 3
+                  AND s.enabled = 1
+                  AND s.status != 'blocked'
+                ORDER BY s.zero_fetch_streak DESC, s.county
+                LIMIT 50
+                """
+            ).fetchall()
+        except sqlite3.OperationalError:
+            zero_fetch_sources = []
+        try:
             manual_runs = conn.execute(
                 """
                 SELECT job_name, status, exit_code, started_at, finished_at,
@@ -1321,6 +1340,7 @@ def admin_source_health():
         status_filter=status_filter,
         q=q,
         manual_runs=manual_runs,
+        zero_fetch_sources=zero_fetch_sources,
         families=['jail', 'blotter', 'court', 'code_violations', 'civil_filings', 'license_sanctions'],
         statuses=['ok', 'lagging', 'incomplete', 'degraded', 'failing', 'stale', 'never_run', 'no_data', 'blocked', 'disabled', 'pending'],
     )
@@ -1366,6 +1386,70 @@ def admin_source_health_retry(slug: str):
             {'county_slug': slug, 'job_name': job_name, 'log_path': log_path},
         )
         flash(f'Manual retry queued for {source["county_name"]}. It runs in the background; check Source Health or the log in a few minutes.', 'success')
+    finally:
+        conn.close()
+    return redirect(url_for('admin.admin_source_health', family='jail'))
+
+
+@admin_bp.route('/operations/source-health/retry-zero-fetch', methods=['POST'])
+@login_required
+@require_role(*ADMIN_ACCESS_ROLES)
+def admin_source_health_retry_zero_fetch():
+    """Queue background retries for every jail source currently in a zero-fetch streak."""
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            """
+            SELECT s.source_key, s.county, s.name, s.zero_fetch_streak, s.status
+            FROM source_health_snapshots s
+            JOIN (
+                SELECT source_key, MAX(id) AS max_id
+                FROM source_health_snapshots
+                GROUP BY source_key
+            ) latest ON latest.max_id = s.id
+            WHERE s.zero_fetch_streak >= 3
+              AND s.enabled = 1
+              AND s.status != 'blocked'
+            ORDER BY s.zero_fetch_streak DESC, s.county
+            LIMIT 50
+            """
+        ).fetchall()
+
+        spawned: list[str] = []
+        skipped: list[str] = []
+        for row in rows:
+            slug = str(row["source_key"]).split(":", 1)[-1]
+            source = conn.execute(
+                "SELECT id, county_slug, county_name, is_enabled FROM jail_booking_sources WHERE county_slug = ?",
+                (slug,),
+            ).fetchone()
+            if source is None or not source["is_enabled"]:
+                skipped.append(row["county"])
+                continue
+            job_name = _manual_retry_job_name(slug)
+            if _manual_retry_recently_finished(conn, job_name):
+                skipped.append(row["county"])
+                continue
+            _spawn_manual_jail_retry(slug)
+            spawned.append(row["county"])
+            _log_admin_action(
+                'source_health.zero_fetch_retry',
+                'jail_booking_source',
+                source["id"],
+                {'county_slug': slug, 'job_name': job_name, 'zero_fetch_streak': int(row["zero_fetch_streak"])},
+            )
+
+        _log_admin_action(
+            'source_health.zero_fetch_retry_bulk',
+            'source_health',
+            None,
+            {'queued': len(spawned), 'skipped': len(skipped), 'counties': spawned},
+        )
+        if spawned:
+            flash(f'Queued {len(spawned)} zero-fetch jail retry{"s" if len(spawned) != 1 else ""}.'
+                  + (f' Skipped {len(skipped)} already running/recent or disabled.' if skipped else ''))
+        else:
+            flash('No new zero-fetch jail retries were queued; everything eligible is running or recent.' if not skipped else f'No new zero-fetch jail retries were queued. Skipped {len(skipped)} already running/recent or disabled.')
     finally:
         conn.close()
     return redirect(url_for('admin.admin_source_health', family='jail'))
