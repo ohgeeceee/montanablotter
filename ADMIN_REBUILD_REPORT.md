@@ -102,7 +102,7 @@ Prior rebuild backup also exists at `/opt/montanablotter/backups/admin-rebuild-2
 ## 5. Verification results
 
 - **Syntax:** `py_compile` on modified Python modules passed.
-- **Tests (Part 2 + Part 3 + Records Manager + Source Health retry + zero-fetch):** `42 passed, 39 warnings in 14.40s`:
+- **Tests (Part 2 + Part 3 + Records Manager + Source Health retry + zero-fetch + Montana Observatory):** `46 passed, 41 warnings in 16.33s`:
   - `tests/test_admin_part2_modules.py`
   - `tests/test_admin_command_center.py`
   - `tests/test_admin_social_platform_recap.py`
@@ -110,6 +110,8 @@ Prior rebuild backup also exists at `/opt/montanablotter/backups/admin-rebuild-2
   - `tests/test_admin_source_health_retry.py`
   - `tests/test_source_health_zero_fetch.py`
   - `tests/test_admin_source_health_retry.py` includes incomplete/degraded retry visibility and bulk zero-fetch queueing/dedupe/page-action coverage.
+- **Montana Crime Data Observatory:** `services/crime_database/observatory.py` aggregates FBI MTIBRS/NIBRS county-year and agency-month data, recent blotter records, MHP crashes, and 2024 population into separate, explicitly non-additive layers. `/montana-observatory` adds a public historical chart, county snapshot, residual `NOT SPECIFIED` callout, data-quality/coverage table, CSV export, and JSON summary/county endpoints. It is linked from the Crime Data, Crime Database, and MTIBRS Trends pages.
+  - `tests/test_montana_observatory.py` covers source separation, the NOT SPECIFIED residual, 2025/10-year county totals, per-100k rates, quality notes, and the public page.
 - **Command-center tests:** unauth page 302 to `/admin/login`; unauth API 401; authenticated page 200; JSON API 200; counts reflect seeded records/tickets; no forbidden secret markers.
 - **Social recap tests:** poster page includes platform recap; CSV returns `instagram,posted,1`, `instagram,shared,1`, `tiktok,failed,1`; unauth CSV 302.
 - **Production smoke after restart:**

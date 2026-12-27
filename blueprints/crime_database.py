@@ -10,6 +10,7 @@ from flask import Blueprint, Response, jsonify, render_template, request
 
 from db import get_db
 from services.api.auth import require_api_key
+from services.crime_database.observatory import build_observatory
 
 ANON_QUOTA = {"window_seconds": 86400, "max_requests": 1000}
 RECENT_LIMIT = 50
@@ -380,6 +381,73 @@ def register_crime_database_blueprint(app, get_db=get_db):
         finally:
             conn.close()
         return render_template("crime_database.html", data=data)
+
+    @bp.route("/montana-observatory")
+    def montana_observatory_page():
+        conn = _connect()
+        try:
+            data = build_observatory(conn)
+        finally:
+            conn.close()
+        return render_template("montana_observatory.html", data=data)
+
+    @bp.route("/api/montana-observatory/summary")
+    @require_api_key(allow_anonymous=True, anonymous_quota=ANON_QUOTA)
+    def api_montana_observatory_summary():
+        conn = _connect()
+        try:
+            return jsonify(build_observatory(conn)["summary"])
+        finally:
+            conn.close()
+
+    @bp.route("/api/montana-observatory/counties")
+    @require_api_key(allow_anonymous=True, anonymous_quota=ANON_QUOTA)
+    def api_montana_observatory_counties():
+        conn = _connect()
+        try:
+            return jsonify({"counties": build_county_rows(conn), "generated_at": _now_iso()})
+        finally:
+            conn.close()
+
+    @bp.route("/api/montana-observatory/export.csv")
+    @require_api_key(allow_anonymous=True, anonymous_quota=ANON_QUOTA)
+    def api_montana_observatory_export_csv():
+        conn = _connect()
+        try:
+            buffer = io.StringIO()
+            writer = csv.writer(buffer)
+            writer.writerow([
+                "county",
+                "population_2020",
+                "population_2024",
+                "fbi_2025_property",
+                "fbi_2025_violent",
+                "fbi_2025_total",
+                "fbi_10y_total",
+                "fbi_agencies",
+                "blotter_records",
+                "mhp_crashes",
+                "records_per_100k",
+                "crashes_per_100k",
+                "data_note",
+            ])
+            for row in build_county_rows(conn):
+                writer.writerow([
+                    row["county"], row["population_2020"], row["population_2024"],
+                    row["fbi_2025_property"], row["fbi_2025_violent"], row["fbi_2025_total"],
+                    row["fbi_10y_total"], row["fbi_agencies"], row["blotter_records"],
+                    row["mhp_crashes"],
+                    "" if row["records_per_100k"] is None else row["records_per_100k"],
+                    "" if row["crashes_per_100k"] is None else row["crashes_per_100k"],
+                    row["data_note"],
+                ])
+            return Response(
+                buffer.getvalue(),
+                mimetype="text/csv; charset=utf-8",
+                headers={"Content-Disposition": 'attachment; filename="montana-crime-observatory-counties.csv"'},
+            )
+        finally:
+            conn.close()
 
     @bp.route("/api/crime-database/overview")
     @require_api_key(allow_anonymous=True, anonymous_quota=ANON_QUOTA)

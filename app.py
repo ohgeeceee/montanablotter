@@ -1353,6 +1353,7 @@ _SIGNIN_WALL_EXEMPT_PREFIXES = (
     '/crime-map',
     '/safety-scorecards',
     '/crime-trends',
+    '/montana-observatory',
     # Public humor feed, read-only + PII-scrubbed
     '/funniest',
     '/funniest.json',
@@ -6120,6 +6121,7 @@ def inject_public_nav():
                 {'id': 'crime_atlas', 'href': '/crime-atlas', 'label': 'Crime Map'},
                 {'id': 'crime_data', 'href': '/crime-data', 'label': 'Crime Data'},
                 {'id': 'crime_database', 'href': '/crime-database', 'label': 'Crime Database'},
+                {'id': 'crime_observatory', 'href': '/montana-observatory', 'label': 'Crime Observatory'},
                 {'id': 'crashes', 'href': '/crashes', 'label': 'Highway Crashes'},
                 {'id': 'mhp_records', 'href': '/mhp-records', 'label': 'MHP Records'},
                 {'id': 'crime_trends', 'href': '/crime-trends', 'label': 'Crime Trends'},

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Montana Crime Data Observatory — MontanaBlotter.com</title>
+  <meta name="description" content="Separate Montana crime data layers: FBI MTIBRS/NIBRS history, public blotter records, MHP crashes, and Census population, with source-specific coverage and caveats.">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root{--bg:#070b14;--panel:#111a2b;--panel-2:#162238;--text:#e6edf7;--muted:#93a4bd;--accent:#38bdf8;--good:#34d399;--warn:#fbbf24;--bad:#f87171;--border:#22314a}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
+    a{color:var(--accent);text-decoration:none}
+    a:hover{text-decoration:underline}
+    header{background:var(--panel);border-bottom:1px solid var(--border);padding:14px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+    header h1{font-size:18px;margin:0}
+    header h1 span{color:var(--accent)}
+    header .nav-links{display:flex;gap:14px;margin-left:auto;font-size:13px;flex-wrap:wrap}
+    header .nav-links a{color:var(--muted)}
+    header .nav-links a:hover{color:var(--text)}
+    .wrap{max-width:1240px;margin:0 auto;padding:24px 20px 56px}
+    .hero{margin:0 0 22px}
+    .hero h1{font-size:clamp(30px,4.2vw,48px);line-height:1.06;margin:0 0 10px}
+    .hero p{max-width:980px;color:var(--muted);margin:0}
+    .hero .meta{color:var(--muted);font-size:13px;margin-top:10px}
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:22px 0}
+    .stat{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--border);border-radius:14px;padding:16px}
+    .stat .label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+    .stat .value{font-size:28px;font-weight:750;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+    .stat .note{color:var(--muted);font-size:12px}
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px;margin:0 0 22px}
+    .card h2{font-size:19px;margin:0 0 4px}
+    .card .sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+    .grid-2{display:grid;grid-template-columns:1.35fr 1fr;gap:18px}
+    .grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+    @media(max-width:900px){.grid-2{grid-template-columns:1fr}}
+    .chart-box{position:relative;height:340px}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+    th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;position:sticky;top:0;background:var(--panel)}
+    td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+    tbody tr:hover{background:var(--panel-2)}
+    .table-wrap{overflow:auto;max-height:560px;padding-right:4px}
+    .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+    .pill.good{color:var(--good);border-color:#1f4b3d}
+    .pill.warn{color:var(--warn);border-color:#4b3b1f}
+    .pill.bad{color:var(--bad);border-color:#4b2323}
+    .muted{color:var(--muted)}
+    .small{font-size:12px}
+    .links{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 0}
+    .button{display:inline-block;border:1px solid var(--border);border-radius:9px;padding:8px 12px;font-size:13px;color:var(--text);background:var(--panel-2)}
+    .button:hover{border-color:var(--accent);text-decoration:none}
+    .button.primary{background:var(--accent);border-color:var(--accent);color:#06202e;font-weight:700}
+    .callout{border:1px solid #4b3b1f;background:#241b0d;color:#fde68a;border-radius:12px;padding:14px 16px;margin:0 0 22px;font-size:14px}
+    .callout strong{color:#fff}
+    .notes{color:var(--muted);font-size:13px}
+    .notes ul{margin:8px 0 0 18px;padding:0}
+    .notes li{margin:5px 0}
+    .footer{color:var(--muted);font-size:12px;text-align:center;margin-top:34px}
+  </style>
+</head>
+<body>
+<header>
+  <h1>Montana <span>Crime Data Observatory</span></h1>
+  <div class="nav-links">
+    <a href="/crime-data">Blotter Crime Data</a>
+    <a href="/crime-database">Crime Database</a>
+    <a href="/crime-trends">MTIBRS Trends</a>
+    <a href="/">← Home</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>Separate sources. One geographic view.</h1>
+    <p>
+      This observatory keeps FBI historical agency data, recent public blotter records,
+      MHP crash incidents, and Census population in clearly labeled layers. They can be
+      compared by county and population, but they are not a single incident count and
+      are not additive across source systems.
+    </p>
+    <p class="meta">Generated {{ data.summary.generated_at }} · Public-records and federal summary data; see caveats below.</p>
+  </section>
+
+  <section class="stats" aria-label="Observatory totals">
+    <div class="stat">
+      <div class="label">FBI county-year rows</div>
+      <div class="value">{{ data.summary.fbi.by_year|length }} years</div>
+      <div class="note">{{ data.summary.fbi.counties }} Montana counties + {{ 'NOT SPECIFIED' }} residual · {{ data.summary.fbi.agency_count }} agencies</div>
+    </div>
+    <div class="stat">
+      <div class="label">FBI offenses (known counties)</div>
+      <div class="value">{{ "{:,}".format(data.summary.fbi.offenses_total) }}</div>
+      <div class="note">{{ "{:,}".format(data.summary.fbi.clearances_total) }} clearances · 2016–{{ data.summary.fbi.latest_year or '—' }}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Blotter records</div>
+      <div class="value">{{ "{:,}".format(data.summary.blotter.rows) }}</div>
+      <div class="note">{{ data.summary.blotter.counties }} counties · recent ingestion window</div>
+    </div>
+    <div class="stat">
+      <div class="label">MHP crash incidents</div>
+      <div class="value">{{ "{:,}".format(data.summary.crashes.rows) }}</div>
+      <div class="note">{{ data.summary.crashes.counties }} counties · recent CAD/feed window</div>
+    </div>
+    <div class="stat">
+      <div class="label">Census counties</div>
+      <div class="value">{{ data.summary.population.counties }}</div>
+      <div class="note">2020 and 2024 estimates for crude per-100k context</div>
+    </div>
+  </section>
+
+  <div class="callout">
+    <strong>Read the layers separately.</strong>
+    FBI rows are historical agency-reported MTIBRS/NIBRS data and include a
+    <code>NOT SPECIFIED</code> residual ({{ data.summary.fbi.not_specified_rows }} rows) that is not allocated to a county.
+    Blotter records and MHP crashes are recent ingestion windows. A zero or missing recent value means
+    <em>no evidence of zero</em> — it means no record was ingested or the source did not provide a value.
+  </div>
+
+  <section class="card">
+    <h2>Historical FBI series</h2>
+    <p class="sub">Known Montana counties only; the NOT SPECIFIED residual is excluded from this chart and shown separately.</p>
+    <div class="chart-box"><canvas id="fbiChart"></canvas></div>
+    <div class="links">
+      <span class="pill">Property</span>
+      <span class="pill">Violent</span>
+      <span class="pill">Clearances</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>County snapshot</h2>
+    <p class="sub">
+      Sorted by 2025 FBI offense total. Recent blotter/crash counts are shown separately; do not add them to FBI totals.
+      Rates use 2024 Census population and are crude, not age-adjusted.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>County</th>
+            <th class="num">2025 property</th>
+            <th class="num">2025 violent</th>
+            <th class="num">2025 total</th>
+            <th class="num">10-year FBI total</th>
+            <th class="num">Population 2024</th>
+            <th class="num">Blotter records</th>
+            <th class="num">MHP crashes</th>
+            <th class="num">Records / 100k</th>
+            <th class="num">Crashes / 100k</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in data.counties %}
+          <tr>
+            <td><strong>{{ row.county }}</strong><br><span class="small muted">{{ row.fbi_agencies }} agency{{ '' if row.fbi_agencies == 1 else 'ies' }} in FBI data</span></td>
+            <td class="num">{{ "{:,}".format(row.fbi_2025_property) }}</td>
+            <td class="num">{{ "{:,}".format(row.fbi_2025_violent) }}</td>
+            <td class="num"><strong>{{ "{:,}".format(row.fbi_2025_total) }}</strong></td>
+            <td class="num">{{ "{:,}".format(row.fbi_10y_total) }}</td>
+            <td class="num">{{ "{:,}".format(row.population_2024) }}</td>
+            <td class="num">{{ "{:,}".format(row.blotter_records) }}</td>
+            <td class="num">{{ "{:,}".format(row.mhp_crashes) }}</td>
+            <td class="num">{{ "%.1f"|format(row.records_per_100k) if row.records_per_100k is not none else '—' }}</td>
+            <td class="num">{{ "%.1f"|format(row.crashes_per_100k) if row.crashes_per_100k is not none else '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="10">No county rows available.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="links">
+      <a class="button primary" href="/api/montana-observatory/export.csv" download>Download county CSV</a>
+      <a class="button" href="/api/montana-observatory/counties">JSON counties</a>
+      <a class="button" href="/api/montana-observatory/summary">JSON summary</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Data quality and coverage</h2>
+    <p class="sub">What is included, what is missing, and why a zero is not proof of no incident.</p>
+    <div class="table-wrap" style="max-height:440px">
+      <table>
+        <thead><tr><th>Check</th><th class="num">Value</th><th>Why it matters</th></tr></thead>
+        <tbody>
+          {% for row in data.quality %}
+          <tr>
+            <td><strong>{{ row.metric }}</strong></td>
+            <td class="num">{{ row.value }}</td>
+            <td class="small muted">{{ row.note }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Source layers</h2>
+    <div class="grid-3">
+      <div class="stat">
+        <div class="label">FBI CDE / MTIBRS-NIBRS</div>
+        <div class="value">{{ "{:,}".format(data.summary.fbi.agency_month_rows) }}</div>
+        <div class="note">Agency-month rows · {{ data.summary.fbi.agency_count }} agencies · 2016–{{ data.summary.fbi.latest_year or '—' }}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Blotter records</div>
+        <div class="value">{{ "{:,}".format(data.summary.blotter.rows) }}</div>
+        <div class="note">{{ data.summary.blotter.start or '—' }} → {{ data.summary.blotter.end or '—' }}</div>
+      </div>
+      <div class="stat">
+        <div class="label">MHP crashes</div>
+        <div class="value">{{ "{:,}".format(data.summary.crashes.rows) }}</div>
+        <div class="note">{{ data.summary.crashes.start or '—' }} → {{ data.summary.crashes.end or '—' }}</div>
+      </div>
+    </div>
+    <div class="notes" style="margin-top:16px">
+      <ul>
+        <li>FBI data is agency-reported and may be preliminary or revised; <code>NOT SPECIFIED</code> is a residual, not a county.</li>
+        <li>Blotter records are public-records documents; not every incident or arrest appears in every feed.</li>
+        <li>MHP crash incidents are CAD/feed events and are not a complete traffic crash report.</li>
+        <li>Rates are crude per-100k counts using 2024 population estimates; they are not age-adjusted and should not be used as a ranking of individual agencies or officers.</li>
+      </ul>
+    </div>
+  </section>
+
+  <p class="footer">MontanaBlotter.com · Data observatory generated from the local database · <a href="/data-api">API docs</a></p>
+</main>
+
+<script>
+(function () {
+  const years = {{ data.summary.fbi.by_year | tojson }};
+  const canvas = document.getElementById('fbiChart');
+  if (!canvas || !years.length) return;
+  new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: years.map(row => row.year),
+      datasets: [
+        { label: 'Property', data: years.map(row => row.property), backgroundColor: 'rgba(56,189,248,0.72)', borderColor: '#38bdf8', borderWidth: 1 },
+        { label: 'Violent', data: years.map(row => row.violent), backgroundColor: 'rgba(248,113,113,0.72)', borderColor: '#f87171', borderWidth: 1 },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#e6edf7' } },
+        tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y.toLocaleString() } },
+      },
+      scales: {
+        x: { ticks: { color: '#93a4bd' }, grid: { color: '#22314a' } },
+        y: { beginAtZero: true, ticks: { color: '#93a4bd', callback: v => v.toLocaleString() }, grid: { color: '#22314a' } },
+      },
+    },
+  });
+})();
+</script>
+</body>
+</html>
