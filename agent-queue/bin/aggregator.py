@@ -50,8 +50,11 @@ def list_items(subdir):
     if not d.exists():
         return []
     return [
-        x for x in d.iterdir()
-        if x.is_dir() and not x.name.startswith(("_", "."))
+        x
+        for x in d.iterdir()
+        if x.is_dir()
+        and not x.name.startswith(("_", ".", "archive"))
+        and (x / "ITEM.md").exists()
     ]
 
 

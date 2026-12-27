@@ -14,6 +14,7 @@ phrases, a reader angle.
 Usage (run from repo root):
     venv/bin/python3 scripts/maintenance/seasonal_roundup.py            # current season
     venv/bin/python3 scripts/maintenance/seasonal_roundup.py --dry-run
+    venv/bin/python3 scripts/maintenance/seasonal_roundup.py --date 2026-10-01 --dry-run
     venv/bin/python3 scripts/maintenance/seasonal_roundup.py --force    # regenerate current season
 
 This is intended to be run by cron on season boundaries (see crontab.txt).
@@ -43,10 +44,11 @@ def _season_slug(d: date) -> str:
     return f"montana-{season}-{year}-public-safety"
 
 
-def _real_aggregates(window_days: int = 90) -> dict:
+def _real_aggregates(window_days: int = 90, today: date | None = None) -> dict:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    since = (date.today() - timedelta(days=window_days)).isoformat()
+    today = today or date.today()
+    since = (today - timedelta(days=window_days)).isoformat()
     out: dict = {"window_days": window_days}
     try:
         out["bookings"] = conn.execute(
@@ -116,15 +118,21 @@ Voice (most important -- readers say prior posts felt robotic, so break it):
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--date", help="backfill a specific date (YYYY-MM-DD); overrides the current date")
     ap.add_argument("--force", action="store_true", help="regenerate even if this season's post exists")
     args = ap.parse_args()
 
-    today = date.today()
+    try:
+        today = date.fromisoformat(args.date) if args.date else date.today()
+    except ValueError:
+        print("invalid --date (expected YYYY-MM-DD)", file=sys.stderr)
+        return 2
+
     season = SEASON_FOR_MONTH[today.month]
     year = today.year if today.month != 12 else today.year + 1
     slug = _season_slug(today)
 
-    agg = _real_aggregates()
+    agg = _real_aggregates(today=today)
     if args.dry_run:
         print(json.dumps({"slug": slug, "season": season, "year": year, "aggregates": agg}, indent=2))
         return 0

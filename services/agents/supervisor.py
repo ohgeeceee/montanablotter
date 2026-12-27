@@ -235,7 +235,11 @@ def _tls_days(host: str, port: int = 443, timeout: float = 5.0) -> Optional[int]
 
 
 def _is_item_dir(path: Path) -> bool:
-    return path.is_dir() and not path.name.startswith(("_", "."))
+    return (
+        path.is_dir()
+        and not path.name.startswith(("_", "."))
+        and (path / "ITEM.md").exists()
+    )
 
 
 def _item_age_days(name: str, today: date) -> int:
@@ -254,7 +258,11 @@ def _queue_summary(root: Path) -> dict[str, Any]:
     aged_by: dict[str, int] = {}
     for sub in QUEUE_SUBDIRS:
         directory = Path(root) / sub
-        items = [p for p in directory.iterdir() if _is_item_dir(p)] if directory.exists() else []
+        items = [
+            p
+            for p in directory.iterdir()
+            if _is_item_dir(p) and p.name != "archive"
+        ] if directory.exists() else []
         open_by[sub] = len(items)
         aged_by[sub] = sum(1 for p in items if _item_age_days(p.name, today) > 7)
     total_open = sum(open_by[p] for p in PROFILES) + open_by["new-counties"]
@@ -431,9 +439,11 @@ def build_findings(obs: Observations) -> list[Finding]:
                 evidence=f"{name} first_due_at={check.get('first_due_at') or 'unknown'} and no log exists at {log_path}. "
                 "The cron entry is seasonal (Jan/Apr/Jul/Oct 1), so the next expected runs are "
                 "2027-01-01 and later.",
-                action="Confirm whether the 2026-10-01 run was intentionally skipped. If not, run "
-                "scripts/maintenance/seasonal_roundup.py in report mode first, then schedule it; "
-                "if intentional, update the watchdog's first_due_at so the finding does not recur.",
+                action="The script now supports `--date YYYY-MM-DD` for backfills. Verified: "
+                "`--dry-run --date 2026-10-01` resolves to `montana-fall-2026-public-safety` "
+                "with 4,548 bookings and 4,159 active warrants in the 90-day window. A real run "
+                "would upsert/publish that post; publishing is Red-tier and needs approval. If "
+                "the Oct 1 run was intentionally skipped, update the watchdog's first_due_at.",
                 reasoning="A missed seasonal run is a schedule/data-completeness question, not an "
                 "outage. The report-only run avoids publishing anything.",
                 rollback="If a report-only run wrote files, move them to a dated temp directory; "
@@ -598,10 +608,10 @@ def build_findings(obs: Observations) -> list[Finding]:
             title="Daily digest is missing raw sections",
             evidence=f"Missing for {datetime.now(timezone.utc):%Y-%m-%d}: {', '.join(missing)}. "
             "The ops section is written by this supervisor; the profile sections have not run.",
-            action="Restore the four profile digest runs or execute them manually. The bundled "
-            "agent-queue/bin/run-digest.sh still references /root/montanablotter and must be "
-            "repointed to /opt/montanablotter before it can work. Until then, read the ops section "
-            "and treat the missing sections as an open pipeline gap.",
+            action="Restore the four profile digest runs or execute them manually. The "
+            "run-digest.sh path bug is fixed (/opt venv and AGENT_QUEUE); the profile commands "
+            "still need verification. Run the cycle before the 14:50 supervisor digest, or "
+            "restore the cron entries. Until then, treat the missing sections as an open pipeline gap.",
             reasoning="The daily aggregate is only as good as its sections; a missing section is "
             "itself the finding. Do not fabricate the missing profiles' content.",
             rollback="None — digest files only.",

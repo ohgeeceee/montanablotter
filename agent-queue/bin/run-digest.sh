@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export PATH="/root/.local/bin:$PATH"
+export PATH="/opt/montanablotter/venv/bin:/root/.local/bin:$PATH"
+export AGENT_QUEUE="${AGENT_QUEUE:-/opt/montanablotter/agent-queue}"
 
 # Drive the digest cycle:
 #   1. Ask each profile to write its raw section
@@ -54,7 +55,7 @@ done
 
 # Step 2 — small settle, then aggregate.
 sleep 5
-DIGEST_PATH="$(python3 "$SCRIPT_DIR/aggregator.py" "$MODE" "$STAMP")"
+DIGEST_PATH="$(/opt/montanablotter/venv/bin/python3 "$SCRIPT_DIR/aggregator.py" "$MODE" "$STAMP")"
 echo "[$(date +%T)] aggregated → $DIGEST_PATH"
 
 # Step 3 — delivery. Prefer an explicit DIGEST_DELIVERY_CMD; otherwise fall

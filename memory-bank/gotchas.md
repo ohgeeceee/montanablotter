@@ -103,6 +103,9 @@ Hard-won lessons. Append with a date; don't delete — strike through if obsolet
   lingering (`~/.config/systemd/user/`); the watchdog falls back to the HTTP bootstrap on
   127.0.0.1:8010 when the system unit is inactive. The corrected system unit lives in
   `ops/systemd/agent-events.service` for a future root install.
+- **Queue counts must require an `ITEM.md` and exclude `archive/`.** The supervisor and
+  digest aggregator originally counted every subdirectory, so historical/non-item dirs
+  inflated the backlog. Both now count only real item directories; `archive` is excluded.
 
 
 ## Blog rendering and Gunicorn reloads

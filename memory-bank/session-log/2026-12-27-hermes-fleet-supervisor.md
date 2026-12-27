@@ -45,6 +45,22 @@ without autonomous production changes.
 - `agent-queue/digests/daily/2026-12-27.md`: generated digest.
 - Agent-events user unit started and verified; no other service restarts.
 
+## Follow-up: queue accuracy, seasonal backfill, digest paths
+
+- Fixed queue counting: `_is_item_dir` now requires ITEM.md and `_queue_summary`
+  excludes `archive`; aggregator `list_items` does the same. The backlog was
+  inflated by historical/non-item directories; after archiving the spurious
+  backlog item, actual open items were 2.
+- Added `--date YYYY-MM-DD` to `scripts/maintenance/seasonal_roundup.py` for
+  backfills. `--dry-run --date 2026-10-01` verifies the fall 2026 slug and
+  aggregates (4,548 bookings, 4,159 active warrants). Publishing the post is
+  still Red-tier/pending approval.
+- Fixed `agent-queue/bin/run-digest.sh` paths from `/root/montanablotter` to
+  `/opt/montanablotter` (venv python and AGENT_QUEUE). The profile commands
+  still need verification; the digest still lacks ingest/dev/civic sections.
+- Current digest: 2 yellow findings (seasonal, missing digest sections), queue
+  2 open. Backlog finding cleared.
+
 ## Handoff notes
 
 - Review the five `agent-queue/ops/2026-12-27-*` items. The two highest-value
