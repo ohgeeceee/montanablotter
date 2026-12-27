@@ -26,3 +26,8 @@ description = "Stripe publishable key (pk_live) in the Stripe Buy Button — pub
 paths = ['''templates/remove_my_name\.html$''']
 regexes = ['''pk_live_[A-Za-z0-9]{20,}''']
 
+[[allowlists]]
+description = "Synthetic 64-hex CSRF token used by the Yellowstone unit test (not a real credential)"
+paths = ['''tests/test_yellowstone_inmate\.py$''']
+regexes = ['''a095464754e7552364e43f2ea89c7004462f99f136f5477b2744e0c093b3a31f''']
+
