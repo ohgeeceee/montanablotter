@@ -60,6 +60,10 @@ without autonomous production changes.
   still need verification; the digest still lacks ingest/dev/civic sections.
 - Current digest: 2 yellow findings (seasonal, missing digest sections), queue
   2 open. Backlog finding cleared.
+- iCourtCase: fixed both wrappers to default `/opt` and load only the three
+  keys from `.env`. Preflight is blocked by an empty `ICOURTCASE_COOKIE_HEADER`
+  (length 0); created ingest queue items for the manual session capture/cron and
+  the five manual code-violation sources. No cron added until preflight passes.
 
 ## Handoff notes
 

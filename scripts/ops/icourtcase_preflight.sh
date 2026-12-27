@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="/root/montanablotter"
+ROOT="${ROOT:-/opt/montanablotter}"
 PY="$ROOT/venv/bin/python"
 
 cd "$ROOT"
+
+# Load only the iCourtCase keys when BASH_ENV did not already export them.
+if [[ -z "${ICOURTCASE_BASE_URLS:-}" && -f "$ROOT/.env" ]]; then
+  set -a
+  source <(grep -E '^(export +)?ICOURTCASE_(BASE_URLS|SEARCH_PATHS|COOKIE_HEADER)=' "$ROOT/.env")
+  set +a
+fi
 
 # Auto-source sidecar env file if present and vars are missing
 if [[ -z "${ICOURTCASE_BASE_URLS:-}" && -f "$ROOT/.secrets/icourtcase.env" ]]; then

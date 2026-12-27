@@ -106,6 +106,10 @@ Hard-won lessons. Append with a date; don't delete — strike through if obsolet
 - **Queue counts must require an `ITEM.md` and exclude `archive/`.** The supervisor and
   digest aggregator originally counted every subdirectory, so historical/non-item dirs
   inflated the backlog. Both now count only real item directories; `archive` is excluded.
+- **iCourtCase cookie is empty until captured.** `.env` has `BASE_URLS`/`SEARCH_PATHS`
+  but `COOKIE_HEADER` length 0. Run the Playwright capture with `--include-cookies`,
+  then the preflight. The wrappers now default to `/opt` and load only the three keys;
+  scheduling the ingest before the capture would mark 56 sources with a preflight error.
 
 
 ## Blog rendering and Gunicorn reloads

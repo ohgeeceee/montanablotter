@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="/root/montanablotter"
+ROOT="${ROOT:-/opt/montanablotter}"
 PY="$ROOT/venv/bin/python"
 
 cd "$ROOT"
+
+# The production env holds the iCourtCase endpoints/session. Load only
+# those keys when the cron's BASH_ENV did not already export them; sourcing
+# the whole .env under `set -u` trips on an unrelated unbound variable.
+if [[ -z "${ICOURTCASE_BASE_URLS:-}" && -f "$ROOT/.env" ]]; then
+  set -a
+  source <(grep -E '^(export +)?ICOURTCASE_(BASE_URLS|SEARCH_PATHS|COOKIE_HEADER)=' "$ROOT/.env")
+  set +a
+fi
 
 # Optional secure sidecar env file for session cookies/endpoints.
 # Keep this file mode 600 and root-owned.
