@@ -3092,6 +3092,16 @@ def _apply_subscription_stripe_event(conn, event):
         subscription_id = (data_object.get('subscription') or '').strip()
         customer_id = (data_object.get('customer') or '').strip()
         if public_user_id.isdigit() and plan in {'plus', 'pro', 'warrant_access'}:
+            try:
+                from services.monetization.funnel import log_event
+                log_event(
+                    'checkout_completed',
+                    source='stripe:checkout.completed',
+                    page_path='/checkout',
+                    plan=plan,
+                )
+            except Exception:
+                pass
             conn.execute(
                 '''
                 UPDATE public_users
@@ -11390,8 +11400,10 @@ def public_incident_detail(record_id: int):
     return public_record_detail(record_id)
 
 
-def _record_date_for_upgrade(record: dict) -> str:
+def _record_date_for_upgrade(record) -> str:
     """Best-effort date string for choosing Plus vs Pro on an incident."""
+    if not isinstance(record, dict):
+        record = dict(record)
     for key in ('date', 'created_at', 'time'):
         value = record.get(key)
         if value:
