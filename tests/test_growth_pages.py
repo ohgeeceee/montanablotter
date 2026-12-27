@@ -49,6 +49,45 @@ class GrowthPageTests(unittest.TestCase):
         self.assertIn('"lowPrice": "26"', html)
         self.assertIn('"highPrice": "260"', html)
 
+
+    def test_business_page_and_lead_form(self) -> None:
+        client = app_module.app.test_client()
+        page = client.get("/business")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("Business / Team / API", html)
+        self.assertIn('id="lead-form"', html)
+        self.assertIn('name="package_interest"', html)
+
+        response = client.post(
+            "/business",
+            data={
+                "name": "Test Analyst",
+                "firm": "Test Newsroom",
+                "email": "test@example.com",
+                "phone": "555-0100",
+                "county": "Missoula",
+                "package_interest": "Newsroom",
+                "message": "Need 3 seats and API access.",
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+        conn = sqlite3.connect(self.db_path)
+        try:
+            row = conn.execute(
+                "SELECT product, firm_or_agency, email, county, package_interest, message, source FROM advertise_sales_leads"
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertIsNotNone(row)
+        self.assertEqual(row[0], "business")
+        self.assertEqual(row[1], "Test Newsroom")
+        self.assertEqual(row[2], "test@example.com")
+        self.assertEqual(row[3], "Missoula")
+        self.assertEqual(row[4], "Newsroom")
+        self.assertIn("API access", row[5])
+        self.assertEqual(row[6], "business_landing")
+
     def test_county_page_has_upgrade_band(self) -> None:
         response = app_module.app.test_client().get("/county/missoula")
         self.assertEqual(response.status_code, 200)

@@ -1038,6 +1038,65 @@ def track_subscribe_event():
     return ('', 204)
 
 
+@api_bp.route('/business', methods=['GET', 'POST'])
+def business_lead_page():
+    """Public business/team/API sales page and lead intake.
+
+    Leads land in advertise_sales_leads with product='business'; they are
+    separate from paid orders and are reviewed by the sales team.
+    """
+    form = {
+        'name': '',
+        'firm': '',
+        'email': '',
+        'phone': '',
+        'county': '',
+        'package_interest': 'Business / Team / API',
+        'message': '',
+    }
+    if request.method == 'POST':
+        form.update({
+            'name': (request.form.get('name') or '').strip()[:200],
+            'firm': (request.form.get('firm') or '').strip()[:200],
+            'email': (request.form.get('email') or '').strip().lower()[:200],
+            'phone': (request.form.get('phone') or '').strip()[:40],
+            'county': (request.form.get('county') or '').strip()[:120],
+            'package_interest': (request.form.get('package_interest') or 'Business / Team / API').strip()[:160],
+            'message': (request.form.get('message') or '').strip()[:2000],
+        })
+        errors = []
+        if not form['name']:
+            errors.append('Name is required.')
+        if not form['email'] or '@' not in form['email']:
+            errors.append('A valid email is required.')
+        if errors:
+            return render_template('business.html', contact='error', form=form, errors=errors), 400
+        from init_db import ensure_advertise_sales_lead_schema
+        conn = get_db()
+        try:
+            ensure_advertise_sales_lead_schema(conn)
+            ip_hash = hashlib.sha256((request.remote_addr or '').encode()).hexdigest()[:32]
+            conn.execute(
+                """
+                INSERT INTO advertise_sales_leads (
+                    product, name, firm_or_agency, email, phone, county,
+                    package_interest, message, source, ip_hash, user_agent, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new')
+                """,
+                (
+                    'business', form['name'], form['firm'], form['email'], form['phone'],
+                    form['county'], form['package_interest'], form['message'],
+                    'business_landing', ip_hash, (request.headers.get('User-Agent') or '')[:500],
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return render_template('business.html', contact='submitted', form=form, errors=[]), 201
+
+    return render_template('business.html', contact=request.args.get('contact'), form=form, errors=[])
+
+
 @api_bp.route('/api/funnel/event', methods=['POST'])
 def track_funnel_event():
     payload = request.get_json(silent=True)

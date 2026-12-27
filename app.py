@@ -1355,6 +1355,7 @@ _SIGNIN_WALL_EXEMPT_PREFIXES = (
     '/crime-trends',
     '/montana-observatory',
     '/pro',
+    '/business',
     # Public humor feed, read-only + PII-scrubbed
     '/funniest',
     '/funniest.json',
@@ -9650,6 +9651,9 @@ def _sitemap_static_urls():
         (f'{BASE_URL}/crime-data', None),
         (f'{BASE_URL}/crime-database', None),
         (f'{BASE_URL}/montana-observatory', None),
+        (f'{BASE_URL}/pricing', None),
+        (f'{BASE_URL}/pro', None),
+        (f'{BASE_URL}/business', None),
         (f'{BASE_URL}/feed.xml', None),
     ]
 

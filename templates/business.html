@@ -1,0 +1,164 @@
+{% extends "public_page_base.html" %}
+
+{% set page_title = "Business / Team / API" %}
+{% set meta_description = "Custom onboarding, statewide data access, API/webhook access, and county coverage for Montana newsrooms, investigators, and organizations. Talk to Montana Blotter." %}
+{% set canonical_url = "https://mtblotter.com/business" %}
+{% set og_title = "Business / Team / API | Montana Blotter" %}
+{% set og_description = meta_description %}
+
+{% block body_class %}public-business-page{% endblock %}
+
+{% block content %}
+<main class="public-main-stack">
+    <section class="public-hero">
+        <div class="public-hero__frame">
+            <div class="max-w-4xl">
+                <p class="public-eyebrow">For organizations</p>
+                <h1 class="public-title">
+                    Business / Team / API
+                    <span class="block" style="color: var(--public-amber);">Built for research workflows</span>
+                </h1>
+                <p class="public-copy max-w-3xl">
+                    Montana Blotter for newsrooms, investigators, legal teams, and organizations that need durable access across multiple accounts, counties, and export workflows. Start with a conversation about your counties, people, and reporting volume.
+                </p>
+                <div class="mt-6 flex flex-wrap gap-3">
+                    <a href="#lead-form" class="public-cta public-cta--accent">Request a team/API plan</a>
+                    <a href="/pro" class="public-cta public-cta--outline">Compare individual Pro plans</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="public-section">
+        <div class="max-w-7xl mx-auto">
+            <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <div class="public-card">
+                    <div class="public-card__body">
+                        <h3 class="public-card__title">Multi-account access</h3>
+                        <p class="public-card__text">Separate seats or accounts for reporters, researchers, or investigators, with shared billing and a clear owner.</p>
+                    </div>
+                </div>
+                <div class="public-card">
+                    <div class="public-card__body">
+                        <h3 class="public-card__title">API / webhooks</h3>
+                        <p class="public-card__text">Pull records into your own workflow or subscribe to changes when a county, person, or case enters the archive.</p>
+                    </div>
+                </div>
+                <div class="public-card">
+                    <div class="public-card__body">
+                        <h3 class="public-card__title">County coverage</h3>
+                        <p class="public-card__text">Choose the Montana counties, agencies, or statewide warrant scope your team actually searches.</p>
+                    </div>
+                </div>
+                <div class="public-card">
+                    <div class="public-card__body">
+                        <h3 class="public-card__title">Exports / reports</h3>
+                        <p class="public-card__text">CSV and PDF workflows for case files, investigations, and editorial packages, with a repeatable reporting cadence.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-8 grid gap-4 lg:grid-cols-3">
+                <div class="public-card">
+                    <div class="public-card__body">
+                        <h3 class="public-card__title">Onboarding</h3>
+                        <p class="public-card__text">We walk your team through the archive, saved searches, watchlists, exports, and the exact scope you need.</p>
+                    </div>
+                </div>
+                <div class="public-card">
+                    <div class="public-card__body">
+                        <h3 class="public-card__title">Security / access</h3>
+                        <p class="public-card__text">Accounts are tied to a named contact and access can be adjusted as your team changes. We do not sell data.</p>
+                    </div>
+                </div>
+                <div class="public-card">
+                    <div class="public-card__body">
+                        <h3 class="public-card__title">Custom terms</h3>
+                        <p class="public-card__text">Budget, seat count, reporting cadence, and API volume are discussed before a plan is quoted. No hidden setup fees.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="lead-form" class="public-section">
+        <div class="max-w-4xl mx-auto">
+            <div class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+                <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                    <div>
+                        <h2 class="text-2xl font-black text-slate-900">Tell us about your team</h2>
+                        <p class="mt-1 text-sm text-slate-600">We review within one business day. This is a sales inquiry, not a ticket, and no payment is collected here.</p>
+                    </div>
+                    <span class="public-pill public-pill--soft">Team / API / custom</span>
+                </div>
+
+                {% if contact == 'submitted' %}
+                <div class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                    <strong>Thanks. We received your inquiry.</strong> We will follow up within one business day.
+                </div>
+                {% elif contact == 'error' %}
+                <div class="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+                    <strong>Please check the form.</strong>
+                    {% for error in errors %}<div>{{ error }}</div>{% endfor %}
+                </div>
+                {% endif %}
+
+                <form method="POST" action="/business" class="mt-5 grid gap-4 md:grid-cols-2">
+                    <div>
+                        <label class="public-label" for="business-name">Name <span class="text-red-600">*</span></label>
+                        <input id="business-name" name="name" type="text" required maxlength="200" value="{{ form['name'] }}" class="public-input" autocomplete="name">
+                    </div>
+                    <div>
+                        <label class="public-label" for="business-firm">Firm / organization</label>
+                        <input id="business-firm" name="firm" type="text" maxlength="200" value="{{ form['firm'] }}" class="public-input" autocomplete="organization">
+                    </div>
+                    <div>
+                        <label class="public-label" for="business-email">Email <span class="text-red-600">*</span></label>
+                        <input id="business-email" name="email" type="email" required maxlength="200" value="{{ form['email'] }}" class="public-input" autocomplete="email">
+                    </div>
+                    <div>
+                        <label class="public-label" for="business-phone">Phone</label>
+                        <input id="business-phone" name="phone" type="tel" maxlength="40" value="{{ form['phone'] }}" class="public-input" autocomplete="tel">
+                    </div>
+                    <div>
+                        <label class="public-label" for="business-county">County / area of focus</label>
+                        <input id="business-county" name="county" type="text" maxlength="120" value="{{ form['county'] }}" class="public-input" placeholder="e.g. Missoula, or statewide">
+                    </div>
+                    <div>
+                        <label class="public-label" for="business-package">Plan interest</label>
+                        <select id="business-package" name="package_interest" class="public-input">
+                            <option>Business / Team / API</option>
+                            <option>Newsroom</option>
+                            <option>Investigator / legal team</option>
+                            <option>County / agency research</option>
+                            <option>Custom scope</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="public-label" for="business-message">What do you need?</label>
+                        <textarea id="business-message" name="message" rows="5" maxlength="2000" class="public-input" placeholder="Number of seats, counties, records you need, reporting cadence, and any API/webhook requirements.">{{ form['message'] }}</textarea>
+                    </div>
+                    <div class="md:col-span-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <p class="text-xs text-slate-500">By submitting, you agree to our <a href="/privacy">Privacy Policy</a> and <a href="/terms-of-use">Terms of Use</a>.</p>
+                        <button type="submit" class="public-cta public-cta--accent">Send inquiry</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <section class="public-section">
+        <div class="max-w-7xl mx-auto">
+            <div class="rounded-3xl border border-slate-200 bg-slate-900 px-6 py-6 text-white">
+                <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                    <div>
+                        <h2 class="text-xl font-black">Prefer email?</h2>
+                        <p class="mt-1 text-sm text-slate-300">Include your organization, counties, and volume. We reply within one business day.</p>
+                    </div>
+                    <a href="mailto:business@mtblotter.com" class="public-cta public-cta--light">business@mtblotter.com</a>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+{% endblock %}
