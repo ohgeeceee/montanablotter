@@ -11386,10 +11386,52 @@ def public_post_detail(post_id):
 @app.route('/record/<int:record_id>')
 
 @app.route('/incident/<int:record_id>')
-def public_incident_detail(record_id):
+def public_incident_detail(record_id: int):
     return public_record_detail(record_id)
 
-def public_record_detail(record_id):
+
+def _record_date_for_upgrade(record: dict) -> str:
+    """Best-effort date string for choosing Plus vs Pro on an incident."""
+    for key in ('date', 'created_at', 'time'):
+        value = record.get(key)
+        if value:
+            return str(value)
+    return ''
+
+
+def _upgrade_plan_for_record(record: dict) -> str:
+    """Recommend Pro for records older than 12 months; Plus for the rest."""
+    raw = _record_date_for_upgrade(record)
+    if not raw:
+        return 'plus'
+    try:
+        text = raw.replace('Z', '+00:00')
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            parsed = datetime.strptime(raw[:10], '%Y-%m-%d')
+    except (ValueError, TypeError):
+        return 'plus'
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone().replace(tzinfo=None)
+    if datetime.now() - parsed > timedelta(days=365):
+        return 'pro'
+    return 'plus'
+
+
+def _upgrade_reason_for_record(record: dict) -> str:
+    if _upgrade_plan_for_record(record) == 'pro':
+        return ('This record is older than 12 months, so Plus is not enough. Pro keeps the full searchable archive, '
+                'statewide alerts, watchlists, saved searches, CSV/PDF exports, and priority support.')
+    return ('You reached the free preview limit. Plus keeps 12 months of searchable history, up to 5 counties, '
+            'watchlists, saved searches, and PDF exports.')
+
+
+def _upgrade_cta_for_record(record: dict) -> str:
+    return f'/checkout/{_upgrade_plan_for_record(record)}?interval=monthly'
+
+
+def public_record_detail(record_id: int):
     conn = get_db()
     record = conn.execute(
         '''
@@ -11520,9 +11562,9 @@ def public_record_detail(record_id):
         current_year=datetime.now().year,
         paywall_blocked=paywall_blocked,
         paywall_counts=paywall_counts,
-        upgrade_plan='plus',
-        upgrade_reason='You reached the free preview limit. Plus keeps 12 months of searchable history, up to 5 counties, watchlists, saved searches, and PDF exports.',
-        upgrade_cta_url='/checkout/plus?interval=monthly',
+        upgrade_plan=_upgrade_plan_for_record(record),
+        upgrade_reason=_upgrade_reason_for_record(record),
+        upgrade_cta_url=_upgrade_cta_for_record(record),
         public_user=public_user,
         is_saved=is_saved,
         parent_post_url=parent_post_url,

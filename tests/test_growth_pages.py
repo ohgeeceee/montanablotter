@@ -94,3 +94,14 @@ class GrowthPageTests(unittest.TestCase):
         html = response.get_data(as_text=True)
         self.assertIn("Stay on top of Missoula news and history", html)
         self.assertIn('data-funnel="plan_cta_click" data-funnel-source="county_plus"', html)
+
+    def test_record_upgrade_prompt_chooses_pro_after_twelve_months(self) -> None:
+        old = {'date': '2020-01-01'}
+        recent = {'date': '2026-12-27'}
+        malformed = {'date': 'not-a-date'}
+        self.assertEqual(app_module._upgrade_plan_for_record(old), 'pro')
+        self.assertEqual(app_module._upgrade_plan_for_record(recent), 'plus')
+        self.assertEqual(app_module._upgrade_plan_for_record(malformed), 'plus')
+        self.assertEqual(app_module._upgrade_cta_for_record(old), '/checkout/pro?interval=monthly')
+        self.assertIn('older than 12 months', app_module._upgrade_reason_for_record(old))
+        self.assertIn('Plus keeps 12 months', app_module._upgrade_reason_for_record(recent))
