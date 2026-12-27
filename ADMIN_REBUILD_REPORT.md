@@ -157,3 +157,12 @@ Prior rebuild backup also exists at `/opt/montanablotter/backups/admin-rebuild-2
 - The requested literal path `/opt/mtblotter/post_to_fb.py` does not exist on this host. The Facebook panel is implemented at `/opt/montanablotter/blueprints/admin/social.py` and `/admin/content/social/poster`; it has last-post status, today’s preview, dry-run, and Publish Now with a confirmation dialog.
 - `/admin` itself redirects to the dashboard/operations landing; direct admin pages return 200 for authenticated admins.
 - Consider adding a dedicated CI check that fails if `/admin/api/*` ever returns a redirect instead of 401, and a smoke test for the platform CSV when `social_posts_log`/`social_share_log` are empty.
+
+## 9. Growth / conversion work (2026-12-27)
+
+- **Funnel telemetry** (`services/monetization/funnel.py`, `/api/funnel/event`, `/admin/operations/funnel`): CTA clicks, account starts, county/CTA paths, checkout starts, Stripe completions, and page source/plan context. Emails and IPs are hashed; no raw PII in the event row. The admin page gives 30-day event/source counts and recent events.
+- **Contextual upgrades**: `/record/<id>` now recommends Plus for recent records and Pro for records older than 12 months; the overlay copies the plan-specific value and CTA. `/county/<slug>` has a free-alerts/Plus upgrade band. `/pricing` now has a full comparison table, a 14-day money-back guarantee, and annual-saving copy.
+- **Pro public page**: `/pro` is public, has the 7-day trial, 14-day guarantee, and corrected JSON-LD pricing (`$26`–`$260`). The trial uses Stripe `trial_period_days=7` for new Pro customers only; existing subscriptions are redirected to their billing page.
+- **Business/team/API**: `/business` is a public lead-intake page for newsrooms, investigators, and organizations, writing `advertise_sales_leads` with `product='business'`, plus a separate advertising/data-licensing block. It is on the static sitemap and sign-in-wall exemptions.
+- **Referral**: `/referral` is a public referral form writing `referral_leads` (referrer, friend, county, message, hashed IP/UA), separate from paid orders. It is linked from `/pricing`, on the static sitemap, and exempt from the sign-in wall.
+- **Tests**: `tests/test_funnel_instrumentation.py`, `tests/test_growth_pages.py` cover the funnel endpoint/admin page, comparison/guarantee, county band, Pro public page/JSON-LD/trial link, business form/lead, and Plus-vs-Pro date logic.

@@ -40,6 +40,7 @@ class GrowthPageTests(unittest.TestCase):
         self.assertIn("Compare what each plan includes", html)
         self.assertIn("14-day money-back guarantee", html)
         self.assertIn("Warrant Access", html)
+        self.assertIn('href="/referral"', html)
 
     def test_pro_page_is_public_with_guarantee_and_correct_schema_price(self) -> None:
         response = app_module.app.test_client().get("/pro")
