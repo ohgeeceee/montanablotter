@@ -219,9 +219,8 @@ def _post_json(
 ) -> dict:
     """POST JSON and return the decoded body.
 
-    Each attempt uses a fresh session: the endpoint has been observed to stick
-    a bad session/cookie state after a blocked response, and reusing it makes
-    the next attempt fail even when the endpoint is healthy.
+    Each attempt uses a fresh session so a blocked/cookie state cannot poison
+    the next try, with exponential backoff between attempts.
     """
     attempts = attempts or NON_JSON_RETRIES
     base_delay = NON_JSON_BASE_DELAY if base_delay is None else base_delay
