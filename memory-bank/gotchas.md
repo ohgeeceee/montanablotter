@@ -110,10 +110,15 @@ Hard-won lessons. Append with a date; don't delete — strike through if obsolet
   but `COOKIE_HEADER` length 0. Run the Playwright capture with `--include-cookies`,
   then the preflight. The wrappers now default to `/opt` and load only the three keys;
   scheduling the ingest before the capture would mark 56 sources with a preflight error.
-- **License ingest needs `KIMI_API_KEY` or it should skip.** The old no-key path
-  ran heuristics and could write `no_records`, falsely clearing stale alerts. The
-  script now skips all boards when the key is absent; the weekly cron is armed.
-  Don't enable extraction without the key or a validated fallback.
+- **License ingest: PDF works without key; HTML needs a key or a correct page.**
+  The old no-key path could write `no_records`; the no-key HTML path now leaves
+  rows unchanged when heuristics find nothing. The ODC PDF is extracted without
+  the key. Don't point HTML sources at homepages expecting records; use actual
+  order/list pages or PDFs.
+- **ODC PDF is the no-key license source.** The public-discipline PDF has a
+  pdfplumber table with newline-wrapped headers (`DATE\nORDERED`); normalize
+  whitespace before matching. The 13 board homepages are not discipline lists;
+  point them at order/list pages/PDFs or use a static import.
 
 
 ## Blog rendering and Gunicorn reloads

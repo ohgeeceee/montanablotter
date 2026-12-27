@@ -62,6 +62,10 @@ without autonomous production changes.
   `KIMI_API_KEY` is absent, so the job skips 14 boards and leaves the 8 stale
   rows accurate. Add the key to enable extraction. The guard prevents the old
   `no_records` behavior from falsely clearing stale alerts.
+- License no-key win: added `mt_odc` (ODC public-discipline PDF) and PDF/table
+  extraction. The full no-key run wrote 441 records / 440 active rows and left
+  the 13 HTML homepages unchanged. The 13 board homepages still need real
+  order/list pages or PDFs; the Kimi key is not required for the ODC source.
 - Current digest: 2 yellow findings (seasonal, missing digest sections), queue
   2 open. Backlog finding cleared.
 - iCourtCase: fixed both wrappers to default `/opt` and load only the three

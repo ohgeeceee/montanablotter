@@ -6,6 +6,7 @@ extract structured records via Kimi API, and write to license_sanctions.
 """
 from __future__ import annotations
 
+import io
 import json
 import hashlib
 import os
@@ -395,14 +396,143 @@ def _heuristic_extract_sanctions(source: dict[str, Any], html_by_url: dict[str, 
     return extracted
 
 
+def _fetch_pdf(url: str, timeout: int = 60) -> bytes:
+    headers = {
+        'User-Agent': (
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+            'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+        ),
+    }
+    resp = requests.get(url, headers=headers, timeout=timeout)
+    resp.raise_for_status()
+    return resp.content
+
+
+def _clean_pdf_text(value: str | None) -> str:
+    return ' '.join((value or '').split())
+
+
+def _parse_pdf_dates(text: str | None) -> list[str]:
+    dates: list[str] = []
+    for match in re.finditer(r'(\d{1,2})/(\d{1,2})/(\d{2,4})', text or ''):
+        month, day, year = int(match.group(1)), int(match.group(2)), int(match.group(3))
+        if year < 100:
+            year = 1900 + year if year >= 30 else 2000 + year
+        try:
+            dates.append(datetime(year, month, day).date().isoformat())
+        except ValueError:
+            continue
+    seen: set[str] = set()
+    unique: list[str] = []
+    for date in dates:
+        if date not in seen:
+            seen.add(date)
+            unique.append(date)
+    return unique
+
+
+def _extract_pdf_records(
+    source: dict[str, Any], pdf_bytes: bytes
+) -> tuple[str, list[dict[str, Any]]]:
+    """Extract the ODC public-discipline table from the PDF."""
+    import pdfplumber
+
+    raw_parts: list[str] = []
+    records: list[dict[str, Any]] = []
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        for page in pdf.pages:
+            raw_parts.append(page.extract_text() or '')
+            for table in page.extract_tables() or []:
+                if not table:
+                    continue
+                header = [' '.join((cell or '').split()) for cell in table[0]]
+                if 'ATTORNEY NAME' not in header or 'DATE ORDERED' not in header:
+                    continue
+                for row in table[1:]:
+                    if not row or not any((cell or '').strip() for cell in row):
+                        continue
+                    name = _clean_pdf_text(row[0])
+                    cause = _clean_pdf_text(row[1])
+                    action = _clean_pdf_text(row[2])
+                    dates = _parse_pdf_dates(row[3])
+                    if not name or not action or not dates:
+                        continue
+                    description = f"Cause no(s): {cause}. Dates ordered: {', '.join(dates)}."
+                    records.append(
+                        {
+                            'name': name,
+                            'license_number': None,
+                            'board': source['board_name'],
+                            'violation_type': None,
+                            'action_taken': action,
+                            'effective_date': dates[0],
+                            'county_if_known': None,
+                            'description': description,
+                            'source_url': source['board_url'],
+                        }
+                    )
+    return '\n'.join(raw_parts), records
+
+
+def _ingest_pdf(source: dict[str, Any], conn: sqlite3.Connection) -> dict[str, Any]:
+    source_id = source['id']
+    board_name = source['board_name']
+    url = source['board_url']
+    print(f"[ingest] {board_name} -- {url} (pdf)")
+
+    try:
+        pdf_bytes = _fetch_pdf(url)
+    except Exception as exc:
+        error = f'PDF fetch failed: {exc}'
+        print(f"[ingest] ERROR {board_name}: {error}")
+        _insert_raw_extraction(conn, source_id, '', 'pdf_fetch_failed', error=error)
+        conn.execute(
+            "UPDATE license_sanction_sources SET last_fetched_at = ?, last_status = ? WHERE id = ?",
+            (datetime.now(timezone.utc).isoformat(), 'fetch_failed', source_id),
+        )
+        conn.commit()
+        return {'board': board_name, 'status': 'fetch_failed', 'error': error, 'count': 0}
+
+    try:
+        raw_text, records = _extract_pdf_records(source, pdf_bytes)
+    except Exception as exc:
+        error = f'PDF parse failed: {exc}'
+        print(f"[ingest] ERROR {board_name}: {error}")
+        _insert_raw_extraction(conn, source_id, '', 'pdf_parse_failed', error=error)
+        conn.execute(
+            "UPDATE license_sanction_sources SET last_fetched_at = ?, last_status = ? WHERE id = ?",
+            (datetime.now(timezone.utc).isoformat(), 'parse_failed', source_id),
+        )
+        conn.commit()
+        return {'board': board_name, 'status': 'parse_failed', 'error': error, 'count': 0}
+
+    raw_id = _insert_raw_extraction(conn, source_id, raw_text, 'pdf')
+    for record in records:
+        try:
+            _upsert_sanction(conn, source_id, source['board_key'], raw_id, record)
+        except Exception as exc:
+            print(f"[ingest] WARN skipping record for {board_name}: {exc}")
+
+    conn.execute(
+        "UPDATE license_sanction_sources SET last_fetched_at = ?, last_status = ? WHERE id = ?",
+        (
+            datetime.now(timezone.utc).isoformat(),
+            'success' if records else 'no_records',
+            source_id,
+        ),
+    )
+    conn.commit()
+    print(f"[ingest] {board_name} -- {len(records)} records")
+    return {'board': board_name, 'status': 'success' if records else 'no_records', 'count': len(records)}
+
+
 def ingest_board(source: dict[str, Any], conn: sqlite3.Connection) -> dict[str, Any]:
     source_id = source['id']
     board_name = source['board_name']
     url = source['board_url']
 
-    if not KIMI_API_KEY:
-        print(f"[ingest] SKIP {board_name}: KIMI_API_KEY not set")
-        return {'board': board_name, 'status': 'skipped_no_key', 'count': 0}
+    if source.get('source_type') == 'pdf':
+        return _ingest_pdf(source, conn)
 
     print(f"[ingest] {board_name} -- {url}")
     try:
@@ -461,6 +591,10 @@ def ingest_board(source: dict[str, Any], conn: sqlite3.Connection) -> dict[str, 
             conn.commit()
             print(f"[ingest] {board_name} -- {count} heuristic records")
             return {'board': board_name, 'status': 'heuristic_success', 'count': count}
+
+        if not KIMI_API_KEY:
+            print(f"[ingest] NO_EXTRACTION {board_name}: heuristics found nothing; leaving row unchanged")
+            return {'board': board_name, 'status': 'skipped_no_extraction', 'count': 0}
 
     count = 0
     for record in records:

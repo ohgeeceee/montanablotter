@@ -29,6 +29,12 @@ BOARD_SOURCES = [
         'source_type': 'html',
     },
     {
+        'board_key': 'mt_odc',
+        'board_name': 'Montana Office of Disciplinary Counsel',
+        'board_url': 'https://img1.wsimg.com/blobby/go/0dfa798d-443a-4159-b66e-3a404e41e7a3/downloads/85bce698-04d8-4a99-a825-561ef074d1e4/2026.07.24%20Website%20Public%20Discipline.pdf?ver=1791651978863',
+        'source_type': 'pdf',
+    },
+    {
         'board_key': 'mt_realty_regulation',
         'board_name': 'Montana Board of Realty Regulation',
         'board_url': 'https://boards.bsd.dli.mt.gov/realty-regulation/',
