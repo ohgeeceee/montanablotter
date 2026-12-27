@@ -110,6 +110,10 @@ Hard-won lessons. Append with a date; don't delete — strike through if obsolet
   but `COOKIE_HEADER` length 0. Run the Playwright capture with `--include-cookies`,
   then the preflight. The wrappers now default to `/opt` and load only the three keys;
   scheduling the ingest before the capture would mark 56 sources with a preflight error.
+- **License ingest needs `KIMI_API_KEY` or it should skip.** The old no-key path
+  ran heuristics and could write `no_records`, falsely clearing stale alerts. The
+  script now skips all boards when the key is absent; the weekly cron is armed.
+  Don't enable extraction without the key or a validated fallback.
 
 
 ## Blog rendering and Gunicorn reloads

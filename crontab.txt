@@ -267,6 +267,9 @@ BASH_ENV=/opt/montanablotter/.env
 # services.persons.missing.fetch_official_missing_person_snapshot).
 9-59/15 * * * * /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name missing_person_sync --log /opt/montanablotter/logs/missing_person_sync.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 /opt/montanablotter/scripts/ops/sync_missing_persons.py
 
+# Professional license sanctions — weekly ingestion (Mondays 03:00 UTC)
+0 3 * * 1 MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name license_sanction_ingest --log /opt/montanablotter/logs/license_sanction_ingest.log --workdir /opt/montanablotter -- /opt/montanablotter/license_sanction_ingest.py
+
 # --- Montana SVOR registry sync ---
 # Official MT DOJ statewide sexual/violent offender registry. Wait for the
 # shared SQLite writer lock rather than skipping when another ingest is active.

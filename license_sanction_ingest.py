@@ -400,6 +400,10 @@ def ingest_board(source: dict[str, Any], conn: sqlite3.Connection) -> dict[str, 
     board_name = source['board_name']
     url = source['board_url']
 
+    if not KIMI_API_KEY:
+        print(f"[ingest] SKIP {board_name}: KIMI_API_KEY not set")
+        return {'board': board_name, 'status': 'skipped_no_key', 'count': 0}
+
     print(f"[ingest] {board_name} -- {url}")
     try:
         html = _fetch_page(url)
