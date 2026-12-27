@@ -45,6 +45,12 @@ Service: `mtblotter.service` (active)
 - Source Health shows a **Retry** button for enabled jail sources that are stale/lagging/failing/never-run/no-data, plus a recent manual-run history table.
 - Writes are CSRF-protected and audited as `source_health.jail_retry`; unknown, disabled, or concurrent retries are rejected without spawning.
 
+### Zero-fetch detection in Source Health
+- `jail_booking_runs` now feeds a consecutive successful zero-row streak (`zero_fetch_streak`) and latest fetch count (`last_fetch_count`).
+- Three or more consecutive successful zero-row runs add an issue (`0 fetched in N consecutive successful runs`) and downgrade an otherwise healthy/lagging source to `incomplete`; blocked sources are not reclassified.
+- Additive `source_health_snapshots` columns `last_fetch_count` and `zero_fetch_streak` persist the diagnostics; the Source Health page shows a **Fetch** column (`0 fetched × N runs`).
+- `ensure_schema` adds the columns with guarded `ALTER TABLE`; no existing rows are rewritten.
+
 ### Existing / Part 2 modules verified
 - `/admin/support`, `/admin/support/<id>` — support triage tabs, detail, redact/remove, Discord resend, reply templates, audit.
 - `/admin/system/site` — banner/announcement/maintenance/SEO/B2B CRUD.
@@ -70,6 +76,7 @@ Service: `mtblotter.service` (active)
 - `blueprints/admin/records_manager.py`, `templates/admin_records_manager.html`, `static/admin-records.css` — Records Manager CRUD/quick-edit/bulk/export.
 - `tests/test_admin_records_manager.py` — records manager page/API/bulk/export/XSS/CSRF/delete tests.
 - `tests/test_admin_source_health_retry.py` — manual retry queuing/audit, CSRF, disabled/unknown rejection, dedupe, log tail, and page rendering.
+- `tests/test_source_health_zero_fetch.py` — consecutive zero-fetch streak, latest fetch count, issue text, and persisted diagnostics.
 
 ## 4. Backups and rollback
 
@@ -94,12 +101,13 @@ Prior rebuild backup also exists at `/opt/montanablotter/backups/admin-rebuild-2
 ## 5. Verification results
 
 - **Syntax:** `py_compile` on modified Python modules passed.
-- **Tests (Part 2 + Part 3 + Records Manager + Source Health retry):** `38 passed, 38 warnings in 13.22s`:
+- **Tests (Part 2 + Part 3 + Records Manager + Source Health retry + zero-fetch):** `39 passed, 38 warnings in 13.05s`:
   - `tests/test_admin_part2_modules.py`
   - `tests/test_admin_command_center.py`
   - `tests/test_admin_social_platform_recap.py`
   - `tests/test_admin_records_manager.py`
   - `tests/test_admin_source_health_retry.py`
+  - `tests/test_source_health_zero_fetch.py`
 - **Command-center tests:** unauth page 302 to `/admin/login`; unauth API 401; authenticated page 200; JSON API 200; counts reflect seeded records/tickets; no forbidden secret markers.
 - **Social recap tests:** poster page includes platform recap; CSV returns `instagram,posted,1`, `instagram,shared,1`, `tiktok,failed,1`; unauth CSV 302.
 - **Production smoke after restart:**

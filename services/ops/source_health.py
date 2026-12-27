@@ -280,6 +280,8 @@ class SourceHealth:
     rows_recent: int = 0
     metrics: dict[str, Optional[float]] = field(default_factory=dict)
     baseline_metrics: dict[str, Optional[float]] = field(default_factory=dict)
+    last_fetch_count: Optional[int] = None
+    zero_fetch_streak: int = 0
     issues: list[str] = field(default_factory=list)
     snapshot_id: Optional[int] = None
     checked_at: Optional[str] = None
@@ -321,6 +323,13 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    # Additive columns: distinguish a source that returned zero rows from one
+    # that simply has no new rows since its last successful fetch.
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(source_health_snapshots)").fetchall()}
+    if "last_fetch_count" not in columns:
+        conn.execute("ALTER TABLE source_health_snapshots ADD COLUMN last_fetch_count INTEGER")
+    if "zero_fetch_streak" not in columns:
+        conn.execute("ALTER TABLE source_health_snapshots ADD COLUMN zero_fetch_streak INTEGER NOT NULL DEFAULT 0")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_source_health_snapshots_key "
         "ON source_health_snapshots(source_key, id)"
@@ -519,6 +528,8 @@ def _base_source(
     baseline_metrics: dict[str, Optional[float]],
     now: datetime,
     conn: sqlite3.Connection,
+    last_fetch_count: Optional[int] = None,
+    zero_fetch_streak: int = 0,
 ) -> SourceHealth:
     policy = POLICIES[family]
     item = SourceHealth(
@@ -536,6 +547,8 @@ def _base_source(
         rows_recent=rows_recent,
         metrics=metrics,
         baseline_metrics=baseline_metrics,
+        last_fetch_count=last_fetch_count,
+        zero_fetch_streak=zero_fetch_streak,
         checked_at=_format_ts(now),
     )
     item.status = _classify(item, policy, now)
@@ -727,6 +740,7 @@ def _collect_jail(conn: sqlite3.Connection, now: datetime, probe: bool) -> list[
         metrics = _jail_metrics(conn, source_id, now)
         baseline_metrics = _jail_metrics_all(conn, source_id)
         rows_recent = _jail_recent_count(conn, source_id, now)
+        zero_streak, last_fetch_count = _jail_zero_fetch_stats(conn, source_id, now)
         item = _base_source(
             source_key=f"jail:{row['county_slug']}",
             family="jail",
@@ -744,12 +758,72 @@ def _collect_jail(conn: sqlite3.Connection, now: datetime, probe: bool) -> list[
             baseline_metrics=baseline_metrics,
             now=now,
             conn=conn,
+            last_fetch_count=last_fetch_count,
+            zero_fetch_streak=zero_streak,
         )
+        if zero_streak >= 3 and last_fetch_count == 0 and item.status != "blocked":
+            item.issues.append(f"0 fetched in {zero_streak} consecutive successful runs")
+            if item.status in {"ok", "lagging"}:
+                item.status = "incomplete"
         if status == "blocked":
             item.status = "blocked"
             item.issues = []
         out.append(item)
     return out
+
+
+def _jail_zero_fetch_stats(
+    conn: sqlite3.Connection, source_id: int, now: datetime
+) -> tuple[int, Optional[int]]:
+    """Return consecutive successful zero-row runs and the latest fetched count.
+
+    A zero-fetch streak is different from a stale last-new timestamp: the
+    collector can still be running successfully while the agency page returns
+    an empty roster (or the parser drops every row).  We only count successful
+    runs, so skipped/failed runs do not inflate the streak.
+    """
+    rows = _query(
+        conn,
+        """
+        SELECT fetched_count, status, started_at, completed_at
+        FROM jail_booking_runs
+        WHERE source_id = ?
+        ORDER BY id DESC
+        LIMIT 20
+        """,
+        (source_id,),
+    )
+    streak = 0
+    last_count: Optional[int] = None
+    for row in rows:
+        count = int(row["fetched_count"] or 0)
+        if last_count is None:
+            last_count = count
+        status = str(row["status"] or "success").strip().lower()
+        if status not in {"success", "ok", "dry_run", "dry-run"}:
+            break
+        if count == 0:
+            streak += 1
+        else:
+            break
+    return streak, last_count
+
+
+def _apply_zero_fetch_issues(items: list[SourceHealth]) -> None:
+    """Re-apply zero-fetch issues after the final classification pass.
+
+    collect recomputes issues after HTTP probes, which would otherwise drop
+    the zero-fetch diagnosis appended while collecting jail sources.
+    """
+    for item in items:
+        if item.family != "jail" or item.status == "blocked":
+            continue
+        if item.zero_fetch_streak >= 3 and item.last_fetch_count == 0:
+            issue = f"0 fetched in {item.zero_fetch_streak} consecutive successful runs"
+            if issue not in item.issues:
+                item.issues.append(issue)
+            if item.status in {"ok", "lagging"}:
+                item.status = "incomplete"
 
 
 def _jail_recent_count(conn: sqlite3.Connection, source_id: int, now: datetime) -> int:
@@ -1267,6 +1341,7 @@ def collect(conn: sqlite3.Connection, now: Optional[datetime] = None, probe: boo
                 item.status = "incomplete"
             elif item.status == "ok" and _http_failure(item):
                 item.status = "degraded"
+    _apply_zero_fetch_issues(items)
     return items
 
 
@@ -1282,8 +1357,9 @@ def store_snapshots(conn: sqlite3.Connection, items: Iterable[SourceHealth], now
                 source_key, family, county, name, source_url, enabled, status,
                 last_new_record_at, last_fetch_at, created_at, last_error,
                 http_status, http_note, rows_total, rows_recent,
+                last_fetch_count, zero_fetch_streak,
                 metrics_json, issues_json, checked_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 item.source_key,
@@ -1301,6 +1377,8 @@ def store_snapshots(conn: sqlite3.Connection, items: Iterable[SourceHealth], now
                 item.http_note,
                 item.rows_total,
                 item.rows_recent,
+                item.last_fetch_count,
+                item.zero_fetch_streak,
                 json.dumps(item.metrics, sort_keys=True),
                 json.dumps(item.issues, sort_keys=True),
                 checked,

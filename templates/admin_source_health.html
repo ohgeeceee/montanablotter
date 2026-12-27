@@ -141,6 +141,7 @@
                         <th class="px-4 py-3 font-black">HTTP</th>
                         <th class="px-4 py-3 font-black">Last new record</th>
                         <th class="px-4 py-3 font-black">Rows</th>
+                        <th class="px-4 py-3 font-black">Fetch</th>
                         <th class="px-4 py-3 font-black">Completeness</th>
                         <th class="px-4 py-3 font-black">Status</th>
                         <th class="px-4 py-3 font-black">Alerts</th>
@@ -172,6 +173,12 @@
                             {{ e.rows_total }}<span class="text-slate-400"> total</span>
                             <br>
                             {{ e.rows_recent }}<span class="text-slate-400"> recent</span>
+                        </td>
+                        <td class="px-4 py-3 align-top font-mono text-xs">
+                            {% if e.last_fetch_count is none %}—{% else %}{{ e.last_fetch_count }} fetched{% endif %}
+                            {% if e.zero_fetch_streak %}
+                                <br><span class="text-rose-700">0 fetched × {{ e.zero_fetch_streak }} runs</span>
+                            {% endif %}
                         </td>
                         <td class="px-4 py-3 align-top">
                             {% if e.family == 'jail' %}
