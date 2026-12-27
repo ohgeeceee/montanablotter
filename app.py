@@ -1354,6 +1354,7 @@ _SIGNIN_WALL_EXEMPT_PREFIXES = (
     '/safety-scorecards',
     '/crime-trends',
     '/montana-observatory',
+    '/pro',
     # Public humor feed, read-only + PII-scrubbed
     '/funniest',
     '/funniest.json',
@@ -11515,6 +11516,9 @@ def public_record_detail(record_id):
         current_year=datetime.now().year,
         paywall_blocked=paywall_blocked,
         paywall_counts=paywall_counts,
+        upgrade_plan='plus',
+        upgrade_reason='You reached the free preview limit. Plus keeps 12 months of searchable history, up to 5 counties, watchlists, saved searches, and PDF exports.',
+        upgrade_cta_url='/checkout/plus?interval=monthly',
         public_user=public_user,
         is_saved=is_saved,
         parent_post_url=parent_post_url,

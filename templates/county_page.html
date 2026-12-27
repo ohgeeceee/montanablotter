@@ -176,6 +176,25 @@
         <!-- Feed column -->
         <main class="public-main-stack">
 
+            <section class="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 md:flex md:items-center md:justify-between md:gap-6">
+                <div>
+                    <p class="text-[11px] uppercase tracking-[0.16em] font-black text-amber-700">{{ county.name }} County</p>
+                    <h2 class="text-xl font-black text-slate-900 mt-1">Stay on top of {{ county.name }} news and history</h2>
+                    <p class="text-sm text-slate-700 mt-1">
+                        Free access includes current reports and 7 days of history. Plus adds 12 months, up to 5 counties, watchlists, saved searches, and PDF exports.
+                    </p>
+                </div>
+                <div class="mt-3 flex flex-wrap gap-2 md:mt-0">
+                    <a href="/checkout/plus?interval=monthly" data-funnel="plan_cta_click" data-funnel-source="county_plus" class="inline-flex items-center justify-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white hover:bg-slate-700">
+                        Upgrade to Plus
+                    </a>
+                    <a href="/subscribe" data-funnel="subscribe_cta_click" data-funnel-source="county_free_alerts" class="inline-flex items-center justify-center rounded-xl border border-amber-400 bg-white px-4 py-2.5 text-sm font-black text-amber-900 hover:bg-amber-100">
+                        Get free county alerts
+                    </a>
+                </div>
+            </section>
+
+
             
     {% if ad_slots %}
     {% set sidebar_ad = ad_slots.get('sidebar_below_fold', {}) %}

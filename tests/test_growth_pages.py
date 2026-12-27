@@ -1,0 +1,57 @@
+"""Tests for the growth-page upgrades: comparison table, guarantee, county CTA, and public Pro page."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+import tempfile
+import unittest
+
+import app as app_module
+import config
+import init_db
+
+
+class GrowthPageTests(unittest.TestCase):
+    def setUp(self) -> None:
+        fd, self.db_path = tempfile.mkstemp(prefix="mb-growth-", suffix=".db")
+        os.close(fd)
+        self.previous_db_path = config.DB_PATH
+        self.previous_init_db_path = init_db.DB_PATH
+        self.previous_app_db_path = app_module.config.DB_PATH
+        config.DB_PATH = self.db_path
+        init_db.DB_PATH = self.db_path
+        app_module.config.DB_PATH = self.db_path
+        app_module.app.config["TESTING"] = True
+        init_db.init_database()
+        init_db.migrate()
+
+    def tearDown(self) -> None:
+        config.DB_PATH = self.previous_db_path
+        init_db.DB_PATH = self.previous_init_db_path
+        app_module.config.DB_PATH = self.previous_app_db_path
+        if os.path.exists(self.db_path):
+            os.unlink(self.db_path)
+
+    def test_pricing_has_comparison_and_guarantee(self) -> None:
+        response = app_module.app.test_client().get("/pricing")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("Compare what each plan includes", html)
+        self.assertIn("14-day money-back guarantee", html)
+        self.assertIn("Warrant Access", html)
+
+    def test_pro_page_is_public_with_guarantee_and_correct_schema_price(self) -> None:
+        response = app_module.app.test_client().get("/pro")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("14-day money-back guarantee", html)
+        self.assertIn('"lowPrice": "26"', html)
+        self.assertIn('"highPrice": "260"', html)
+
+    def test_county_page_has_upgrade_band(self) -> None:
+        response = app_module.app.test_client().get("/county/missoula")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("Stay on top of Missoula news and history", html)
+        self.assertIn('data-funnel="plan_cta_click" data-funnel-source="county_plus"', html)
