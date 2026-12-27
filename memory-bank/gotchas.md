@@ -90,6 +90,19 @@ Hard-won lessons. Append with a date; don't delete — strike through if obsolet
   2-minute sync painless.
 - Red-tier actions (code changes, restarts, DB writes outside ingestion) need a
   human-approved `agent-queue/` draft per `MISSION.md`.
+- **Cron runs as `ubuntu`; `/var/log` is not writable by that user.** A cron redirect
+  such as `>> /var/log/civic-publish.log` fails before the command runs, so the job
+  looks "missing" in the watchdog. Write cron logs under `/opt/montanablotter/logs/`.
+- **`/admin/api/mission-control/heartbeat` requires an admin session**, not just the
+  `X-Internal-Mission-Control: local` header (that header only exempts CSRF). Cron gets
+  401. For unauthenticated agent events, publish through
+  `services.agents.events_bus.publish_agent_event` (Redis); the HTTP heartbeat is for
+  interactive agents that already have a session.
+- **Sudo is scoped on the VPS** to `mtblotter` and `nginx`/`ufw` commands, not arbitrary
+  systemd unit management. The agent-events service runs as a systemd **user** unit with
+  lingering (`~/.config/systemd/user/`); the watchdog falls back to the HTTP bootstrap on
+  127.0.0.1:8010 when the system unit is inactive. The corrected system unit lives in
+  `ops/systemd/agent-events.service` for a future root install.
 
 
 ## Blog rendering and Gunicorn reloads

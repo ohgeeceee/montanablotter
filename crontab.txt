@@ -245,7 +245,7 @@ BASH_ENV=/opt/montanablotter/.env
 # which is the BailBot). The slash-command path replies in-session instead,
 # so the cron can run silent. Add --notify back once HERMES_BOT_TOKEN is
 # populated in /opt/montanablotter/.env.
-*/10 * * * * /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/bin/run_civic_publish.py --skip-preflight >> /var/log/civic-publish.log 2>&1
+*/10 * * * * /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/bin/run_civic_publish.py --skip-preflight >> /opt/montanablotter/logs/civic-publish.log 2>&1
 
 # Cache and compress active warrant mugshots locally once per day.
 # Runs at 02:15 (off-peak) so wanted pages serve fast local images.
@@ -307,3 +307,8 @@ BASH_ENV=/opt/montanablotter/.env
 # homepage renders a typographic placeholder if the cache is missing, so this
 # job can never take the site down.
 37 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name front_page_photo --log /opt/montanablotter/logs/front_page_photo.log --workdir /opt/montanablotter --timeout 120 -- /opt/montanablotter/venv/bin/python3 -m services.publishing.front_page_photo --build
+
+# Fleet supervisor (read-only sweep + daily digest). Live crontab also carries
+# the 2026-12-07 jail-roster rebuild; this file is kept in sync with the new entries.
+7 * * * *    /opt/montanablotter/agent-queue/bin/run-supervisor.sh --json >> /opt/montanablotter/logs/supervisor.log 2>&1
+50 14 * * *  /opt/montanablotter/agent-queue/bin/run-supervisor.sh --digest --json >> /opt/montanablotter/logs/supervisor.log 2>&1

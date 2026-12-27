@@ -1,0 +1,9 @@
+# Montana Blotter fleet supervisor cron
+# The supervisor is read-only with respect to production: it writes queue items
+# and a digest, and posts a local Mission Control heartbeat. It never restarts,
+# deploys, or sends outbound traffic.
+#
+# 7 * * * *    hourly sweep: findings, queue items, heartbeat
+# 50 14 * * *  daily digest at 07:50 America/Denver (VPS is UTC)
+7 * * * *    /opt/montanablotter/agent-queue/bin/run-supervisor.sh --json >> /opt/montanablotter/logs/supervisor.log 2>&1
+50 14 * * *  /opt/montanablotter/agent-queue/bin/run-supervisor.sh --digest --json >> /opt/montanablotter/logs/supervisor.log 2>&1

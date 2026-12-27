@@ -97,7 +97,7 @@ JOBS: tuple[MonitoredJob, ...] = (
     MonitoredJob("missing_person_sync", LOGS / "missing_person_sync.log", 2, "every 15 minutes"),
     MonitoredJob("score_humor", LOGS / "score_humor.log", 2, "hourly"),
     MonitoredJob("morning_briefing", LOGS / "morning_briefing.log", 26, "daily"),
-    MonitoredJob("run_civic_publish", Path("/var/log/civic-publish.log"), 1, "every 10 minutes"),
+    MonitoredJob("run_civic_publish", LOGS / "civic-publish.log", 1, "every 10 minutes"),
     MonitoredJob("supreme_court_outcomes", LOGS / "supreme_court_outcomes.log", 26, "daily"),
     MonitoredJob("whitefish_fetcher", LOGS / "whitefish_fetcher.log", 2, "hourly"),
     MonitoredJob("bozeman_calls", LOGS / "bozeman_calls.log", 2, "hourly"),
@@ -329,13 +329,47 @@ def _check_agent_events_service() -> dict[str, object]:
     pid = properties.get("ExecMainPID")
     exit_status = properties.get("ExecMainStatus")
 
-    status = "ok" if result.returncode == 0 and active_state == "active" and sub_state == "running" else "error"
+    system_ok = result.returncode == 0 and active_state == "active" and sub_state == "running"
     details = f"active={active_state or 'unknown'} sub={sub_state or 'unknown'} pid={pid or 'unknown'} exit={exit_status or 'unknown'}"
+
+    if system_ok:
+        return {
+            "name": AGENT_EVENTS_SERVICE,
+            "kind": "service",
+            "status": "ok",
+            "active_state": active_state,
+            "sub_state": sub_state,
+            "pid": pid,
+            "exit_status": exit_status,
+            "details": details,
+        }
+
+    # The live instance may be a systemd user unit (sudo is scoped on this
+    # box). Probe the HTTP API so the health check reflects the real service.
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", 8010, timeout=5)
+        connection.request("GET", "/api/monitoring/agents/bootstrap")
+        response = connection.getresponse()
+        body = response.read()
+        connection.close()
+        if response.status == 200 and json.loads(body).get("ok") is True:
+            return {
+                "name": AGENT_EVENTS_SERVICE,
+                "kind": "service",
+                "status": "ok",
+                "active_state": "user/http",
+                "sub_state": "running",
+                "pid": None,
+                "exit_status": None,
+                "details": "system unit inactive; HTTP bootstrap OK",
+            }
+    except Exception:
+        pass
 
     return {
         "name": AGENT_EVENTS_SERVICE,
         "kind": "service",
-        "status": status,
+        "status": "error",
         "active_state": active_state,
         "sub_state": sub_state,
         "pid": pid,

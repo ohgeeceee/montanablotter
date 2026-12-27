@@ -339,7 +339,7 @@ def well_known_jobs() -> dict[str, dict]:
             "cadence": "daily",
         },
         "run_civic_publish": {
-            "log_path": "/var/log/civic-publish.log",
+            "log_path": f"{REPO_ROOT}/logs/civic-publish.log",
             "max_age_hours": 1,
             "cadence": "every 10 minutes",
         },

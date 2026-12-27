@@ -116,6 +116,29 @@ Any Yellow-tier workflow that ran ≥10 times this week with zero issues. These 
 3. Confirm or revise next week's outreach plan
 ```
 
-A note on the aggregator: simplest path is a tiny shell or Python script run by cron, not a profile. Have it read the four raw files and concatenate them into the aggregate template. Keeping the aggregator dumb (no LLM in the loop) means the digest is deterministic — if you don't see your ops section, ops didn't write it, full stop. That's a useful property when you're trying to figure out why the digest looks weird.
+A note on the aggregator: simplest path is a tiny shell or Python script run
+by cron, not a profile. Have it read the four raw files and concatenate them
+into the aggregate template. Keeping the aggregator dumb (no LLM in the loop)
+means the digest is deterministic — if you don't see your ops section, ops
+didn't write it, full stop. That's a useful property when you're trying to
+figure out why the digest looks weird.
 
-Once you have a week or two of real digests, the format will want tuning — fields you never read, fields that should have been there, etc. Treat the templates as v0.1, not load-bearing.
+Once you have a week or two of real digests, the format will want tuning —
+fields you never read, fields that should have been there, etc. Treat the
+templates as v0.1, not load-bearing.
+
+## Fleet supervisor
+
+`services/agents/supervisor.py` is the read-only observation agent for the
+fleet. It runs hourly (sweep) and daily at 14:50 UTC / 07:50 America/Denver
+with `--digest`. It reads the job/service watchdog, the latest source-health
+snapshots, disk/TLS, and the agent queue; writes
+`digests/raw/ops/<date>.md`; aggregates with `bin/aggregator.py`; and opens one
+`ops/<date>-<slug>/ITEM.md` per new finding. Findings are deduplicated by a
+stable key in `agent-queue/.supervisor-state.json`, so a still-open problem
+does not spawn a new item every run.
+
+It never executes a proposed action. Yellow items are proposals for Jon;
+Red items require explicit approval. The daily cron is installed in the live
+crontab and mirrored at the end of `crontab.txt`; the wrapper is
+`agent-queue/bin/run-supervisor.sh`.

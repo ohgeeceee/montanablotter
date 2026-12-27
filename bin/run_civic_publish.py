@@ -57,7 +57,7 @@ TELEGRAM_CHAT_ID = "-1003964766408"
 TELEGRAM_BOT_TOKEN_ENV = "HERMES_BOT_TOKEN"
 TELEGRAM_API_BASE = "https://api.telegram.org"
 
-LOG_FILE = Path("/var/log/civic-publish.log")
+LOG_FILE = REPO_ROOT / "logs" / "civic-publish.log"
 
 # Statuses this script acts on. Anything else is left alone.
 ACTIONABLE_STATUSES = frozenset({"approved", "rejected"})
@@ -86,7 +86,7 @@ TARGET_TABLES = {
 def _build_logger() -> logging.Logger:
     """
     Build a logger that writes structured one-line JSON to both stdout and
-    ``/var/log/civic-publish.log``. The JSON shape is stable so the Hermes
+    ``/opt/montanablotter/logs/civic-publish.log``. The JSON shape is stable so the Hermes
     supervisor can parse it without regex hacks.
 
     Log format: ``{"ts": "...", "level": "...", "event": "...", ...fields}``
