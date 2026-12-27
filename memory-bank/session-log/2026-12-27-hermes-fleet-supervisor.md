@@ -71,6 +71,11 @@ without autonomous production changes.
   DLI hearing pages are stubs/404 and their PDF link is a privacy policy. No
   individual discipline data is published. The queue item now records this and
   proposes records requests/manual intake instead of scraping stubs.
+- License report stats ingested: added `license_board_statistics` and
+  `license_board_report_ingest.py`; the FY2024-25 DLI report parsed 40 board
+  pages / 80 rows, with 24 rows mapped to the 12 DLI license sources. The
+  report has aggregate counts only; individual DLI lists remain unpublished,
+  and the combined physical-rehab board/State Bar are not in the report.
 - Current digest: 2 yellow findings (seasonal, missing digest sections), queue
   2 open. Backlog finding cleared.
 - iCourtCase: fixed both wrappers to default `/opt` and load only the three

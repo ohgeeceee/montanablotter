@@ -119,6 +119,11 @@ Hard-won lessons. Append with a date; don't delete — strike through if obsolet
   pdfplumber table with newline-wrapped headers (`DATE\nORDERED`); normalize
   whitespace before matching. The 13 board homepages are not discipline lists;
   point them at order/list pages/PDFs or use a static import.
+- **DLI FY24-25 report is aggregate, not individual.** `license_board_statistics`
+  stores the 40 board pages / 80 rows (24 mapped to 12 license sources). It has
+  complaint counts only. The combined physical-rehab board and State Bar/ODC are
+  not in the report; ODC is the separate PDF source. Do not split aggregate
+  counts into individual sanctions.
 
 
 ## Blog rendering and Gunicorn reloads

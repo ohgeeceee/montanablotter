@@ -4105,6 +4105,25 @@ def ensure_license_sanction_schema(conn: sqlite3.Connection) -> None:
         )
     ''')
     cursor.execute('''
+        CREATE TABLE IF NOT EXISTS license_board_statistics (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            board_name TEXT NOT NULL,
+            board_key TEXT,
+            fiscal_year TEXT NOT NULL,
+            new_complaints INTEGER NOT NULL,
+            resolved INTEGER NOT NULL,
+            revoked INTEGER NOT NULL,
+            suspended INTEGER NOT NULL,
+            dismissed INTEGER NOT NULL,
+            sanctioned INTEGER NOT NULL,
+            investigations INTEGER NOT NULL,
+            source_url TEXT,
+            fetched_at TEXT NOT NULL,
+            UNIQUE(board_name, fiscal_year)
+        )
+    ''')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_license_board_statistics_board ON license_board_statistics(board_key, fiscal_year)')
+    cursor.execute('''
         CREATE TABLE IF NOT EXISTS odc_discipline (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             attorney_name TEXT NOT NULL,
