@@ -190,71 +190,65 @@ ENDPOINT_CRIME_INCIDENTS    = "https://www.crimemapping.com/Map/CrimeIncidents_R
 # Session
 # ---------------------------------------------------------------------------
 
-_SESSION = requests.Session()
-_SESSION.headers.update({
-    "User-Agent":       random.choice(ROTATING_USER_AGENTS),
-    "Accept":           "application/json, text/javascript, */*; q=0.01",
-    "Accept-Language":  "en-US,en;q=0.9",
-    "Referer":          "https://www.crimemapping.com/map/mt/billings/",
-    "X-Requested-With": "XMLHttpRequest",
-})
-
-
-def _rotate_session_headers(session: requests.Session) -> None:
+def _new_session() -> requests.Session:
+    session = requests.Session()
     session.headers.update({
-        "User-Agent": random.choice(ROTATING_USER_AGENTS),
-        "Referer": f"https://www.crimemapping.com/map/mt/{random.choice(['billings', 'great-falls', 'kalispell', 'bozeman'])}/",
+        "User-Agent":       random.choice(ROTATING_USER_AGENTS),
+        "Accept":           "application/json, text/javascript, */*; q=0.01",
+        "Accept-Language":  "en-US,en;q=0.9",
+        "Referer":          "https://www.crimemapping.com/map/mt/billings/",
+        "X-Requested-With": "XMLHttpRequest",
     })
+    return session
 
 
-def _request_with_retry(
-    session: requests.Session,
-    *,
-    method: str,
+# CrimeMapping answers some throttled/blocked requests with HTTP 200 and an
+# HTML error page instead of JSON. Those must be retried, not treated as a
+# successful empty response or a fatal batch failure.
+NON_JSON_RETRIES = max(2, int(getattr(config, "SCOUT_NON_JSON_RETRIES", 3)))
+NON_JSON_BASE_DELAY = max(1.0, float(getattr(config, "SCOUT_NON_JSON_BASE_DELAY", 10.0)))
+
+
+def _post_json(
     url: str,
     data: dict,
+    *,
+    attempts: int | None = None,
+    base_delay: float | None = None,
     timeout: int = 30,
-) -> requests.Response:
-    last_exc: Exception | None = None
-    for attempt in range(1, SCOUT_MAX_ATTEMPTS + 1):
-        _rotate_session_headers(session)
-        try:
-            response = session.request(method, url, data=data, timeout=timeout)
-            status = int(response.status_code or 0)
-            if status in {403, 429} or 500 <= status <= 599:
-                last_exc = RuntimeError(f"HTTP {status} for {url}")
-                if attempt >= SCOUT_MAX_ATTEMPTS:
-                    response.raise_for_status()
-                backoff = min(SCOUT_MAX_DELAY_SECONDS, SCOUT_BASE_DELAY_SECONDS * (2 ** (attempt - 1)))
-                sleep_for = backoff + random.uniform(0, SCOUT_JITTER_SECONDS)
-                logger.warning(
-                    "Scout request throttled/blocked (%s) on attempt %s/%s; retrying in %.2fs",
-                    status,
-                    attempt,
-                    SCOUT_MAX_ATTEMPTS,
-                    sleep_for,
-                )
-                time.sleep(sleep_for)
-                continue
-            response.raise_for_status()
-            return response
-        except requests.RequestException as exc:
-            last_exc = exc
-            if attempt >= SCOUT_MAX_ATTEMPTS:
-                raise
-            backoff = min(SCOUT_MAX_DELAY_SECONDS, SCOUT_BASE_DELAY_SECONDS * (2 ** (attempt - 1)))
-            sleep_for = backoff + random.uniform(0, SCOUT_JITTER_SECONDS)
+) -> dict:
+    """POST JSON and return the decoded body.
+
+    Each attempt uses a fresh session: the endpoint has been observed to stick
+    a bad session/cookie state after a blocked response, and reusing it makes
+    the next attempt fail even when the endpoint is healthy.
+    """
+    attempts = attempts or NON_JSON_RETRIES
+    base_delay = NON_JSON_BASE_DELAY if base_delay is None else base_delay
+    last: Exception | None = None
+
+    for attempt in range(1, attempts + 1):
+        if attempt > 1:
+            delay = min(120.0, base_delay * (2 ** (attempt - 2))) + random.uniform(0, 3)
             logger.warning(
-                "Scout request failed (%s) attempt %s/%s; retrying in %.2fs",
-                exc.__class__.__name__,
-                attempt,
-                SCOUT_MAX_ATTEMPTS,
-                sleep_for,
+                "CrimeMapping retry %d/%d in %.1fs: %s", attempt, attempts, delay, last
             )
-            time.sleep(sleep_for)
-    if last_exc:
-        raise RuntimeError(str(last_exc))
-    raise RuntimeError("request failed with unknown error")
+            time.sleep(delay)
+
+        session = _new_session()
+        try:
+            response = session.post(url, data=data, timeout=timeout)
+            # CrimeMapping's MapUpdated endpoint returns a JSON body with
+            # Content-Type: text/html. Accept any body that parses as JSON;
+            # only a genuinely non-JSON payload is retryable.
+            return response.json()
+        except Exception as exc:  # noqa: BLE001 - retried, surfaced on exhaustion
+            last = exc
+            logger.warning(
+                "CrimeMapping POST attempt %d/%d failed: %s", attempt, attempts, exc
+            )
+
+    raise RuntimeError(f"CrimeMapping POST failed after {attempts} attempts: {last}")
 
 
 # ---------------------------------------------------------------------------
@@ -327,19 +321,19 @@ def fetch_incidents(
     )
 
     # Step 1: hit MapUpdated to prime the session (also gives total count)
+    preflight_ok = True
     try:
-        map_resp = _request_with_retry(
-            _SESSION,
-            method="POST",
-            url=ENDPOINT_MAP_UPDATED,
-            data={"filterdata": json.dumps(filter_obj), "alertID": "", "spatfilter": ""},
-            timeout=30,
+        map_data = _post_json(
+            ENDPOINT_MAP_UPDATED,
+            {"filterdata": json.dumps(filter_obj), "alertID": "", "spatfilter": ""},
+            attempts=2,
+            base_delay=5,
         )
-        map_data = map_resp.json()
         total = map_data.get("result", {}).get("nr", "?")
         logger.info(f"CrimeMapping MapUpdated: {total} total incidents reported")
     except Exception as e:
-        logger.warning(f"MapUpdated preflight failed: {e} — continuing anyway")
+        preflight_ok = False
+        logger.warning("MapUpdated preflight failed: %s — continuing", e)
 
     # Step 2: fetch full incident list (paginated, 200/page)
     all_incidents: list[dict] = []
@@ -348,11 +342,9 @@ def fetch_incidents(
 
     while True:
         try:
-            resp = _request_with_retry(
-                _SESSION,
-                method="POST",
-                url=ENDPOINT_CRIME_INCIDENTS,
-                data={
+            data = _post_json(
+                ENDPOINT_CRIME_INCIDENTS,
+                {
                     "paramFilt":        json.dumps(filter_obj),
                     "unmappableOrgIDs": "[]",
                     "skip":             (page - 1) * page_size,
@@ -360,14 +352,9 @@ def fetch_incidents(
                     "page":             page,
                     "pageSize":         page_size,
                 },
-                timeout=30,
             )
-            data = resp.json()
-        except ValueError:
-            logger.error(f"Non-JSON response from CrimeIncidents_Read (page {page})")
-            raise RuntimeError(f"Non-JSON response from CrimeIncidents_Read (page {page})")
         except Exception as e:
-            logger.error(f"CrimeIncidents_Read request failed (page {page}): {e}")
+            logger.error("CrimeIncidents_Read request failed (page %d): %s", page, e)
             raise RuntimeError(f"CrimeIncidents_Read request failed (page {page}): {e}") from e
 
         batch = data.get("Data", [])
@@ -378,6 +365,12 @@ def fetch_incidents(
         if len(batch) < page_size:
             break   # last page
         page += 1
+
+    if not all_incidents and not preflight_ok:
+        raise RuntimeError(
+            "CrimeMapping returned 0 incidents and the MapUpdated preflight failed; "
+            "refusing to record an ambiguous zero"
+        )
 
     logger.info(f"CrimeMapping: {len(all_incidents)} total incidents fetched")
     return all_incidents
@@ -674,21 +667,30 @@ if __name__ == "__main__":
     ]  # most-recent day first
 
     if args.dry_run:
+        failures = []
         for cfg in agencies:
             for day_start, day_end in day_windows:
                 label = day_start.strftime("%Y-%m-%d")
                 print(f"\n{'='*60}")
                 print(f"DRY RUN: {cfg['agency_name']} | {label}")
                 print(f"{'='*60}")
-                raw = fetch_incidents(
-                    org_id=cfg["org_id"],
-                    cx=cfg["cx"], cy=cfg["cy"], radius_m=cfg["radius_m"],
-                    start_date=day_start, end_date=day_end,
-                )
-                for inc in raw:
-                    norm = normalise_incident(inc, cfg["county"], cfg["city"])
-                    print(json.dumps(norm, indent=2, default=str))
-                print(f"--- {len(raw)} incidents ---")
+                try:
+                    raw = fetch_incidents(
+                        org_id=cfg["org_id"],
+                        cx=cfg["cx"], cy=cfg["cy"], radius_m=cfg["radius_m"],
+                        start_date=day_start, end_date=day_end,
+                    )
+                    for inc in raw:
+                        norm = normalise_incident(inc, cfg["county"], cfg["city"])
+                        print(json.dumps(norm, indent=2, default=str))
+                    print(f"--- {len(raw)} incidents ---")
+                except Exception as exc:
+                    failures.append((cfg["agency_name"], label, exc))
+                    print(f"--- FAILED: {exc} ---")
+        total_windows = len(agencies) * len(day_windows)
+        print(f"\nDry run complete: {total_windows - len(failures)}/{total_windows} window(s) succeeded")
+        if failures:
+            raise SystemExit(1)
     else:
         total_blotters = 0
         for cfg in agencies:
