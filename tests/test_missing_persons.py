@@ -591,10 +591,13 @@ class MissingPersonsTests(unittest.TestCase):
         # last_synced still reflects the prior successful run (snapshot
         # empty path skips the per-row UPDATE that would have touched it).
         self.assertEqual(updated['last_synced'], '2026-April-11 13:29:44 MDT')
-        # Stats carry through the empty snapshot but the active count is
-        # not dropped to zero — preserves last-known good number.
-        self.assertEqual(stats['total_active'], 0)
-        self.assertEqual(stats['children'], 0)
+        # Stats carry the last successful sync through the empty snapshot
+        # (the empty snapshot's zero counts must not overwrite them), and
+        # the result reports the preserved active total instead of 0.
+        self.assertEqual(stats['total_active'], 1)
+        self.assertEqual(stats['children'], 1)
+        self.assertEqual(second_result['active_total'], 1)
+        self.assertTrue(second_result.get('preserved'))
 
     def test_sync_official_missing_persons_empty_snapshot_skips_sweep(self) -> None:
         """Empty/failed snapshot preserves the existing active table (regression test).
@@ -689,6 +692,106 @@ class MissingPersonsTests(unittest.TestCase):
         ).fetchone()['c']
         check_conn.close()
         self.assertEqual(still_missing, 2)
+
+    def test_sync_empty_snapshot_preserves_stats_and_counts_health(self) -> None:
+        """A failed fetch must not zero the source stats or hide the streak.
+
+        Regression test: the sync used to write the empty snapshot's stats
+        (total_active=0) into missing_person_source_stats before the guard
+        skipped the sweep, so the admin page showed 0 active while the
+        table still had records. The streak also needs to be visible to the
+        alert path after N consecutive failures, and an already-alerted
+        streak must not re-alert every 15 minutes.
+        """
+        conn = app_module.get_db()
+        record = {
+            'source_person_id': '471',
+            'full_name': 'DECOTEAU, PEGGY JO',
+            'gender': 'FEMALE',
+            'age_now': 87,
+            'age_missing': 40,
+            'race': 'WHITE',
+            'hair_color': 'RED OR AUBURN',
+            'eye_color': 'BLUE',
+            'height_raw': '504',
+            'weight_lbs': 155,
+            'last_seen_at': '1979-07-04 00:00:00',
+            'investigating_agency': 'MINERAL COUNTY SHERIFF',
+            'aliases': '',
+            'photo_url': '',
+            'photo_gallery': [],
+            'is_indigenous': 0,
+            'is_child': 0,
+        }
+        base_snapshot = {
+            'source_name': missing_persons_module.OFFICIAL_SOURCE_NAME,
+            'official_last_updated': '2026-July-29 14:50:01 MDT',
+            'official_last_checked': '2026-07-29 22:55:01 UTC',
+            'stats': {
+                'total_active': 1,
+                'children': 0,
+                'indigenous': 0,
+                'missing_less_than_year': 1,
+                'missing_more_than_year': 0,
+            },
+            'records': [record],
+        }
+        empty_snapshot = {
+            'source_name': missing_persons_module.OFFICIAL_SOURCE_NAME,
+            'official_last_updated': '',
+            'official_last_checked': '2026-12-29 00:00:00 UTC',
+            'stats': {
+                'total_active': 0,
+                'children': 0,
+                'indigenous': 0,
+                'missing_less_than_year': 0,
+                'missing_more_than_year': 0,
+            },
+            'records': [],
+        }
+
+        first = missing_persons_module.sync_official_missing_persons(
+            conn, actor='test_health', snapshot=base_snapshot
+        )
+        self.assertEqual(first['active_total'], 1)
+        self.assertEqual(first['health']['consecutive_failures'], 0)
+
+        results = [
+            missing_persons_module.sync_official_missing_persons(
+                conn, actor='test_health', snapshot=empty_snapshot
+            )
+            for _ in range(3)
+        ]
+        self.assertTrue(all(row['preserved'] for row in results))
+        self.assertEqual(results[0]['health']['consecutive_failures'], 1)
+        self.assertFalse(results[0]['health']['alert_due'])
+        self.assertEqual(results[2]['health']['consecutive_failures'], 3)
+        self.assertTrue(results[2]['health']['alert_due'])
+        self.assertEqual(results[2]['active_total'], 1)
+
+        stats = conn.execute(
+            'SELECT total_active FROM missing_person_source_stats WHERE id = 1'
+        ).fetchone()
+        self.assertEqual(stats['total_active'], 1)
+
+        # The alert for this streak was sent; the next failed run must not
+        # re-alert, and the streak keeps counting.
+        missing_persons_module.record_missing_person_sync_alert_sent(
+            conn, streak_start=results[2]['health']['first_failure_at']
+        )
+        fourth = missing_persons_module.sync_official_missing_persons(
+            conn, actor='test_health', snapshot=empty_snapshot
+        )
+        self.assertEqual(fourth['health']['consecutive_failures'], 4)
+        self.assertFalse(fourth['health']['alert_due'])
+
+        # A successful sync resets the streak and the alert state.
+        reset = missing_persons_module.sync_official_missing_persons(
+            conn, actor='test_health', snapshot=base_snapshot
+        )
+        self.assertEqual(reset['health']['consecutive_failures'], 0)
+        self.assertFalse(reset['health']['alert_due'])
+        conn.close()
 
     def test_create_and_update_missing_person_keep_is_active_in_sync(self) -> None:
         conn = app_module.get_db()

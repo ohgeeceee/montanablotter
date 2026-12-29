@@ -553,6 +553,16 @@ def _call_ollama(model, host, county, date, agency_type, agency_name, filename, 
             return parsed
         logger.warning("Ollama response missing required fields (title/summary), using fallback digest")
         return {}
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
+        # Ollama is an optional local fallback. When the service is not
+        # installed or running (as on this host) the template digest is the
+        # correct output; log it as a warning so a missing server does not
+        # emit a daily error. Genuine API failures still log at ERROR.
+        logger.warning(
+            "Ollama unavailable at %s (%s) – using template fallback digest",
+            host, type(e).__name__,
+        )
+        return {}
     except Exception as e:
         logger.error(f"Ollama API error: {e} – using fallback digest")
         return {}

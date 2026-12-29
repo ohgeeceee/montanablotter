@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import sqlite3
+import time
 from datetime import datetime
 from html import unescape
 from html import escape
@@ -30,6 +31,19 @@ OFFICIAL_SOURCE_CHILDREN_URL = f'{OFFICIAL_SOURCE_RESULTS_URL}?filter=minors'
 OFFICIAL_SOURCE_INDIGENOUS_URL = f'{OFFICIAL_SOURCE_RESULTS_URL}?filter=indigenous'
 OFFICIAL_CLEARINGHOUSE_PHONE = '(406) 444-1526'
 OFFICIAL_CLEARINGHOUSE_EMAIL = 'missingpersons@mt.gov'
+
+# The DOJ source is intermittently unavailable (Cloudflare Turnstile,
+# network errors, a zero-card results page). A single bad run must not
+# page anyone, but a sustained streak means the watch can go a full cycle
+# without new postings, so the sync counts consecutive failures and emits
+# one alert per streak once this threshold is reached.
+MISSING_PERSON_ALERT_AFTER_CONSECUTIVE_FAILURES = max(
+    1, int(os.getenv('MB_MISSING_PERSON_ALERT_AFTER', '3'))
+)
+_MISSING_PERSON_FETCH_ATTEMPTS = 2
+_MISSING_PERSON_PAGE_ATTEMPTS = 3
+_MISSING_PERSON_PAGE_BACKOFF_SECONDS = (3.0, 8.0)
+_MISSING_PERSON_SNAPSHOT_RETRY_DELAY_SECONDS = 20
 
 
 def _clean_text(value: Any, *, max_len: int = 1000) -> str:
@@ -413,6 +427,20 @@ def ensure_missing_person_schema(conn: sqlite3.Connection) -> None:
             official_last_checked TEXT DEFAULT '',
             synced_at TEXT DEFAULT '',
             created_at TEXT DEFAULT (datetime('now')),
+            updated_at TEXT DEFAULT (datetime('now'))
+        )
+        '''
+    )
+    conn.execute(
+        '''
+        CREATE TABLE IF NOT EXISTS missing_person_sync_health (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            consecutive_failures INTEGER NOT NULL DEFAULT 0,
+            first_failure_at TEXT DEFAULT '',
+            last_failure_at TEXT DEFAULT '',
+            last_error TEXT DEFAULT '',
+            alerted_for_streak_start TEXT DEFAULT '',
+            last_success_at TEXT DEFAULT '',
             updated_at TEXT DEFAULT (datetime('now'))
         )
         '''
@@ -1090,6 +1118,69 @@ def _wait_for_doj_render(page, *, label: str) -> None:
         pass
 
 
+def _fetch_doj_page(browser, url: str, *, label: str, attempts: int = _MISSING_PERSON_PAGE_ATTEMPTS) -> dict[str, Any]:
+    """Fetch one DOJ results page with retries and a fresh cf_clearance per attempt.
+
+    Cloudflare sometimes serves the "Just a moment..." interstitial for the
+    first hit from an IP. Each attempt gets its own browser context so the
+    challenge is re-evaluated instead of inheriting a rejected cookie. A
+    page with zero cards after every attempt is returned with cards=0 so the
+    caller can decide whether that is fatal (results page) or merely
+    understates a category count (indigenous/children filters).
+    """
+    log = logging.getLogger(__name__)
+    user_agent = (
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
+        '(KHTML, like Gecko) Chrome/120.0 Safari/537.36'
+    )
+    last_html = ''
+    last_error = ''
+    for attempt in range(1, attempts + 1):
+        context = None
+        try:
+            context = browser.new_context(
+                user_agent=user_agent,
+                viewport={'width': 1280, 'height': 900},
+                locale='en-US',
+                timezone_id='America/Denver',
+                ignore_https_errors=True,
+            )
+            context.add_init_script(
+                "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+            )
+            page = context.new_page()
+            page.goto(url, wait_until='domcontentloaded', timeout=45000)
+            _wait_for_doj_render(page, label=label)
+            html = page.content()
+            cards = page.evaluate("document.querySelectorAll('.personCard').length")
+            last_html = html
+            if cards:
+                log.info(
+                    'official_missing_persons.fetch_page: label=%s attempt=%d cards=%d',
+                    label, attempt, cards,
+                )
+                return {'html': html, 'cards': cards, 'attempts': attempt, 'error': ''}
+            last_error = '0 person cards'
+            if any(marker in html for marker in ('Just a moment', 'cf-challenge', '__cf_chl_')):
+                last_error += ' (Cloudflare challenge detected)'
+        except Exception as exc:
+            last_error = f'{type(exc).__name__}: {exc}'
+            log.warning(
+                'official_missing_persons.fetch_page_error: label=%s attempt=%d error=%s',
+                label, attempt, last_error[:500],
+            )
+        finally:
+            if context is not None:
+                context.close()
+        if attempt < attempts:
+            delay = _MISSING_PERSON_PAGE_BACKOFF_SECONDS[
+                min(attempt - 1, len(_MISSING_PERSON_PAGE_BACKOFF_SECONDS) - 1)
+            ]
+            log.info('official_missing_persons.fetch_page_retry: label=%s in %.0fs', label, delay)
+            time.sleep(delay)
+    return {'html': last_html, 'cards': 0, 'attempts': attempts, 'error': last_error or 'no person cards found'}
+
+
 def fetch_official_missing_person_snapshot(
     *,
     session: requests.Session | None = None,
@@ -1142,37 +1233,20 @@ def fetch_official_missing_person_snapshot(
                 ('indigenous', OFFICIAL_SOURCE_INDIGENOUS_URL),
                 ('children', OFFICIAL_SOURCE_CHILDREN_URL),
             ]:
-                context = browser.new_context(
-                    user_agent=(
-                        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
-                        '(KHTML, like Gecko) Chrome/120.0 Safari/537.36'
-                    ),
-                    viewport={'width': 1280, 'height': 900},
-                    locale='en-US',
-                    timezone_id='America/Denver',
-                    ignore_https_errors=True,
-                )
-                context.add_init_script(
-                    "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
-                )
-                try:
-                    page = context.new_page()
-                    # Cloudflare Turnstile occasionally rejects the
-                    # first hit per-IP with "Just a moment...".
-                    # networkidle gives it ~45s to evaluate. If we
-                    # still have no cards, retry once before falling
-                    # through.
-                    for attempt in (1, 2):
-                        page.goto(url, wait_until='domcontentloaded', timeout=45000)
-                        _wait_for_doj_render(page, label=label)
-                        cards = page.evaluate(
-                            "document.querySelectorAll('.personCard').length"
-                        )
-                        if cards:
-                            break
-                    pages[label] = page.content()
-                finally:
-                    context.close()
+                page_result = _fetch_doj_page(browser, url, label=label)
+                pages[label] = page_result['html']
+                if label == 'results' and page_result['cards'] == 0:
+                    raise RuntimeError(
+                        'DOJ results page returned 0 person cards after '
+                        f"{page_result['attempts']} attempts ({page_result['error']})"
+                    )
+                if page_result['cards'] == 0:
+                    log = logging.getLogger(__name__)
+                    log.warning(
+                        'official_missing_persons.fetch_page_degraded: label=%s cards=0 attempts=%d error=%s; '
+                        'records may be complete but category counts may be understated.',
+                        label, page_result['attempts'], page_result['error'],
+                    )
             # Synthesise a landing page stub so the parser fallback
             # path (which looks for ``Data Last Updated:`` in the
             # landing HTML) can still extract the freshness stamp from
@@ -1318,6 +1392,127 @@ def _upsert_missing_person_source_stats(conn: sqlite3.Connection, snapshot: dict
     )
 
 
+def _record_missing_person_sync_health(
+    conn: sqlite3.Connection,
+    *,
+    fetch_failed: bool,
+    snapshot_empty: bool,
+    last_error: str = '',
+) -> dict[str, Any]:
+    """Track consecutive failed missing-person syncs and alert state.
+
+    The official DOJ source is intermittently unavailable. This keeps the
+    streak in SQLite so the cron path and manual runs share one counter,
+    and reports whether an alert is due. An alert fires once per streak
+    (not once per failed run) and the streak resets on a successful sync.
+    """
+    log = logging.getLogger(__name__)
+    now = datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')
+    failed = bool(fetch_failed or snapshot_empty)
+    # Explicit positional read so this helper also works with plain
+    # sqlite3 connections (no row_factory) from manual scripts.
+    row = conn.execute(
+        '''
+        SELECT consecutive_failures, first_failure_at, last_failure_at,
+               last_error, alerted_for_streak_start, last_success_at
+        FROM missing_person_sync_health
+        WHERE id = 1
+        LIMIT 1
+        '''
+    ).fetchone()
+    if row:
+        consecutive_failures = int(row[0] or 0)
+        first_failure_at = row[1] or ''
+        last_failure_at = row[2] or ''
+        stored_error = row[3] or ''
+        alerted_for_streak_start = row[4] or ''
+        last_success_at = row[5] or ''
+    else:
+        consecutive_failures = 0
+        first_failure_at = ''
+        last_failure_at = ''
+        stored_error = ''
+        alerted_for_streak_start = ''
+        last_success_at = ''
+
+    if failed:
+        consecutive_failures += 1
+        last_failure_at = now
+        if not first_failure_at:
+            first_failure_at = now
+        if last_error:
+            stored_error = last_error[:1000]
+        alert_due = (
+            consecutive_failures >= MISSING_PERSON_ALERT_AFTER_CONSECUTIVE_FAILURES
+            and alerted_for_streak_start != first_failure_at
+        )
+    else:
+        consecutive_failures = 0
+        first_failure_at = ''
+        last_failure_at = ''
+        stored_error = ''
+        alerted_for_streak_start = ''
+        last_success_at = now
+        alert_due = False
+
+    conn.execute(
+        '''
+        INSERT INTO missing_person_sync_health (
+            id, consecutive_failures, first_failure_at, last_failure_at,
+            last_error, alerted_for_streak_start, last_success_at, updated_at
+        ) VALUES (1, ?, ?, ?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(id) DO UPDATE SET
+            consecutive_failures = excluded.consecutive_failures,
+            first_failure_at = excluded.first_failure_at,
+            last_failure_at = excluded.last_failure_at,
+            last_error = excluded.last_error,
+            alerted_for_streak_start = excluded.alerted_for_streak_start,
+            last_success_at = excluded.last_success_at,
+            updated_at = datetime('now')
+        ''',
+        (
+            consecutive_failures,
+            first_failure_at,
+            last_failure_at,
+            stored_error,
+            alerted_for_streak_start,
+            last_success_at,
+        ),
+    )
+    conn.commit()
+    if alert_due:
+        log.warning(
+            'official_missing_persons_sync.alert_due: consecutive_failures=%d first_failure_at=%s',
+            consecutive_failures, first_failure_at,
+        )
+    return {
+        'consecutive_failures': consecutive_failures,
+        'first_failure_at': first_failure_at,
+        'last_failure_at': last_failure_at,
+        'last_error': stored_error,
+        'alert_due': bool(alert_due),
+        'alerted_for_streak_start': alerted_for_streak_start,
+        'last_success_at': last_success_at,
+    }
+
+
+def record_missing_person_sync_alert_sent(
+    conn: sqlite3.Connection,
+    *,
+    streak_start: str,
+) -> None:
+    """Mark the current failure streak as alerted so it does not re-alert."""
+    conn.execute(
+        '''
+        UPDATE missing_person_sync_health
+        SET alerted_for_streak_start = ?, updated_at = datetime('now')
+        WHERE id = 1
+        ''',
+        (streak_start,),
+    )
+    conn.commit()
+
+
 def sync_official_missing_persons(
     conn: sqlite3.Connection,
     *,
@@ -1326,18 +1521,41 @@ def sync_official_missing_persons(
 ) -> dict[str, Any]:
     ensure_missing_person_schema(conn)
     fetch_failed = False
+    last_error = ''
     if snapshot is None:
-        try:
-            snapshot = fetch_official_missing_person_snapshot()
-        except Exception:
-            fetch_failed = True
+        for attempt in range(1, _MISSING_PERSON_FETCH_ATTEMPTS + 1):
+            try:
+                candidate = fetch_official_missing_person_snapshot()
+                if candidate.get('records'):
+                    snapshot = candidate
+                    fetch_failed = False
+                    last_error = ''
+                    break
+                last_error = 'DOJ snapshot returned 0 person records'
+                logging.getLogger(__name__).warning(
+                    'official_missing_persons.fetch_empty_attempt: attempt=%d/%d records=0',
+                    attempt, _MISSING_PERSON_FETCH_ATTEMPTS,
+                )
+            except Exception as exc:
+                fetch_failed = True
+                last_error = f'{type(exc).__name__}: {exc}'
+                logging.getLogger(__name__).error(
+                    'official_missing_persons.fetch_attempt_failed: attempt=%d/%d error=%s',
+                    attempt, _MISSING_PERSON_FETCH_ATTEMPTS, last_error[:1000],
+                    exc_info=True,
+                )
+            if attempt < _MISSING_PERSON_FETCH_ATTEMPTS:
+                time.sleep(_MISSING_PERSON_SNAPSHOT_RETRY_DELAY_SECONDS)
+        if snapshot is None:
             snapshot = {
                 'source_name': OFFICIAL_SOURCE_NAME,
                 'official_last_updated': '',
                 'official_last_checked': datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC'),
                 'stats': {},
                 'records': [],
+                'error': last_error,
             }
+            fetch_failed = True
 
     # If the DOJ fetch returned zero records (e.g. Cloudflare challenge,
     # network outage, parser regression), DO NOT sweep the local table.
@@ -1349,14 +1567,40 @@ def sync_official_missing_persons(
     records = snapshot.get('records') or []
     snapshot_empty = len(records) == 0
 
-    if snapshot_empty and not fetch_failed:
-        # Distinct from fetch_failed: the fetch ran but produced no records.
-        # Still dangerous to sweep — but record an audit note.
-        log = logging.getLogger(__name__)
-        log.warning(
-            'official_missing_persons_sync.empty_snapshot: DOJ fetch produced 0 records; '
-            'skipping the active->located sweep to preserve the existing table.'
+    if snapshot_empty or fetch_failed:
+        health = _record_missing_person_sync_health(
+            conn,
+            fetch_failed=fetch_failed,
+            snapshot_empty=snapshot_empty,
+            last_error=last_error,
         )
+        previous_stats = _get_missing_person_source_stats(conn)
+        logging.getLogger(__name__).warning(
+            'official_missing_persons_sync.skipped_sweep: snapshot_empty=%s fetch_failed=%s '
+            'consecutive_failures=%d alert_due=%s preserved %d previously-active records; '
+            'source stats left at the last successful sync.',
+            snapshot_empty, fetch_failed,
+            int(health.get('consecutive_failures') or 0),
+            bool(health.get('alert_due')),
+            int(previous_stats.get('total_active') or 0),
+        )
+        return {
+            'source_name': snapshot.get('source_name') or OFFICIAL_SOURCE_NAME,
+            'official_last_updated': snapshot.get('official_last_updated') or '',
+            'official_last_checked': snapshot.get('official_last_checked') or '',
+            'active_total': int(previous_stats.get('total_active') or 0),
+            'created': 0,
+            'updated': 0,
+            'reactivated': 0,
+            'resolved': 0,
+            'new_records': [],
+            'stats': snapshot.get('stats') or {},
+            'snapshot_empty': snapshot_empty,
+            'fetch_failed': fetch_failed,
+            'preserved': True,
+            'last_error': last_error,
+            'health': health,
+        }
 
     _upsert_missing_person_source_stats(conn, snapshot)
 
@@ -1646,6 +1890,14 @@ def sync_official_missing_persons(
             ),
         )
 
+    health = _record_missing_person_sync_health(
+        conn, fetch_failed=False, snapshot_empty=False, last_error=''
+    )
+    logging.getLogger(__name__).info(
+        'official_missing_persons_sync.ok: records=%d active_total=%d consecutive_failures=0',
+        len(records),
+        int((snapshot.get('stats') or {}).get('total_active') or len(records)),
+    )
     return {
         'source_name': snapshot.get('source_name') or OFFICIAL_SOURCE_NAME,
         'official_last_updated': snapshot.get('official_last_updated') or '',
@@ -1657,6 +1909,10 @@ def sync_official_missing_persons(
         'resolved': resolved,
         'new_records': new_records,
         'stats': snapshot.get('stats') or {},
+        'snapshot_empty': False,
+        'fetch_failed': False,
+        'preserved': False,
+        'health': health,
     }
 
 
