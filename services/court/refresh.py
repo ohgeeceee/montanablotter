@@ -187,7 +187,24 @@ def main() -> int:
     # A source we cannot reach (WAF block, timeout, DNS) is an external
     # availability problem. Do not fail the whole run for it as long as the
     # other sources refreshed -- but a genuine code error still fails.
-    ok = not hard_failures and bool(results)
+    # A court_calendar source that returns zero cases and zero events is not
+    # healthy even when the HTTP call succeeded: the calendars are WAF-blocked
+    # or the portal changed, and "nothing scheduled" must not be reported as a
+    # clean run. Count those separately so the summary shows them.
+    def _norm(value: str) -> str:
+        return "".join(ch for ch in (value or "").lower() if ch.isalnum())
+
+    empty_calendars = [
+        slug
+        for slug, meta in SOURCE_REGISTRY.items()
+        if meta.get("provider_type") == "court_calendar"
+        and not any(
+            _norm(r.get("source_slug")) == _norm(slug)
+            and (r.get("case_count") or 0) + (r.get("event_count") or 0) > 0
+            for r in results
+        )
+    ]
+    ok = not hard_failures and bool(results) and not empty_calendars
     payload = {
         'ran_at': datetime.now(UTC).strftime('%Y-%m-%d %H:%M:%S'),
         'sources_requested': selected_sources,
@@ -208,6 +225,16 @@ def main() -> int:
         for failure in failures:
             suffix = ' (source unreachable)' if is_source_unreachable(failure.get('error', '')) else ''
             print(f"{failure['source_slug']}: ERROR {failure['error']}{suffix}")
+        for slug in empty_calendars:
+            print(
+                f"{slug}: EMPTY calendar source (0 cases, 0 events) - "
+                "likely WAF block or portal change; not a clean run"
+            )
+        print(
+            f"Summary: sources={len(selected_sources)} ok={len(results)} "
+            f"errors={len(failures)} empty_calendars={len(empty_calendars)} "
+            f"status={'ok' if ok else 'failed'}"
+        )
     return 0 if ok else 1
 
 

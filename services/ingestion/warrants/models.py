@@ -61,6 +61,7 @@ def ensure_warrant_schema(conn: sqlite3.Connection) -> None:
     except sqlite3.OperationalError:
         pass
     for col, definition in (
+        ("source_slug", "TEXT NOT NULL DEFAULT ''"),
         ("mugshot_url", "TEXT NOT NULL DEFAULT ''"),
         ("photo_url", "TEXT NOT NULL DEFAULT ''"),
         ("social_profile_url", "TEXT NOT NULL DEFAULT ''"),

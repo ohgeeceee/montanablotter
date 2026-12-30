@@ -5,6 +5,24 @@ from __future__ import annotations
 # (county display name, source URL, optional adapter slug)
 # Adapters: flathead, rosebud, billings, great-falls, zuercher, generic (default PDF/HTML scan)
 
+# Sources that are confirmed dead and disabled rather than polled every run.
+# Key = registry slug. Each entry carries the evidence and what would re-enable it.
+# Verified 2026-12-29 by DNS lookup from the VPS + one probe run.
+DISABLED_SOURCES: dict[str, str] = {
+    "deer-lodge": "DNS NXDOMAIN for www.deerlodgecountymt.gov (county site moved/removed); 24 rows already in DB. Re-enable with a live sheriff URL.",
+    "golden-valley": "DNS NXDOMAIN for www.goldenvalleymt.gov; no warrant rows in DB. Re-enable with a live sheriff URL.",
+    "hill": "DNS NXDOMAIN for www.hillcountymt.gov; no warrant rows in DB. Re-enable with a live sheriff URL.",
+    "judith-basin": "DNS NXDOMAIN for www.judithbasincountymt.gov; no warrant rows in DB. Re-enable with a live sheriff URL.",
+    "musselshell": "DNS NXDOMAIN for www.musselshellcountymt.gov; no warrant rows in DB. Re-enable with a live sheriff URL.",
+    "petroleum": "DNS NXDOMAIN for www.petroleumcountymt.gov; no warrant rows in DB. Re-enable with a live sheriff URL.",
+    "richland": "DNS NXDOMAIN for www.richlandcountymt.gov; no warrant rows in DB. Re-enable with a live sheriff URL.",
+    "dawson": "DNS NXDOMAIN for www.dawsoncountymontana.com / www.dawsoncountymt.gov; no warrant rows in DB. Re-enable with a live sheriff URL.",
+    "sweet-grass": "DNS NXDOMAIN for www.sweetgrasscountymt.gov; no warrant rows in DB. Re-enable with a live sheriff URL.",
+    "wibaux": "DNS NXDOMAIN for www.wibauxcountymt.gov; no warrant rows in DB. Re-enable with a live sheriff URL.",
+    "sheridan": "Google Sheets CSV (docs.google.com/spreadsheets/d/e/2PACX-1vQlw.../pub?output=csv) returns HTTP 410 Gone — the published sheet was retired/replaced. 24 rows in DB date from 2026-11-28. Re-enable when a live list URL is found.",
+}
+
+
 COUNTY_SOURCES: dict[str, dict[str, str]] = {
     "beaverhead": {
         "county": "Beaverhead",

@@ -31,7 +31,7 @@ import requests
 from services.ingestion.http_client import make_ingest_session, public_dns_fallback
 from services.ingestion.warrants.html_table import parse_warrant_table_page
 from services.ingestion.warrants.models import WarrantRecord
-from services.ingestion.warrants.source_registry import SOURCES
+from services.ingestion.warrants.source_registry import DISABLED_SOURCES, SOURCES
 
 try:
     from services.ingestion.warrants.billings import fetch_billings_warrants
@@ -338,6 +338,11 @@ def fetch_warrants_for_county(county_slug: str) -> list[WarrantRecord]:
             "Unknown county slug %r. Run --list to see available sources.", county_slug
         )
         return []
+    if county_slug in DISABLED_SOURCES:
+        logger.warning(
+            "Warrant source %s is disabled: %s", county_slug, DISABLED_SOURCES[county_slug]
+        )
+        return []
 
     session = make_ingest_session(user_agent=USER_AGENT)
 
@@ -372,10 +377,14 @@ def upsert_warrants(
     conn: sqlite3.Connection,
     records: list[WarrantRecord],
     run_ts: str,
+    source_slug: str = "",
 ) -> tuple[int, int]:
     """Write warrant records to DB.
 
     Uses INSERT OR IGNORE + UPDATE to preserve first_seen_at across re-scrapes.
+    ``source_slug`` records which configured source a row came from so that
+    resolve_stale_warrants() never resolves one source's rows because a
+    different source sharing the same county label returned a shorter list.
     Returns (new_count, updated_count).
     """
     cursor = conn.cursor()
@@ -389,64 +398,39 @@ def upsert_warrants(
                 source_record_id, county, city, person_name, dob,
                 warrant_type, charges_text, issued_by, issue_date,
                 bond_amount, bond_type, status, source_url, mugshot_url,
-                scraped_at, first_seen_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                scraped_at, first_seen_at, updated_at, source_slug
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 r.source_record_id, r.county, r.city, r.person_name, r.dob,
                 r.warrant_type, r.charges_text, r.issued_by, r.issue_date,
                 r.bond_amount, r.bond_type, r.status, r.source_url,
                 getattr(r, "mugshot_url", "") or "",
-                run_ts, run_ts, run_ts,
+                run_ts, run_ts, run_ts, source_slug,
             ),
         )
         if cursor.rowcount:
             new_count += 1
-        else:
-            mugshot_url = getattr(r, "mugshot_url", "") or ""
-            if mugshot_url:
-                cursor.execute(
-                    """
-                    UPDATE warrants
-                       SET charges_text = ?, bond_amount = ?, bond_type = ?,
-                           issued_by = ?, status = ?, source_url = ?,
-                           city = CASE WHEN ? != '' THEN ? ELSE city END,
-                           mugshot_url = ?,
-                           scraped_at = ?, updated_at = ?,
-                           resolved_at = CASE WHEN ? = 'active' THEN '' ELSE resolved_at END
-                     WHERE source_record_id = ?
-                    """,
-                    (
-                        r.charges_text, r.bond_amount, r.bond_type,
-                        r.issued_by, r.status or 'active', r.source_url,
-                        r.city, r.city,
-                        mugshot_url,
-                        run_ts, run_ts,
-                        r.status or 'active',
-                        r.source_record_id,
-                    ),
-                )
-            else:
-                cursor.execute(
-                    """
-                    UPDATE warrants
-                       SET charges_text = ?, bond_amount = ?, bond_type = ?,
-                           issued_by = ?, status = ?, source_url = ?,
-                           city = CASE WHEN ? != '' THEN ? ELSE city END,
-                           scraped_at = ?, updated_at = ?,
-                           resolved_at = CASE WHEN ? = 'active' THEN '' ELSE resolved_at END
-                     WHERE source_record_id = ?
-                    """,
-                    (
-                        r.charges_text, r.bond_amount, r.bond_type,
-                        r.issued_by, r.status or 'active', r.source_url,
-                        r.city, r.city,
-                        run_ts, run_ts,
-                        r.status or 'active',
-                        r.source_record_id,
-                    ),
-                )
-            updated_count += 1
+            continue
+
+        mugshot_url = getattr(r, "mugshot_url", "") or ""
+        set_clause = (
+            "charges_text = ?, bond_amount = ?, bond_type = ?, issued_by = ?, "
+            "status = ?, source_url = ?, city = CASE WHEN ? != '' THEN ? ELSE city END, "
+            "mugshot_url = ?, source_slug = ?, scraped_at = ?, updated_at = ?, "
+            "resolved_at = CASE WHEN ? = 'active' THEN '' ELSE resolved_at END"
+        )
+        params = [
+            r.charges_text, r.bond_amount, r.bond_type,
+            r.issued_by, r.status or 'active', r.source_url,
+            r.city, r.city, mugshot_url, source_slug,
+            run_ts, run_ts, r.status or 'active',
+        ]
+        cursor.execute(
+            f"UPDATE warrants SET {set_clause} WHERE source_record_id = ?",
+            (*params, r.source_record_id),
+        )
+        updated_count += 1
 
     conn.commit()
     return new_count, updated_count
@@ -457,20 +441,38 @@ def resolve_stale_warrants(
     county: str,
     active_source_ids: set[str],
     run_ts: str,
+    source_slug: str | None = None,
 ) -> int:
-    """Mark county warrants no longer on the sheriff list as resolved."""
+    """Mark county warrants no longer on the sheriff list as resolved.
+
+When ``source_slug`` is given, only rows from that source are considered.
+This matters because two sources can share a county label (Helena Municipal
+Court and Lewis and Clark County both report as "Lewis and Clark"); without
+the scope the later run would resolve the earlier source's still-active
+warrants.
+"""
     cursor = conn.cursor()
-    rows = cursor.execute(
-        """
-        SELECT source_record_id
-        FROM warrants
-        WHERE county = ? AND status = 'active'
-        """,
-        (county,),
-    ).fetchall()
+    if source_slug:
+        rows = cursor.execute(
+            """
+            SELECT source_record_id
+            FROM warrants
+            WHERE county = ? AND source_slug = ? AND status = 'active'
+            """,
+            (county, source_slug),
+        ).fetchall()
+    else:
+        rows = cursor.execute(
+            """
+            SELECT source_record_id
+            FROM warrants
+            WHERE county = ? AND status = 'active'
+            """,
+            (county,),
+        ).fetchall()
     resolved = 0
     for row in rows:
-        source_record_id = str(row['source_record_id'])
+        source_record_id = str(row[0])
         if source_record_id in active_source_ids:
             continue
         cursor.execute(
