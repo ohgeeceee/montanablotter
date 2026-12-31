@@ -596,7 +596,7 @@ def ingest_crimemapping(
 
     # Trigger AI summariser
     try:
-        import summarizer
+        import services.summarizer.engine as summarizer
         post_count = summarizer.generate_posts(blotter_id)
         logger.info(f"Generated {post_count} posts for CrimeMapping blotter #{blotter_id}")
     except Exception as e:

@@ -390,6 +390,9 @@ class ColjPortalScraper:
                         'fetch_method': 'playwright',
                         'court_names': [],
                         'upserts': 0,
+                        'error': nothing_got_msg,
+                        'login_attempts': 1,
+                        'login_failures': 1,
                     }
 
             for court_value, court_label in court_options:
@@ -459,6 +462,7 @@ class ColjPortalScraper:
                 # attempt rejected by the WAF, zero records) would otherwise
                 # update last_success_at to "now" and wipe last_error,
                 # making a 100% failure look like a clean run.
+                nothing_got_msg = ''
                 conn.execute(
                     '''
                     UPDATE court_sources
@@ -499,6 +503,9 @@ class ColjPortalScraper:
                 'fetch_method': 'playwright',
                 'court_names': court_names,
                 'upserts': total_events,
+                'error': nothing_got_msg or None,
+                'login_attempts': login_attempts,
+                'login_failures': login_failures,
             }
         finally:
             self._stop()

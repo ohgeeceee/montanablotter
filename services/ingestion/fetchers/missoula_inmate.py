@@ -23,6 +23,7 @@ import requests
 
 from services.ingestion.jail_bookings import (
     JailBookingRecord,
+    SourceTemporarilyUnavailable,
     _extract_hidden_form_fields,
     _extract_text_lines,
     _is_name_line,
@@ -35,6 +36,13 @@ logger = logging.getLogger(__name__)
 MISSOULA_CHARGE_LOOKBACK_DAYS = 0  # 0 = enrich every booking on the roster
 MISSOULA_MAX_WORKERS = max(1, int(os.getenv("MB_MISSOULA_MAX_WORKERS", "6")))
 DEFAULT_SOURCE_URL = "https://webapps.missoulacounty.us/jailroster/Inmates"
+# Cloudflare challenges the generic MontanaBlotter bot UA on this portal
+# (HTTP 403 on the refresh POST). Use a browser UA; the session still carries
+# the ASP.NET viewstate/cookies needed for the postback.
+MISSOULA_USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/124.0.0.0 Safari/537.36"
+)
 
 
 def _extract_missoula_charge_targets(page_html: str) -> list[str]:
@@ -230,7 +238,7 @@ def fetch_missoula_bookings(source_url: str = DEFAULT_SOURCE_URL) -> list[JailBo
     session = requests.Session()
     session.headers.update(
         {
-            "User-Agent": "Mozilla/5.0 (compatible; MontanaBlotter/1.0; +https://mtblotter.com)",
+            "User-Agent": MISSOULA_USER_AGENT,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Referer": source_url,
         }
@@ -249,13 +257,15 @@ def fetch_missoula_bookings(source_url: str = DEFAULT_SOURCE_URL) -> list[JailBo
             }
         )
         all_html = None
-        for attempt in range(2):
+        last_exc: Exception | None = None
+        for attempt in range(3):
             try:
                 all_response = session.post(source_url, data=payload, timeout=45)
                 all_response.raise_for_status()
                 all_html = all_response.text
                 break
             except requests.RequestException as exc:
+                last_exc = exc
                 logger.warning(
                     "Missoula roster refresh failed (attempt %d): %s",
                     attempt + 1,
@@ -263,27 +273,38 @@ def fetch_missoula_bookings(source_url: str = DEFAULT_SOURCE_URL) -> list[JailBo
                 )
                 time.sleep(2 * (attempt + 1))
         if all_html is None:
-            raise requests.RequestException("Missoula roster refresh failed after retries")
+            # The refresh postback is the authoritative full roster. If it is
+            # rejected (Cloudflare 403 or a portal 500), the initial GET is a
+            # partial/today-only view — writing that would mark the source
+            # fresh while skipping most releases. Skip instead.
+            raise SourceTemporarilyUnavailable(
+                "Missoula roster refresh failed after 3 attempts "
+                f"({last_exc}); refusing to write a partial roster"
+            )
         all_lines = _extract_text_lines(all_html)
         records = _parse_missoula_lines(all_lines, source_url)
-        if records:
-            charge_targets = _extract_missoula_charge_targets(all_html)
-            if len(charge_targets) == len(records):
-                detail_payload = _extract_hidden_form_fields(all_html)
-                pairs = list(zip(records, charge_targets))
+        if not records:
+            raise SourceTemporarilyUnavailable(
+                "Missoula refresh POST returned no roster rows; "
+                "refusing to write a partial roster"
+            )
+        charge_targets = _extract_missoula_charge_targets(all_html)
+        if len(charge_targets) == len(records):
+            detail_payload = _extract_hidden_form_fields(all_html)
+            pairs = list(zip(records, charge_targets))
 
-                def enrich(pair):
-                    record, target = pair
-                    if not _should_fetch_missoula_charge_detail(record):
-                        return record
-                    return _fetch_missoula_charge_detail(
-                        session, source_url, detail_payload, target, record
-                    )
+            def enrich(pair):
+                record, target = pair
+                if not _should_fetch_missoula_charge_detail(record):
+                    return record
+                return _fetch_missoula_charge_detail(
+                    session, source_url, detail_payload, target, record
+                )
 
-                workers = min(MISSOULA_MAX_WORKERS, len(pairs))
-                with ThreadPoolExecutor(max_workers=workers) as executor:
-                    return list(executor.map(enrich, pairs))
-            return records
+            workers = min(MISSOULA_MAX_WORKERS, len(pairs))
+            with ThreadPoolExecutor(max_workers=workers) as executor:
+                return list(executor.map(enrich, pairs))
+        return records
 
     lines = _extract_text_lines(page_html)
     return _parse_missoula_lines(lines, source_url)

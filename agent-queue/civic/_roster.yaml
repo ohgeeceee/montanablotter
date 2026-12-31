@@ -1,33 +1,58 @@
-roster_version: 1.0.0
+roster_version: 1.1.0
+last_reviewed: '2026-12-31'
 counties:
   Beaverhead:
     county: Beaverhead
     state: MT
-    status: candidate
-    contacts: []
+    status: active
+    contacts:
+    - name: David Wendt
+      title: Sheriff
+      email: dwendt@beaverheadsheriff.com
+      phone: "406-683-3700"
+      last_contact_at: null
+      refresh: true
+    - name: Kari Towery
+      title: Administrative Assistant
+      email: ktowery@beaverheadsheriff.com
+      phone: "406-683-3700"
+      last_contact_at: null
+      refresh: true
     sources:
     - type: jail_roster
       name: Beaverhead County Detention Center
-      url: https://beaverheadcountymt.gov/departments/sheriff/
+      url: https://beaverheadcountymt.gov/departments/sheriff/jail-roster/
       phone: 406-683-3700
-      last_success_at: null
-      latest_error: No automated county adapter has been added yet.
+      last_success_at: '2026-12-31 02:16:00'
+      latest_error: null
     last_contact_at: null
-    notes: No automated adapter yet.
+    notes: Adapter live (beaverhead_inmate.py / roster_generic). Jail-roster page links Jail-Roster.pdf, created 2026-12-30 00:44 UTC, 4 pp, 13 current inmates (12/30/26 bookings); all 13 present in DB (one fewer than the 12/28 snapshot — a release). 13 records in current snapshot.
   Big Horn:
     county: Big Horn
     state: MT
     status: candidate
-    contacts: []
+    contacts:
+    - name: Jeramie Middlestead
+      title: Sheriff
+      email: jmiddlestead@bighorncountymt.gov
+      phone: "406-665-9780"
+      last_contact_at: null
+      refresh: true
+    - name: Kenneth Greybull
+      title: Dispatch Admin
+      email: kgreybull@bighorncountymt.gov
+      phone: "406-665-9798"
+      last_contact_at: null
+      refresh: true
     sources:
     - type: jail_roster
       name: Big Horn County Detention Center
       url: https://www.bighorncountymt.gov/239/Detention
-      phone: 406-665-9780
+      phone: 406-665-9792
       last_success_at: null
-      latest_error: No automated county adapter has been added yet.
+      latest_error: Big Horn County CitizenRIMS has public inmate access disabled by the agency.
     last_contact_at: null
-    notes: No automated adapter yet.
+    notes: Blocked by source policy, not parser. Detention page's inmate link (bhcsd.crimegraphics.com) 301-redirects to citizenrims.com; agency config inmatesEnabled=false. Outreach-only; no adapter.
   Blaine:
     county: Blaine
     state: MT
@@ -91,17 +116,29 @@ counties:
   Chouteau:
     county: Chouteau
     state: MT
-    status: candidate
-    contacts: []
+    status: active
+    contacts:
+    - name: Justin D. Smith
+      title: Sheriff
+      email: jsmith@chouteaucountymt.gov
+      phone: "406-622-5451"
+      last_contact_at: null
+      refresh: true
+    - name: Detention Center
+      title: Detention
+      email: null
+      phone: "406-622-3660"
+      last_contact_at: null
+      refresh: true
     sources:
     - type: jail_roster_pdf
       name: Chouteau County Detention Center roster PDF
-      url: https://img1.wsimg.com/blobby/go/84a621ca-ecde-40d9-98ed-1815820aba07/downloads/ac0949ed-e5d7-4c73-83e5-4f27429eaa7a/Inmate_Population_2026-06-16_06.14.50.pdf
+      url: https://www.chouteaucountymt.gov/sheriff
       phone: 406-622-3660
-      last_success_at: null
-      latest_error: No automated county adapter has been added yet.
+      last_success_at: '2026-12-31 02:16:00'
+      latest_error: null
     last_contact_at: null
-    notes: Weekly dated PDF roster (example date 2026-06-16). No automated adapter yet.
+    notes: Adapter re-discovers the rotating Inmate_Population_YYYY-MM-DD_HHMMSS.pdf from the sheriff page. Only file still posted is Inmate_Population_2026-10-23_051413.pdf (created 2026-10-22 22:14 UTC; printed 10/23/2026; 14 records) — 69 days stale. Fetch succeeds but adds no new records; request refresh.
   Custer:
     county: Custer
     state: MT
@@ -225,17 +262,29 @@ counties:
   Glacier:
     county: Glacier
     state: MT
-    status: candidate
-    contacts: []
+    status: active
+    contacts:
+    - name: Maurice Redhorn II
+      title: Sheriff
+      email: mredhorn@glaciercountymt.gov
+      phone: "406-873-3643"
+      last_contact_at: null
+      refresh: true
+    - name: Jill Brown
+      title: Records
+      email: jbrown@glaciercountymt.gov
+      phone: "406-873-3652"
+      last_contact_at: null
+      refresh: true
     sources:
     - type: jail_roster
       name: Glacier County Detention Center
       url: https://glaciercountymt.gov/category/jail-roster/
-      phone: 406-873-4600
-      last_success_at: null
-      latest_error: No automated county adapter has been added yet.
+      phone: 406-873-2711
+      last_success_at: '2026-12-31 02:16:00'
+      latest_error: null
     last_contact_at: null
-    notes: No automated adapter yet.
+    notes: Adapter parses the daily Active Inmate Report PDF (weekday posts). 2026-12-30 08:11 report (JN357_081120), 19 inmates; 19 records fetched 2026-12-31 02:16 with 0 new (same 19 as 12/29). Category RSS returns empty — scrape the page or WP REST API.
   Golden Valley:
     county: Golden Valley
     state: MT
@@ -261,17 +310,35 @@ counties:
   Hill:
     county: Hill
     state: MT
-    status: inactive
-    contacts: []
+    status: active
+    contacts:
+    - name: Jamieson Ross
+      title: Sheriff/Coroner
+      email: admin@hillso.org
+      phone: "406-265-2512"
+      last_contact_at: null
+      refresh: true
+    - name: Gabe Matosich
+      title: Chief of Police, Havre PD (city agency)
+      email: gmatosich@ci.havre.mt.us
+      phone: "406-265-4361"
+      last_contact_at: null
+      refresh: true
     sources:
-    - type: jail_roster
-      name: Hill County Detention Center
+    - type: email_docx
+      name: Hill County Detention Center (daily DOCX)
+      url: https://hillso.org
+      phone: 406-265-5481
+      last_success_at: '2026-12-29 15:31:46'
+      latest_error: null
+    - type: official_roster_pdf
+      name: Hill County Detention Center Inmate Population List (PDF)
       url: null
       phone: 406-265-5481
       last_success_at: null
       latest_error: null
     last_contact_at: null
-    notes: ''
+    notes: Active via email. Daily JAILROSTER - MM-DD-YY.docx from moxley@hillso.org / reichl@hillso.org, parsed by havre_inmate.py (20261229 ingest OK, 33 records). Latest email 2026-12-29 15:22 (Lucas Shaw); no 12/30 or 12/31 message as of 2026-12-31 02:30 UTC — 12/30 gap. PDF is a text-based Word export (not scanned), 34 numbered rows, dated 2026-12-18; `fetch_hill_pdf_bookings` reader added 2026-12-31 (parses 34 records, 33 dated / 1 ambiguous date) but not ingested — the 12/18 DOCX was already ingested (41 records), so a DB write would duplicate bookings. No web roster exists; Havre PD publishes no roster/log.
   Jefferson:
     county: Jefferson
     state: MT

@@ -142,3 +142,20 @@ It never executes a proposed action. Yellow items are proposals for Jon;
 Red items require explicit approval. The daily cron is installed in the live
 crontab and mirrored at the end of `crontab.txt`; the wrapper is
 `agent-queue/bin/run-supervisor.sh`.
+
+## Implementation note (v0.1)
+
+`agent-queue/bin/aggregator.py` is the aggregator: deterministic, stdlib plus
+PyYAML, no LLM. Daily output keeps the per-profile raw sections, adds
+`Action items for Jon` (every open red-tier item; new yellow items and yellow
+items aged >7d; 1–7d yellow items summarized as a count) and a 7-day trend
+built from the previous daily digests. Missing raw sections are marked
+`<profile> section missing` and push the overall status to YELLOW.
+
+Weekly output adds the dev/civic queue reviews, a county roster snapshot from
+`agent-queue/civic/_roster.yaml` (feed recency from each county's recorded
+source `last_success_at`), a promotion-candidates section (none identified:
+the fleet does not record per-workflow run counts), and action items. Queue
+and roster sections are current-at-generation snapshots — the fleet does not
+store historical queue/roster snapshots, so a past week can include later
+items. That limitation is deliberate rather than papered over with estimates.

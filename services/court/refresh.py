@@ -14,6 +14,7 @@ from services.court.source_adapters import (
 )
 from services.court.district_portal_scraper import DISTRICT_COURT_PORTAL_URL, sync_montana_district_court_calendar
 from services.court.colj_portal_scraper import COLJ_PORTAL_URL, sync_montana_colj_calendar
+from services.court.county_calendar_scraper import sync_montana_county_district_calendars
 from services.court.tracker import ensure_court_tracker_schema, upsert_court_source
 from services.court.watercourt_scraper import WATER_COURT_BASE_URL, sync_montana_water_court
 from services.court.taxappeal_scraper import TAX_APPEAL_BASE_URL, sync_montana_tax_appeal_board
@@ -90,6 +91,12 @@ SOURCE_REGISTRY = {
         'source_url': COLJ_PORTAL_URL,
         'provider_type': 'court_calendar',
         'runner': sync_montana_colj_calendar,
+    },
+    'montana_county_district_court_calendars': {
+        'name': 'Montana County District Court Calendars (PDF)',
+        'source_url': 'https://www.yellowstonecountymt.gov/pubdocs/DistrictCourt/Calendar.pdf',
+        'provider_type': 'court_calendar',
+        'runner': sync_montana_county_district_calendars,
     },
     'montana_criminal_outcomes': {
         'name': 'Montana District Court Criminal Outcomes',
@@ -212,6 +219,7 @@ def main() -> int:
         'failures': failures,
         'unreachable': unreachable,
         'hard_failures': hard_failures,
+        'empty_calendars': empty_calendars,
         'ok': ok,
     }
     if args.json:

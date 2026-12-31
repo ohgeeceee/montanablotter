@@ -1,6 +1,6 @@
 roster_version: 1.0.0
 description: City and municipal police department contacts for Montana Blotter PIO outreach.
-last_updated: 2026-05-21
+last_updated: 2026-12-29
 
 city_pds:
   Billings:
@@ -48,6 +48,31 @@ city_pds:
         notes: No posted blotter, call log, or crime journal found.
     last_contact_at: 2026-05-21 09:34:42
     notes: Emailed requesting daily blotter or machine-readable feed. Email inferred from city domain naming pattern.
+
+  Havre:
+    city: Havre
+    county: Hill
+    state: MT
+    agency: Havre Police Department
+    status: candidate
+    contacts:
+      - type: chief
+        email: gmatosich@ci.havre.mt.us
+        phone: "406-265-4361"
+        title: Chief of Police
+        last_contact_at: null
+        refresh: true
+    sources:
+      - type: website
+        name: Havre PD Official Site
+        url: https://www.ci.havre.mt.us/police-department
+        notes: No posted roster, dispatch log, or calls-for-service feed; chief contact only.
+      - type: dispatch_log_media
+        name: Hi-Line Today HPD dispatch-log articles
+        url: https://hilinetoday.com
+        notes: Third-party publication of daily dispatch logs; not an official feed and not used for ingest.
+    last_contact_at: null
+    notes: Newly discovered 2026-12-29. No public roster or machine-readable feed; request records/feed via chief's office. Hill County DOCX remains the jail-roster source for the county.
 
   Helena:
     city: Helena

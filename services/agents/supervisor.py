@@ -451,13 +451,25 @@ def build_findings(obs: Observations) -> list[Finding]:
                 verification="The report-only run completes and lists what it would do without writing.",
             )
         else:
+            evidence = (
+                f"{name} status={check.get('status')} last_seen={check.get('last_seen_at') or 'never'} "
+                f"log={log_path} max_age={check.get('max_age_hours')}h"
+            )
+            # State-tracked jobs carry log mtime/finish evidence; log-file jobs
+            # already expose their mtime as last_seen_at, so leave their
+            # evidence unchanged to avoid duplicating it.
+            if "log_mtime" in check or "log_last_finish_at" in check:
+                evidence += (
+                    f" log_mtime={check.get('log_mtime') or 'unknown'} "
+                    f"last_job_finish={check.get('log_last_finish_status') or 'unknown'}"
+                    f"@{check.get('log_last_finish_at') or 'never'}"
+                )
             _add(
                 findings,
                 key=f"job:{name}",
                 tier="yellow",
                 title=f"Scheduled job is not fresh: {name}",
-                evidence=f"{name} status={check.get('status')} last_seen={check.get('last_seen_at') or 'never'} "
-                f"log={log_path} max_age={check.get('max_age_hours')}h",
+                evidence=evidence,
                 action=f"Inspect {log_path} and the job_runner entry for {name}; run the job once "
                 "in a dry-run/report mode if it supports one, then restart the schedule if needed.",
                 reasoning="A stale scheduled job can mean a dead cron entry, a crashed worker, or a "

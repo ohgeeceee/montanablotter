@@ -19,13 +19,17 @@ template is named ``JAILROSTER - 12-24-25.docx``), so callers MUST pass
 the actual day. Without it, every re-ingest silently no-ops on dedup.
 
 Two public entrypoints:
-
   fetch_havre_bookings(docx_path) -> list[JailBookingRecord]
       Pure parser: read the .docx, return records. No DB I/O.
-
   ingest_havre_roster(docx_path) -> SyncStats
       Full pipeline: parse + upsert + record run + mark source checked.
       This is what the email worker calls; it is also the CLI target.
+
+  fetch_hill_pdf_bookings(pdf_path) -> list[JailBookingRecord]
+      Reader for HCSO's text-based "Inmate Population List" PDF. It does
+      not write to the DB: the PDF can duplicate a roster already ingested
+      from the DOCX, so callers should decide whether a specific PDF is
+      authoritative before ingesting manually.
 
 The first time this runs against a real HCSO email, the row-extraction
 heuristics in ``_row_to_record`` may need tuning — that's the extension
@@ -46,7 +50,7 @@ import sys
 import time
 import zipfile
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
@@ -597,6 +601,208 @@ def fetch_havre_bookings(
     return records
 
 
+# ---------------------------------------------------------------------------
+# Text-based PDF roster reader (Hill County)
+# ---------------------------------------------------------------------------
+
+# HCSO's PDF population lists use a compact MM DDYY arrival date ("05 2425"
+# for 2025-05-24). The table extractor also returns one noisy cell
+# ("1011 826") that is not parseable as a date; those rows are emitted with
+# a null booking_at rather than guessed into a wrong date.
+_HILL_PDF_DATE_FORMATS = (
+    "%m %d%y",
+    "%m%d%y",
+    "%m/%d/%y",
+    "%m-%d-%y",
+    "%m/%d/%Y",
+    "%m-%d-%Y",
+)
+
+
+def _normalize_hill_pdf_date(value: str | None) -> str | None:
+    """Parse an HCSO PDF arrival date into the canonical ``YYYY-MM-DD`` form.
+
+    Returns ``None`` when the cell is blank or ambiguous (see the note above).
+    """
+    if not value:
+        return None
+    raw = " ".join(str(value).split())
+    for fmt in _HILL_PDF_DATE_FORMATS:
+        try:
+            parsed = datetime.strptime(raw, fmt)
+        except ValueError:
+            continue
+        if 2000 <= parsed.year <= datetime.now().year + 1:
+            return parsed.strftime("%Y-%m-%d 00:00:00")
+    return None
+
+
+def _hill_pdf_lines(value: str | None, separator: str) -> str:
+    """Join wrapped PDF lines, keeping charges/case numbers separated."""
+    text = str(value or "")
+    return separator.join(line.strip() for line in text.splitlines() if line.strip())
+
+
+def _parse_hill_pdf_document_date(text: str) -> str | None:
+    """Read the roster date from a document header such as
+    ``Friday, December 18, 2026``.
+    """
+    match = re.search(
+        r"\b(January|February|March|April|May|June|July|August|September|"
+        r"October|November|December)\s+\d{1,2},\s*\d{4}\b",
+        text,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    try:
+        parsed = datetime.strptime(match.group(0), "%B %d, %Y")
+    except ValueError:
+        return None
+    return parsed.strftime("%Y-%m-%d")
+
+
+def _hill_pdf_row_to_record(
+    row: list[str | None],
+    *,
+    source_path: Path,
+    row_idx: int,
+    roster_date: str,
+) -> JailBookingRecord | None:
+    """Convert one extracted pdfplumber table row into a booking record."""
+    cells = list(row) + [None] * (6 - len(row))
+    number = re.sub(r"\D", "", str(cells[0] or ""))
+    # Names can wrap across lines ("CHAPMAN, / MAURYONNA"); join with a space
+    # so the last/first split stays intact.
+    name = _normalize_person_name(" ".join(str(cells[2] or "").split()))
+    if not number or not name:
+        return None
+
+    charges = _hill_pdf_lines(cells[4], "; ")
+    bond = _hill_pdf_lines(cells[5], "; ")
+    charges_summary = _normalize_charges(charges, bond=bond)
+    # pdfplumber sometimes keeps a wrapped comma before a line break
+    # ("(F),\nASSAULT"); clean that artifact without touching real text.
+    charges_summary = re.sub(r",\s*;", ";", charges_summary)
+
+    return JailBookingRecord(
+        source_record_id=(
+            f"hill-pdf:{roster_date}:r{number}:{_person_slug(name)}"
+        ),
+        person_name=name,
+        age=None,
+        booking_number="",
+        booking_at=_normalize_hill_pdf_date(cells[1]),
+        charges_summary=charges_summary,
+        source_url=None,
+    )
+
+
+def fetch_hill_pdf_bookings(
+    pdf_path: str | Path,
+    *,
+    roster_date: str | None = None,
+) -> list[JailBookingRecord]:
+    """Parse a text-based Hill County inmate population PDF.
+
+    HCSO's public "Inmate Population List" is a Word-exported PDF with a
+    six-column table (#, Date of Arrival, Inmate Name, S, Charges,
+    Agency/Bond). pdfplumber's table extraction recovers that layout; the
+    rows are converted with the same name/charge/bond helpers used for the
+    DOCX rosters.
+
+    This is a reader, not an ingest path: the 2026-12-18 PDF duplicates a
+    roster that the email-DOCX pipeline already ingested (34 names vs 41
+    records), so routing it through ``jail_bookings`` would create duplicate
+    bookings. Callers that have confirmed the PDF is authoritative should
+    ingest the returned records manually.
+
+    Args:
+        pdf_path: Local path to the PDF.
+        roster_date: Optional ISO date (``YYYY-MM-DD``) for the roster.
+            Defaults to the document header date, then the file mtime.
+
+    Returns:
+        Parsed ``JailBookingRecord`` objects, in table order. Rows without a
+        parseable arrival date are included with ``booking_at=None``.
+    """
+    path = Path(pdf_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Hill PDF roster not found: {path}")
+    if path.suffix.lower() != ".pdf":
+        raise ValueError(f"fetch_hill_pdf_bookings expects a .pdf file, got: {path.suffix}")
+
+    try:
+        import pdfplumber
+    except Exception as exc:  # pragma: no cover - environment dependency
+        raise RuntimeError(
+            "pdfplumber is required to read Hill County PDF rosters"
+        ) from exc
+
+    text_parts: list[str] = []
+    tables: list[list[list[str | None]]] = []
+    with pdfplumber.open(str(path)) as pdf:
+        for page in pdf.pages:
+            text_parts.append(page.extract_text() or "")
+            tables.extend(page.extract_tables() or [])
+    text = "\n".join(text_parts)
+    if not tables:
+        logger.warning("Hill PDF %s contained no extractable tables", path.name)
+        return []
+
+    chosen: list[list[str | None]] | None = None
+    for table in tables:
+        header = " ".join(
+            str(cell or "") for row in table[:1] for cell in row
+        ).lower()
+        if "inmate name" in header and "charge" in header:
+            chosen = table
+            break
+    if chosen is None:
+        logger.warning("Hill PDF %s has no inmate-table header", path.name)
+        return []
+
+    doc_date = roster_date or _parse_hill_pdf_document_date(text)
+    if not doc_date:
+        doc_date = datetime.fromtimestamp(
+            path.stat().st_mtime, tz=timezone.utc
+        ).strftime("%Y-%m-%d")
+        logger.warning(
+            "No roster date in %s; falling back to file mtime %s",
+            path.name,
+            doc_date,
+        )
+
+    records: list[JailBookingRecord] = []
+    skipped = 0
+    for row_idx, row in enumerate(chosen[1:], start=1):
+        record = _hill_pdf_row_to_record(
+            row,
+            source_path=path,
+            row_idx=row_idx,
+            roster_date=doc_date,
+        )
+        if record is None:
+            skipped += 1
+            continue
+        if not record.booking_at:
+            logger.warning(
+                "Hill PDF row %s (%s) has no parseable arrival date",
+                row_idx,
+                record.person_name,
+            )
+        records.append(record)
+
+    logger.info(
+        "Parsed %d records from Hill PDF %s (document date %s, %d skipped)",
+        len(records),
+        path.name,
+        doc_date,
+        skipped,
+    )
+    return records
+
+
 def _ingest_havre_once(
     path: Path,
     records: list[JailBookingRecord],
@@ -707,11 +913,20 @@ def ingest_havre_roster(
 
 def _cli() -> int:
     parser = argparse.ArgumentParser(
-        description="Parse and ingest a Havre PD daily jail roster DOCX.",
+        description="Parse and ingest a Havre PD daily jail roster DOCX (or read a Hill PDF).",
     )
     parser.add_argument(
         "docx_path",
+        nargs="?",
         help="Path to the local DOCX file (the email worker saves it to uploads/ before calling).",
+    )
+    parser.add_argument(
+        "--pdf",
+        metavar="PDF_PATH",
+        help=(
+            "Parse a text-based Hill County inmate population PDF in reader mode "
+            "(prints records; no database write)."
+        ),
     )
     parser.add_argument(
         "--dry-run",
@@ -741,6 +956,20 @@ def _cli() -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
+
+    if args.pdf:
+        records = fetch_hill_pdf_bookings(args.pdf, roster_date=args.roster_date)
+        for rec in records:
+            print(
+                f"{rec.booking_at or '----------'} | "
+                f"{rec.person_name:<28} | "
+                f"{rec.charges_summary[:120]}"
+            )
+        print(f"\nTotal records: {len(records)}")
+        return 0
+
+    if not args.docx_path:
+        parser.error("provide a DOCX path or --pdf PDF")
 
     if args.print_records:
         records = fetch_havre_bookings(args.docx_path, roster_date=args.roster_date)

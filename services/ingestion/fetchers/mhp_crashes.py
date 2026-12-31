@@ -48,7 +48,7 @@ HIGHWAY_RE = re.compile(
 )
 
 # Mile marker regex
-MILE_MARKER_RE = re.compile(r"mile\s+(?:marker\s+)?(\d+(?:\.\d+)?)", re.IGNORECASE)
+MILE_MARKER_RE = re.compile(r"mile(?:post)?\s+(?:marker\s+)?(\d+(?:\.\d+)?)", re.IGNORECASE)
 
 # County list for fast matching
 MONTANA_COUNTIES_LOWER = {c.lower(): c for c in config.MONTANA_COUNTIES}
@@ -167,42 +167,180 @@ def fetch_page(url: str, retries: int = 3) -> str | None:
     return None
 
 
+#: Date context that marks a post card rather than site navigation.
+_DATE_CONTEXT_RE = re.compile(
+    r"\b(?:January|February|March|April|May|June|July|August|September|October|"
+    r"November|December)\s+\d{1,2},?\s+\d{4}\b"
+    r"|\b\d{1,2}/\d{1,2}/\d{4}\b"
+    r"|\b\d{4}-\d{2}-\d{2}\b",
+    re.IGNORECASE,
+)
+
+_NON_POST_LINKS = {
+    "news", "releases", "older posts", "newer posts", "next", "previous",
+    "skip to content",
+}
+
+#: Archive/section paths that are not individual news releases.
+_NON_POST_PATH_RE = re.compile(
+    r"/(author|category|tag|page|feed|archives)/",
+    re.IGNORECASE,
+)
+
+#: Crash terms that must appear in a news release title to become a record.
+# Bare "traffic" is deliberately excluded: "Traffic Safety Tips" and
+# "Traffic Stop Leads to Seizure" are not crashes, while "traffic crash" /
+# "traffic collision" still match through the phrase below.
+_CRASH_TERM_RE = re.compile(
+    r"\b(crash|crashes|collided|collision|collisions|accident|accidents|rollover|"
+    r"hit-and-run|hit and run|motor vehicle|"
+    r"traffic\s+(?:crash|collision|accident|incident)|fatal)\b",
+    re.IGNORECASE,
+)
+
+#: Non-incident announcements that must never become crash records.
+_NON_INCIDENT_TITLE_RE = re.compile(
+    r"\b(commissions?|graduat|academy|awards?|award of valor|tour|recognition|"
+    r"poster|appreciation|fentanyl|mobile id|voucher|colonel|dispatchers|"
+    r"settlement|verdict|sentence|indictment|charged|investigat|critical incident|"
+    r"ceremony|rescue|otter)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_crash_title(title: str) -> bool:
+    """True when a news-release title describes a crash/collision."""
+    if _NON_INCIDENT_TITLE_RE.search(title):
+        return False
+    return bool(_CRASH_TERM_RE.search(title))
+
+#: A news dateline, e.g. "CROW AGENCY – ..." or "HELENA — ...".
+_DATELINE_RE = re.compile(r"^[A-Z][^–—]{2,80}[–—-]\s")
+_NAV_RE = re.compile(
+    r"^(I’d like to|I'd like to|Skip to content|Back to top|HOME|CONTACT|NEWS|"
+    r"MT\.GOV|TITLE 6 INFO|PRIVACY & SECURITY POLICY)(\s*\|)",
+    re.IGNORECASE,
+)
+
+
+def _article_paragraphs(content: Any) -> list[str]:
+    """Extract body text, dropping theme navigation/footer blocks."""
+    paras = [p.get_text(" ", strip=True) for p in content.find_all("p")]
+    cleaned = [t for t in paras if len(t) > 40 and not _NAV_RE.match(t)]
+    # Body copy starts at the dateline; drop any nav preamble before it.
+    for i, text in enumerate(cleaned):
+        if _DATELINE_RE.match(text):
+            return cleaned[i:]
+    return cleaned
+
+
+def _is_post_link(link, base_url: str) -> bool:
+    """Return True when *link* points at a news release, not site navigation.
+
+    The DoJ theme renders each release inside an ``li.post-card`` that also
+    carries a "Published On: <date>" line. Requiring that context keeps
+    menu links (about, missing persons, contact, ...) out of the crawl —
+    they previously produced 404s and zero new rows.
+    """
+    href = urljoin(base_url, link["href"])
+    if "#" in href or href.rstrip("/") == base_url.rstrip("/"):
+        return False
+    if _NON_POST_PATH_RE.search(urlparse(href).path):
+        return False
+    title = link.get_text(" ", strip=True)
+    if len(title) < 10 or title.lower() in _NON_POST_LINKS:
+        return False
+    node = link
+    for _ in range(5):
+        if "post-card" in (node.get("class") or []):
+            return True
+        if _DATE_CONTEXT_RE.search(node.get_text(" ", strip=True)):
+            return True
+        node = node.parent
+        if node is None:
+            break
+    return False
+
+
 def parse_mhp_news_list(html_text: str, base_url: str) -> list[dict[str, Any]]:
     """Parse news release list page and return article stubs."""
     soup = BeautifulSoup(html_text, "html.parser")
-    articles = []
+    articles: list[dict[str, Any]] = []
+    seen: set[str] = set()
 
     for link in soup.find_all("a", href=True):
-        href = link["href"]
-        full_url = urljoin(base_url, href)
-        # Accept: date-formatted WP paths, /news/ paths, or plain dojmt.gov article slugs
-        is_dated = bool(re.search(r"/\d{4}/", full_url))
-        is_news_path = "/news/" in full_url or "/mhp-news/" in full_url
-        is_dojmt_slug = (
-            re.match(r"https://dojmt\.gov/[a-z0-9-]{10,}/$", full_url)
-            and "/wp-" not in full_url
-            and "/montana-highway-patrol/" not in full_url
-        )
-        if not (is_dated or is_news_path or is_dojmt_slug):
+        if not _is_post_link(link, base_url):
             continue
-        title = link.get_text(strip=True)
-        if len(title) < 10:
+        full_url = urljoin(base_url, link["href"])
+        if full_url in seen:
             continue
-        if title.lower() in {"news", "releases", "older posts", "newer posts", "next", "previous"}:
-            continue
+        seen.add(full_url)
         articles.append({
-            "title": title,
+            "title": link.get_text(" ", strip=True),
             "url": full_url,
             "source": "mhp_news",
         })
-    # Deduplicate by URL
-    seen = set()
-    deduped = []
-    for a in articles:
-        if a["url"] not in seen:
-            seen.add(a["url"])
-            deduped.append(a)
-    return deduped
+    return articles
+
+
+def _news_page_url(base_url: str, page: int) -> str:
+    """Build a paginated URL for the MHP news index (page 1 is the base)."""
+    if page <= 1:
+        return base_url
+    return f"{base_url.rstrip('/')}/page/{page}/"
+
+
+def _article_content(soup: BeautifulSoup) -> tuple[Any, str] | tuple[None, str]:
+    """Return (content_tag, title) for a DoJ news release page.
+
+    The theme repeats the site name in several ``h1`` tags and wraps the
+    body in a generic layout div, so the old selectors returned an empty
+    container and dropped every article. Pick the last real h1 (skipping
+    the site title), then the nearest ancestor that actually holds body
+    paragraphs.
+    """
+    title_tag = None
+    for h1 in reversed(soup.find_all("h1")):
+        text = h1.get_text(" ", strip=True)
+        if len(text) >= 10 and "montana department of justice" not in text.lower():
+            title_tag = h1
+            break
+    if title_tag is None:
+        title_tag = soup.find("h1") or soup.find("h2")
+    if title_tag is None:
+        return None, ""
+
+    title = title_tag.get_text(" ", strip=True)
+    node = title_tag
+    for _ in range(10):
+        if node is None:
+            break
+        if node.find_all("p"):
+            return node, title
+        node = node.parent
+
+    # Fallback for other themes.
+    content = (
+        soup.find("article")
+        or soup.find("div", class_=re.compile("content|entry|post"))
+        or soup.find("main")
+        or soup.find("body")
+    )
+    return (content, title) if content else (None, title)
+
+
+def _meta_published_date(soup: BeautifulSoup) -> str | None:
+    """Fallback date from the article's published_time meta tag."""
+    tag = soup.find("meta", attrs={"property": "article:published_time"}) or soup.find(
+        "meta", attrs={"name": "pubdate"}
+    )
+    content = tag.get("content") if tag else None
+    if not content:
+        return None
+    try:
+        return datetime.fromisoformat(content.replace("Z", "+00:00")).date().isoformat()
+    except ValueError:
+        return None
 
 
 def parse_article(html_text: str, url: str) -> dict[str, Any] | None:
@@ -210,23 +348,21 @@ def parse_article(html_text: str, url: str) -> dict[str, Any] | None:
     soup = BeautifulSoup(html_text, "html.parser")
 
     # Try to find main content area
-    content = soup.find("article") or soup.find("div", class_=re.compile("content|entry|post")) or soup.find("main") or soup.find("body")
+    content, title = _article_content(soup)
     if not content:
         return None
 
-    title_tag = soup.find("h1") or soup.find("h2")
-    title = title_tag.get_text(strip=True) if title_tag else ""
-    if not title:
+    # News releases are mostly promotions/awards; only actual crash reports
+    # belong in crash_incidents.
+    if not _is_crash_title(title):
         return None
 
-    # Clean text for analysis
-    paragraphs = content.find_all("p")
-    description = "\n\n".join(p.get_text(strip=True) for p in paragraphs if len(p.get_text(strip=True)) > 20)
+    # Clean text for analysis (drop theme nav/footer preamble).
+    paragraphs = _article_paragraphs(content)
+    description = "\n\n".join(paragraphs)
     full_text = f"{title} {description}"
 
-    # Only keep crash-related articles
-    crash_keywords = ["crash", "collision", "accident", "rollover", "vehicle", "traffic"]
-    if not any(k in full_text.lower() for k in crash_keywords):
+    if not _CRASH_TERM_RE.search(full_text):
         return None
 
     highways = _extract_highways(full_text)
@@ -234,12 +370,12 @@ def parse_article(html_text: str, url: str) -> dict[str, Any] | None:
     county = _extract_county(full_text)
     severity = _extract_severity(title, description)
     injuries, fatalities = _extract_injuries_fatalities(full_text)
-    occurred_at = _parse_occurred_at(full_text)
+    occurred_at = _parse_occurred_at(full_text) or _meta_published_date(soup)
 
     # Try to extract nearest city from first paragraph
     nearest_city = None
     if paragraphs:
-        first_p = paragraphs[0].get_text(strip=True)
+        first_p = paragraphs[0]
         # "near Billings" or "in Missoula"
         city_match = re.search(r"\b(?:near|in|around)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)", first_p)
         if city_match:
@@ -368,21 +504,39 @@ def run_fetch(max_pages: int = 1) -> dict[str, int]:
     conn = db.connect_db()
 
     try:
-        # 1. Fetch list page
+        # 1. Fetch list page(s). Page 1 is the newest; later pages are older.
+        articles: list[dict[str, Any]] = []
+        seen_urls: set[str] = set()
         list_html = fetch_page(MHP_NEWS_URL)
+        list_base = MHP_NEWS_URL
         if not list_html:
             logger.error("Failed to fetch MHP news list; trying DOJ news...")
             list_html = fetch_page(DOJ_NEWS_URL)
+            list_base = DOJ_NEWS_URL
             if not list_html:
                 logger.error("Failed to fetch DOJ news list as well.")
                 return stats
-            articles = parse_mhp_news_list(list_html, DOJ_NEWS_URL)
-        else:
-            articles = parse_mhp_news_list(list_html, MHP_NEWS_URL)
+        for article in parse_mhp_news_list(list_html, list_base):
+            if article["url"] not in seen_urls:
+                seen_urls.add(article["url"])
+                articles.append(article)
+        logger.info("Found %d potential articles on page 1", len(articles))
 
-        logger.info("Found %d potential articles", len(articles))
-
-        for article in articles:
+        for page in range(2, max_pages + 1):
+            page_html = fetch_page(_news_page_url(MHP_NEWS_URL, page))
+            if not page_html:
+                logger.warning("No page %d for MHP news; stopping pagination", page)
+                break
+            for article in parse_mhp_news_list(page_html, MHP_NEWS_URL):
+                if article["url"] not in seen_urls:
+                    seen_urls.add(article["url"])
+                    articles.append(article)
+        candidates = [a for a in articles if _is_crash_title(a["title"])]
+        logger.info(
+            "Found %d crash candidates out of %d posts; fetching %d",
+            len(candidates), len(articles), len(candidates),
+        )
+        for article in candidates:
             article_html = fetch_page(article["url"])
             if not article_html:
                 stats["errors"] += 1

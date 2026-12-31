@@ -45,7 +45,7 @@ answers HTTP 200 and yields zero rows is reported as dark here, not as coverage.
 | Carbon | no | carbon-so-mt.zuercherportal.com does not exist (all /api/portal paths 404). carbonmt.gov publishes no roster; carboncountysheriff.com is a Pennsylv... |
 | Carter | no | DISABLED: wrong-state source. cartercountysheriff.us = Carter County, OKLAHOMA (Ardmore, OK) |
 | Daniels | no | Fetched 0 records from Daniels. |
-| Gallatin | yes | Zuercher portal at https://gallatin-so-mt.zuercherportal.com returned HTML instead of JSON — likely in maintenance mode. |
+| Gallatin | yes | Live CentralSquare portal (portal-mt-gallatin-so.centralsquarecloudgov.com); 131 records ingested 2026-12-31, refreshed hourly. |
 | Garfield | no | DISABLED: wrong-state source. garcosheriff.com = Garfield County, COLORADO (Glenwood Springs, CO) |
 | Golden Valley | no | HTTPSConnectionPool(host='www.goldenvalleymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnecti... |
 | Granite | yes | Fetched 0 records from Granite. |
@@ -105,11 +105,51 @@ venv/bin/python3 services/ingestion/jail_bookings.py --county <slug>
   Powder River. Their arrestees appear in Chouteau/Lincoln, Fergus, Valley, Yellowstone and Rosebud
   rosters respectively. Publish them as 'housed at X' links rather than duplicating people into a
   county that never booked them.
-- **Agency-side blocks:** Big Horn (CitizenRIMS inmate access disabled by the agency), Gallatin
-  (Zuercher portal in maintenance mode), Broadwater (host unreachable from this network).
+- **Agency-side blocks:** Big Horn (CitizenRIMS inmate access disabled by the agency), Broadwater (host unreachable from this network).
 - **No public roster:** Daniels, Golden Valley, Granite, Liberty, McCone, Mineral, Musselshell,
   Petroleum, Pondera, Richland, Sheridan, Sweet Grass, Teton, Toole, Wibaux, Sanders, Powell.
   These need records requests — the state has no statute requiring online posting.
 - **Trap to avoid:** `ponderacountyjail.org`, `granitecountyjail.org`, `carboncountysheriff.com` and
   `phillipscosheriff.com` are lead-gen sites for other states (Carbon = Pennsylvania) or third-party
   aggregators. Never wire them as a county source.
+
+## 2026-12-29 status addendum
+
+Re-verified all 56 registry rows against the live sites and re-enabled the counties that
+actually publish a roster. The registry (`COUNTY_DIRECTORY` in `app.py`) and
+`jail_booking_sources` were updated together — the app sync nulls/disables any county the
+directory marks as having no online roster, so one without the other gets reverted.
+
+**Re-enabled and verified live (rows written, fetchers run):**
+
+- **Lincoln** — CentralSquare portal `/api/portal/inmates/init` + `/load`; 29 in-custody records
+  (6 new). The old entry pointed at a months-old PDF.
+- **Rosebud** — sheriff page links the dated `Incarceration-List-122826.pdf`; 9 records (3 new).
+  The Zuercher portal in the old notes never existed.
+- **Wheatland** — sheriff page links `Inmate-Roster-2026-1214.pdf`; 6 records (0 new, 6 updated —
+  the PDF is a 12-14 snapshot, so treat this county as weekly until a newer file appears).
+
+**Parser fix — Park:** the page is a CSS layout behind a Cloudflare challenge, so the old
+table-only parser saw zero rows and refused to mark releases (18 current bookings stuck).
+`roster_generic.fetch_park_bookings` now (a) tries the static table, (b) only falls back to
+headless Chromium when the response is a challenge, and (c) parses the rendered text layout
+(name, charge/bond lines, `AGENCY / MM-DD-YYYY`). Live ingest is still blocked at the moment:
+the edge returns 403 to this IP, so the next hourly run is the live verification. Tests cover
+the parser and the fallback trigger (`tests/test_park_rendered_parser.py`).
+
+**Verified no online roster (notes updated, left disabled):** Blaine, Daniels, Golden Valley,
+Judith Basin, Liberty, Madison, McCone, Meagher, Musselshell, Petroleum, Powder River, Richland,
+Sheridan, Stillwater, Sweet Grass, Teton, Toole, Treasure, Wibaux. Their pages are department
+/ forms pages or the Zuercher portals do not exist.
+
+**Enabled but not fetching (notes updated):**
+
+- **Big Horn** — agency disables public CitizenRIMS inmate access.
+- **Missoula** — the roster refresh postback now gets a Cloudflare 403; only the default
+  letter-A section is server-rendered. Needs a browser/session or alternate feed.
+- **Sanders** — `sanders-mt.publiclogs.com` backend is down (`mysqli_connect: Connection
+  refused`) and its TLS cert is expired.
+- **Broadwater** — host unreachable from the ingest machine (TCP timeout to
+  34.94.199.155:443); parser ready.
+- **Carbon** — `carbonmt.gov/sheriff/` is a forms page; Zuercher has no API.
+- **Gallatin** — resolved: CentralSquare portal live since 2026-12-31 (131 records), refreshed hourly.

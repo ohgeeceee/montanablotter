@@ -28,6 +28,12 @@ Exit codes
 
 Run with the app virtualenv, e.g.:
     /opt/montanablotter/venv/bin/python3 scripts/ops/hermes_mail_health.py
+
+Watchdog mode (Redis-only, used by the 15-minute cron entry):
+    .../hermes_mail_health.py --only queue --alert-on-problem
+  Checks just the ingestion queue and emails MB_ADMIN_ALERT_EMAILS when the
+  queue is critical (non-empty with no worker, or job records missing) or a
+  warning (worker down with an idle queue). Never sends to the intake mailbox.
 """
 
 from __future__ import annotations
@@ -720,9 +726,27 @@ def check_folders() -> Result:
             pass
 
 
-def _sample_ids(ids: list[str], limit: int) -> list[str]:
+def _decode_ids(ids: list[str | bytes]) -> list[str]:
+    """Normalize Redis id values to ``str``.
+
+    ``redis-py`` returns ``bytes`` when the connection was built with
+    ``decode_responses=False`` (and some callers construct RQ queues that way).
+    Feeding those bytes into ``rq:job:<id>`` produces the repr ``b'...'`` and
+    every lookup misses, which made a healthy queue look orphaned.
+    """
+    decoded: list[str] = []
+    for value in ids:
+        if isinstance(value, (bytes, bytearray)):
+            decoded.append(bytes(value).decode("utf-8", "replace"))
+        else:
+            decoded.append(str(value))
+    return decoded
+
+
+def _sample_ids(ids: list[str | bytes], limit: int) -> list[str]:
+    ids = _decode_ids(ids)
     if len(ids) <= limit:
-        return list(ids)
+        return ids
     if limit <= 2:
         return [ids[0], ids[-1]]
     step = (len(ids) - 1) / (limit - 1)
@@ -730,6 +754,36 @@ def _sample_ids(ids: list[str], limit: int) -> list[str]:
     for i in range(limit):
         sampled.add(ids[min(len(ids) - 1, int(i * step))])
     return [ids[i] for i in sorted(i for i in range(len(ids)) if ids[i] in sampled)]
+
+
+def _bytes_connection(conn):
+    """A redis-py client for the same server/db returning bytes.
+
+    RQ stores job payloads as binary (pickle), so a ``decode_responses=True``
+    client raises ``UnicodeDecodeError`` on ``HGETALL rq:job:<id>``. Reading the
+    hash with a bytes client and decoding the fields keeps the check correct for
+    both connection styles (and for Redis clients built either way).
+    """
+    from redis import Redis
+
+    try:
+        kwargs = dict(conn.connection_pool.connection_kwargs)
+    except Exception:  # noqa: BLE001 - fake/stub connections in tests
+        kwargs = {}
+    kwargs["decode_responses"] = False
+    return Redis(**kwargs)
+
+
+def _fetch_job_hash(bytes_conn, job_id: str) -> dict[str, str]:
+    try:
+        raw = bytes_conn.hgetall(f"rq:job:{job_id}")
+    except Exception:  # noqa: BLE001 - missing job or Redis error
+        return {}
+    return {
+        (key.decode("utf-8", "replace") if isinstance(key, (bytes, bytearray)) else str(key)):
+        (value.decode("utf-8", "replace") if isinstance(value, (bytes, bytearray)) else str(value))
+        for key, value in raw.items()
+    }
 
 
 def check_queue() -> Result:
@@ -752,14 +806,14 @@ def check_queue() -> Result:
         conn = ingestion_q.connection
         key = f"rq:queue:{ingestion_q.name}"
         ids = conn.lrange(key, 0, -1) if depth else []
+        # lrange yields bytes on decode_responses=False connections; the sampler
+        # decodes before any rq:job:<id> lookup is built.
         sample = _sample_ids(ids, QUEUE_SAMPLE)
+        bytes_conn = _bytes_connection(conn)
         present = 0
         oldest: datetime | None = None
         for job_id in sample:
-            try:
-                job_hash = conn.hgetall(f"rq:job:{job_id}")
-            except Exception:  # noqa: BLE001
-                job_hash = {}
+            job_hash = _fetch_job_hash(bytes_conn, job_id)
             if not job_hash:
                 continue
             present += 1
@@ -774,19 +828,50 @@ def check_queue() -> Result:
         if oldest is not None:
             detail += f" oldest_job={_age(oldest)} ago"
         if depth == 0:
+            if worker_count == 0:
+                return Result(
+                    "QUEUE",
+                    "WARN",
+                    "empty ingestion queue; workers=0",
+                    action=(
+                        "Check the montanablotter-rq-ingestion systemd user unit "
+                        "(`systemctl --user status montanablotter-rq-ingestion`) — the "
+                        "queue is idle but no worker is draining it."
+                    ),
+                )
             return Result("QUEUE", "PASS", f"empty ingestion queue; workers={worker_count}")
-        if worker_count == 0:
-            orphan_note = " — orphaned/stale: sampled queue entries have no job records" if present == 0 and sample else ""
+        if sample and present == 0:
+            # Every sampled entry is gone: the queue holds ids with no job
+            # records (lost/expired job keys) — the queue is orphaned, not just
+            # busy. This must not depend on whether a worker happens to be up.
             return Result(
                 "QUEUE",
                 "FAIL",
-                detail + orphan_note,
+                detail + " — orphaned/stale: sampled queue entries have no job records",
+                critical=True,
+                action=(
+                    "Check worker liveness and Redis persistence; if job records are "
+                    "missing the queue is orphaned — drain via ingestion_jobs, do not "
+                    "blind-requeue."
+                ),
+            )
+        if present < len(sample):
+            return Result(
+                "QUEUE",
+                "WARN",
+                detail + f" — {len(sample) - present} sampled job record(s) missing",
+                action="Check worker liveness/logs and Redis key TTLs.",
+            )
+        if worker_count == 0:
+            return Result(
+                "QUEUE",
+                "FAIL",
+                detail,
                 critical=True,
                 action=(
                     "Start an RQ worker for queue 'ingestion' "
                     "(venv/bin/rq worker ingestion --url redis://127.0.0.1:6379/0); "
-                    "check logs/mail.log. If job records are missing the queue is orphaned — "
-                    "drain via ingestion_jobs, do not blind-requeue."
+                    "check logs/mail.log."
                 ),
             )
         if oldest is not None and (datetime.now(timezone.utc) - oldest).total_seconds() > STALE_QUEUE_MINUTES * 60:
@@ -900,23 +985,24 @@ def check_job_runner_alert_path() -> Result:
 # ---------------------------------------------------------------------------
 
 
-def send_test(recipients: tuple[str, ...]) -> Result:
+def _send_plain(recipients: tuple[str, ...], subject: str, body: str) -> Result:
+    """Send one plain-text message to admin recipients (never the intake box)."""
     intake = _intake_addresses()
     targets = [addr.strip().lower() for addr in recipients if addr and "@" in addr]
     if not targets:
         return Result(
-            "TEST SEND",
+            "ALERT",
             "CONFIG",
             "MB_ADMIN_ALERT_EMAILS is unset/empty; refusing to fall back to the intake mailbox",
-            action="/admin/system/mail: set MB_ADMIN_ALERT_EMAILS to a monitored non-intake address, then rerun with --send-test",
+            action="/admin/system/mail: set MB_ADMIN_ALERT_EMAILS to a monitored non-intake address",
         )
     overlap = sorted(set(targets) & intake)
     if overlap:
         return Result(
-            "TEST SEND",
+            "ALERT",
             "CONFIG",
             f"refusing to send: recipient(s) equal the intake mailbox: {', '.join(overlap)}",
-            action="/admin/system/mail: remove the intake address, then rerun with --send-test",
+            action="/admin/system/mail: remove the intake address, then rerun",
         )
     smtp_user = (getattr(config, "SMTP_USER", "") or "").strip()
     smtp_password = getattr(config, "SMTP_PASSWORD", "") or ""
@@ -924,12 +1010,36 @@ def send_test(recipients: tuple[str, ...]) -> Result:
     smtp_port = int(getattr(config, "SMTP_PORT", 587) or 587)
     if not (smtp_user and smtp_password and smtp_server):
         return Result(
-            "TEST SEND",
+            "ALERT",
             "CONFIG",
-            "SMTP is not configured; cannot send a test",
+            "SMTP is not configured; cannot send alert",
             action="Set SMTP credentials at /admin/system/mail",
         )
 
+    msg = MIMEText(body, "plain", "utf-8")
+    msg["Subject"] = subject
+    msg["From"] = smtp_user
+    msg["To"] = ", ".join(targets)
+
+    print(f"SENDING ALERT EMAIL to: {', '.join(targets)} via {smtp_server}:{smtp_port} as {smtp_user}")
+    print(f"Subject: {subject}")
+    try:
+        with smtplib.SMTP(smtp_server, smtp_port, timeout=AUTH_TIMEOUT) as smtp:
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.login(smtp_user, smtp_password)
+            smtp.sendmail(smtp_user, targets, msg.as_string())
+        return Result("ALERT", "PASS", "sent 1 plain-text alert message to configured admin recipient(s) only")
+    except Exception as exc:  # noqa: BLE001
+        return Result(
+            "ALERT",
+            "FAIL",
+            f"send failed: {type(exc).__name__}",
+            critical=True,
+            action="Check SMTP credentials/server at /admin/system/mail; run scripts/ops/diag_mail_creds.py",
+        )
+
+
+def send_test(recipients: tuple[str, ...]) -> Result:
     now = datetime.now(timezone.utc)
     subject = f"[Montana Blotter] mail health test {now:%Y-%m-%dT%H:%M:%SZ}"
     body = (
@@ -938,30 +1048,7 @@ def send_test(recipients: tuple[str, ...]) -> Result:
         "Script: scripts/ops/hermes_mail_health.py --send-test\n"
         "This is the only message sent by the health check.\n"
     )
-    msg = MIMEText(body, "plain", "utf-8")
-    msg["Subject"] = subject
-    msg["From"] = smtp_user
-    msg["To"] = ", ".join(targets)
-
-    print(
-        f"SENDING TEST EMAIL (1 plain-text message) to: {', '.join(targets)} "
-        f"via {smtp_server}:{smtp_port} as {smtp_user}"
-    )
-    print(f"Subject: {subject}")
-    try:
-        with smtplib.SMTP(smtp_server, smtp_port, timeout=AUTH_TIMEOUT) as smtp:
-            smtp.starttls(context=ssl.create_default_context())
-            smtp.login(smtp_user, smtp_password)
-            smtp.sendmail(smtp_user, targets, msg.as_string())
-        return Result("TEST SEND", "PASS", "sent 1 plain-text message to configured admin recipient(s) only")
-    except Exception as exc:  # noqa: BLE001
-        return Result(
-            "TEST SEND",
-            "FAIL",
-            f"send failed: {type(exc).__name__}",
-            critical=True,
-            action="Check SMTP credentials/server at /admin/system/mail; run scripts/ops/diag_mail_creds.py",
-        )
+    return _send_plain(recipients, subject, body)
 
 
 # ---------------------------------------------------------------------------
@@ -1013,22 +1100,62 @@ def main() -> int:
         help="send one plain-text test email only to configured MB_ADMIN_ALERT_EMAILS recipients "
         "(refuses if that would target the intake mailbox); says so before sending",
     )
+    parser.add_argument(
+        "--only",
+        choices=("all", "queue"),
+        default="all",
+        help="run only the named check; 'queue' is Redis-only and is used by the "
+        "15-minute queue watchdog (no IMAP/SMTP auth needed)",
+    )
+    parser.add_argument(
+        "--alert-on-problem",
+        action="store_true",
+        help="email the report to MB_ADMIN_ALERT_EMAILS when a check is critical "
+        "(never sends to the intake mailbox); used by the queue watchdog",
+    )
     args = parser.parse_args()
 
-    accounts = _configured_accounts()
-    results = [
-        check_credential_presence(),
-        check_imap(accounts),
-        check_smtp(),
-        check_folders(),
-        check_queue(),
-        check_alerts(),
-        check_job_runner_alert_path(),
-    ]
+    if args.only == "queue":
+        results = [check_queue()]
+    else:
+        accounts = _configured_accounts()
+        results = [
+            check_credential_presence(),
+            check_imap(accounts),
+            check_smtp(),
+            check_folders(),
+            check_queue(),
+            check_alerts(),
+            check_job_runner_alert_path(),
+        ]
     if args.send_test:
         results.append(send_test(tuple(getattr(config, "ADMIN_ALERT_EMAILS", ()) or ())))
 
-    print(render(results, send_test=args.send_test))
+    text = render(results, send_test=args.send_test)
+    print(text)
+    if args.alert_on_problem:
+        # The queue watchdog alerts on WARN too: a worker that is down while the
+        # queue is idle still needs to be seen. Full-history mode alerts only
+        # on critical failures.
+        problems = [
+            result
+            for result in results
+            if result.critical
+            or (args.only == "queue" and result.status in ("WARN", "INCONCLUSIVE"))
+        ]
+        if problems:
+            subject = (
+                f"[Montana Blotter] mail pipeline FAIL "
+                f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+            )
+            alert = _send_plain(
+                tuple(getattr(config, "ADMIN_ALERT_EMAILS", ()) or ()),
+                subject,
+                text,
+            )
+            print(f"ALERT: {alert.status}: {alert.detail}")
+            if alert.status == "FAIL":
+                return 1
     return _overall(results)[1]
 
 

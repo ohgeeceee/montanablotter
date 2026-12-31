@@ -1,0 +1,249 @@
+{
+  "requested_at": "2026-12-24T18:46:54.875268+00:00",
+  "feed_matching_posts_before_cleanup": 0,
+  "queue_rows_marked_deleted": 40,
+  "remaining_posted": 0,
+  "deleted_queue_rows": 40,
+  "rows": [
+    {
+      "queue_id": 352,
+      "dedupe_key": "jailbookings:2026-11-11",
+      "facebook_post_id": "965976219938431_122126555781285535",
+      "created_at": "2026-11-11 08:00:02"
+    },
+    {
+      "queue_id": 356,
+      "dedupe_key": "jailbookings:2026-11-12",
+      "facebook_post_id": "965976219938431_122126642079285535",
+      "created_at": "2026-11-12 08:00:02"
+    },
+    {
+      "queue_id": 361,
+      "dedupe_key": "jailbookings:2026-11-13",
+      "facebook_post_id": "965976219938431_122126729865285535",
+      "created_at": "2026-11-13 08:00:01"
+    },
+    {
+      "queue_id": 365,
+      "dedupe_key": "jailbookings:2026-11-14",
+      "facebook_post_id": "965976219938431_122126834109285535",
+      "created_at": "2026-11-14 08:00:02"
+    },
+    {
+      "queue_id": 369,
+      "dedupe_key": "jailbookings:2026-11-15",
+      "facebook_post_id": "965976219938431_122126929761285535",
+      "created_at": "2026-11-15 08:00:01"
+    },
+    {
+      "queue_id": 372,
+      "dedupe_key": "jailbookings:2026-11-16",
+      "facebook_post_id": "965976219938431_122126998713285535",
+      "created_at": "2026-11-16 08:00:01"
+    },
+    {
+      "queue_id": 377,
+      "dedupe_key": "jailbookings:2026-11-17",
+      "facebook_post_id": "965976219938431_122127068661285535",
+      "created_at": "2026-11-17 08:00:02"
+    },
+    {
+      "queue_id": 382,
+      "dedupe_key": "jailbookings:2026-11-18",
+      "facebook_post_id": "965976219938431_122127151011285535",
+      "created_at": "2026-11-18 08:00:02"
+    },
+    {
+      "queue_id": 386,
+      "dedupe_key": "jailbookings:2026-11-19",
+      "facebook_post_id": "965976219938431_122127234483285535",
+      "created_at": "2026-11-19 08:00:01"
+    },
+    {
+      "queue_id": 390,
+      "dedupe_key": "jailbookings:2026-11-20",
+      "facebook_post_id": "965976219938431_122127304665285535",
+      "created_at": "2026-11-20 08:00:02"
+    },
+    {
+      "queue_id": 394,
+      "dedupe_key": "jailbookings:2026-11-21",
+      "facebook_post_id": "965976219938431_122127388203285535",
+      "created_at": "2026-11-21 08:00:01"
+    },
+    {
+      "queue_id": 406,
+      "dedupe_key": "jailbookings:2026-11-22",
+      "facebook_post_id": "965976219938431_122127481617285535",
+      "created_at": "2026-11-22 08:00:01"
+    },
+    {
+      "queue_id": 409,
+      "dedupe_key": "jailbookings:2026-11-23",
+      "facebook_post_id": "965976219938431_122127567369285535",
+      "created_at": "2026-11-23 08:00:01"
+    },
+    {
+      "queue_id": 416,
+      "dedupe_key": "jailbookings:2026-11-24",
+      "facebook_post_id": "965976219938431_122127656157285535",
+      "created_at": "2026-11-24 08:00:01"
+    },
+    {
+      "queue_id": 421,
+      "dedupe_key": "jailbookings:2026-11-25",
+      "facebook_post_id": "965976219938431_122127730767285535",
+      "created_at": "2026-11-25 08:00:01"
+    },
+    {
+      "queue_id": 426,
+      "dedupe_key": "jailbookings:2026-11-26",
+      "facebook_post_id": "965976219938431_122127804441285535",
+      "created_at": "2026-11-26 08:00:01"
+    },
+    {
+      "queue_id": 429,
+      "dedupe_key": "jailbookings:2026-11-27",
+      "facebook_post_id": "965976219938431_122127877935285535",
+      "created_at": "2026-11-27 08:00:02"
+    },
+    {
+      "queue_id": 433,
+      "dedupe_key": "jailbookings:2026-11-28",
+      "facebook_post_id": "965976219938431_122127953859285535",
+      "created_at": "2026-11-28 08:00:01"
+    },
+    {
+      "queue_id": 437,
+      "dedupe_key": "jailbookings:2026-11-29",
+      "facebook_post_id": "965976219938431_122128032111285535",
+      "created_at": "2026-11-29 08:00:01"
+    },
+    {
+      "queue_id": 441,
+      "dedupe_key": "jailbookings:2026-11-30",
+      "facebook_post_id": "965976219938431_122128114893285535",
+      "created_at": "2026-11-30 08:00:02"
+    },
+    {
+      "queue_id": 445,
+      "dedupe_key": "jailbookings:2026-12-01",
+      "facebook_post_id": "965976219938431_122128193565285535",
+      "created_at": "2026-12-01 08:00:01"
+    },
+    {
+      "queue_id": 454,
+      "dedupe_key": "jailbookings:2026-12-02",
+      "facebook_post_id": "965976219938431_122128260321285535",
+      "created_at": "2026-12-02 08:00:01"
+    },
+    {
+      "queue_id": 458,
+      "dedupe_key": "jailbookings:2026-12-03",
+      "facebook_post_id": "965976219938431_122128336383285535",
+      "created_at": "2026-12-03 08:00:01"
+    },
+    {
+      "queue_id": 462,
+      "dedupe_key": "jailbookings:2026-12-04",
+      "facebook_post_id": "965976219938431_122128413771285535",
+      "created_at": "2026-12-04 08:00:02"
+    },
+    {
+      "queue_id": 467,
+      "dedupe_key": "jailbookings:2026-12-05",
+      "facebook_post_id": "965976219938431_122128491597285535",
+      "created_at": "2026-12-05 08:00:01"
+    },
+    {
+      "queue_id": 471,
+      "dedupe_key": "jailbookings:2026-12-06",
+      "facebook_post_id": "965976219938431_122128561881285535",
+      "created_at": "2026-12-06 08:00:01"
+    },
+    {
+      "queue_id": 475,
+      "dedupe_key": "jailbookings:2026-12-07",
+      "facebook_post_id": "965976219938431_122128635153285535",
+      "created_at": "2026-12-07 08:00:01"
+    },
+    {
+      "queue_id": 481,
+      "dedupe_key": "jailbookings:2026-12-08",
+      "facebook_post_id": "965976219938431_122128703163285535",
+      "created_at": "2026-12-08 08:00:01"
+    },
+    {
+      "queue_id": 485,
+      "dedupe_key": "jailbookings:2026-12-09",
+      "facebook_post_id": "965976219938431_122128779207285535",
+      "created_at": "2026-12-09 08:00:01"
+    },
+    {
+      "queue_id": 488,
+      "dedupe_key": "jailbookings:2026-12-10",
+      "facebook_post_id": "965976219938431_122128848843285535",
+      "created_at": "2026-12-10 08:00:02"
+    },
+    {
+      "queue_id": 503,
+      "dedupe_key": "jailbookings:2026-12-11",
+      "facebook_post_id": "965976219938431_122128918659285535",
+      "created_at": "2026-12-11 08:00:01"
+    },
+    {
+      "queue_id": 511,
+      "dedupe_key": "jailbookings:2026-12-12",
+      "facebook_post_id": "965976219938431_122129017971285535",
+      "created_at": "2026-12-12 08:00:01"
+    },
+    {
+      "queue_id": 513,
+      "dedupe_key": "jailbookings:2026-12-13",
+      "facebook_post_id": "965976219938431_122129081103285535",
+      "created_at": "2026-12-13 08:00:01"
+    },
+    {
+      "queue_id": 518,
+      "dedupe_key": "jailbookings:2026-12-14",
+      "facebook_post_id": "965976219938431_122129144223285535",
+      "created_at": "2026-12-14 08:00:01"
+    },
+    {
+      "queue_id": 537,
+      "dedupe_key": "jailbookings:2026-12-19",
+      "facebook_post_id": "965976219938431_122129487567285535",
+      "created_at": "2026-12-19 08:00:01"
+    },
+    {
+      "queue_id": 541,
+      "dedupe_key": "jailbookings:2026-12-20",
+      "facebook_post_id": "965976219938431_122129554599285535",
+      "created_at": "2026-12-20 08:00:01"
+    },
+    {
+      "queue_id": 545,
+      "dedupe_key": "jailbookings:2026-12-21",
+      "facebook_post_id": "965976219938431_122129626647285535",
+      "created_at": "2026-12-21 08:00:35"
+    },
+    {
+      "queue_id": 552,
+      "dedupe_key": "jailbookings:2026-12-22",
+      "facebook_post_id": "965976219938431_122129702661285535",
+      "created_at": "2026-12-22 08:00:01"
+    },
+    {
+      "queue_id": 558,
+      "dedupe_key": "jailbookings:2026-12-23",
+      "facebook_post_id": "965976219938431_122129781483285535",
+      "created_at": "2026-12-23 08:00:02"
+    },
+    {
+      "queue_id": 566,
+      "dedupe_key": "jailbookings:2026-12-24",
+      "facebook_post_id": "965976219938431_122129850705285535",
+      "created_at": "2026-12-24 08:00:01"
+    }
+  ]
+}

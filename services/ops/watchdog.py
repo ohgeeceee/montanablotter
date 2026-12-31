@@ -8,6 +8,8 @@ from __future__ import annotations
 import argparse
 import json
 import http.client
+import os
+import re
 import socket
 import sqlite3
 import subprocess
@@ -41,6 +43,7 @@ class MonitoredStateJob:
     name: str
     max_age_hours: float
     cadence: str
+    log_path: Path | None = None
 
 
 LOGS = ROOT / "logs"
@@ -108,10 +111,17 @@ JOBS: tuple[MonitoredJob, ...] = (
     MonitoredJob("front_page_photo", LOGS / "front_page_photo.log", 3, "hourly"),
 )
 
-# job_runner records completion and exit status. A freshly written failure log
-# is not evidence that the Missoula source was successfully ingested.
+# job_runner records completion and exit status, but that row can be the last
+# failed run until the next success. Carry the log on the job so the
+# supervisor's evidence shows where to look and how fresh it is;
+# scheduled_job_state stays authoritative for last_status/last_exit_code.
 STATE_JOBS: tuple[MonitoredStateJob, ...] = (
-    MonitoredStateJob("missoula_public_report", 2, "hourly"),
+    MonitoredStateJob(
+        "missoula_public_report",
+        2,
+        "hourly",
+        log_path=LOGS / "missoula_fetcher.log",
+    ),
 )
 
 SUCCESS_STATUSES = {"ok", "success"}
@@ -169,8 +179,67 @@ def _parse_state_time(value: str | None) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
+# Read the log tail, not the whole file: logs can grow large, but freshness
+# evidence only needs the newest job_finish line.
+LOG_TAIL_BYTES = 64 * 1024
+JOB_FINISH_RE = re.compile(
+    r"^\[(?P<timestamp>[^\]]+)\]\s+job_finish\s+"
+    r"status=(?P<status>\S+)"
+    r"(?:\s+exit_code=(?P<exit_code>-?\d+))?",
+    re.MULTILINE,
+)
+
+
+def _log_activity(log_path: Path | None, now: datetime) -> dict[str, object]:
+    """Return log evidence for a state-tracked job.
+
+    The file mtime and the newest job_finish line show whether the job has
+    been producing output since the scheduled_job_state row was written. The
+    row remains the authority for last_status/last_exit_code; a failed run
+    that is newer than the last success still shows up here.
+    """
+    activity: dict[str, object] = {
+        "log_path": str(log_path) if log_path else None,
+        "log_mtime": None,
+        "log_age_hours": None,
+        "log_last_finish_at": None,
+        "log_last_finish_status": None,
+        "log_last_finish_exit_code": None,
+    }
+    if log_path is None:
+        return activity
+    try:
+        stat = log_path.stat()
+    except OSError:
+        return activity
+
+    mtime = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc)
+    activity["log_mtime"] = _isoformat(mtime)
+    activity["log_age_hours"] = round((now - mtime).total_seconds() / 3600, 2)
+
+    try:
+        with log_path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - LOG_TAIL_BYTES))
+            tail = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return activity
+
+    for match in JOB_FINISH_RE.finditer(tail):
+        timestamp = _parse_state_time(match.group("timestamp"))
+        activity["log_last_finish_at"] = (
+            _isoformat(timestamp) if timestamp else match.group("timestamp")
+        )
+        activity["log_last_finish_status"] = match.group("status")
+        exit_code = match.group("exit_code")
+        activity["log_last_finish_exit_code"] = int(exit_code) if exit_code else None
+    return activity
+
+
 def _check_state_job(job: MonitoredStateJob, now: datetime) -> dict[str, object]:
     db_path = getattr(config, "DB_PATH", str(ROOT / "blotter.db"))
+    activity = _log_activity(job.log_path, now)
     try:
         conn = sqlite3.connect(db_path)
         conn.row_factory = sqlite3.Row
@@ -190,6 +259,7 @@ def _check_state_job(job: MonitoredStateJob, now: datetime) -> dict[str, object]
             "max_age_hours": job.max_age_hours,
             "last_seen_at": None,
             "age_hours": None,
+            **activity,
         }
 
     if not row:
@@ -203,6 +273,7 @@ def _check_state_job(job: MonitoredStateJob, now: datetime) -> dict[str, object]
             "max_age_hours": job.max_age_hours,
             "last_seen_at": None,
             "age_hours": None,
+            **activity,
         }
 
     finished_at = _parse_state_time(row["last_finished_at"])
@@ -229,6 +300,7 @@ def _check_state_job(job: MonitoredStateJob, now: datetime) -> dict[str, object]
         "max_age_hours": job.max_age_hours,
         "last_seen_at": _isoformat(finished_at),
         "age_hours": age_hours,
+        **activity,
     }
 
 

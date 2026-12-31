@@ -20,8 +20,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
+import time
 from dataclasses import dataclass
+from datetime import datetime
 from html.parser import HTMLParser
 from typing import Any, Callable, Iterable
 from urllib.parse import urljoin
@@ -203,25 +206,10 @@ def _parse_park_rows(page_html: str) -> list[tuple[str, str, str]]:
     return rows
 
 
-def fetch_park_bookings(source_url: str) -> list[JailBookingRecord]:
-    """Scrape the Park County inmate roster.
-
-    URL: https://www.parkcounty.org/Government-Departments/Sheriff-s-Office/Inmates-Housed/
-
-    The page is a WordPress-hosted CivicPlus table with 3 columns:
-    ``INMATE`` | ``CHARGE/BOND`` | ``HOLDING AGENCY/ ARREST DATE``.
-    Inmate name is "Lastname, Firstname". Charges and bond amount live
-    in the same cell separated by dollar amounts.
-    """
-    response = fetch_url(source_url)
-    parsed_rows = _parse_park_rows(response.text)
-    if not parsed_rows:
-        logger.info("Park County roster: no inmate rows found at %s", source_url)
-        return []
-
+def _records_from_park_rows(rows: list[tuple[str, str, str]], source_url: str) -> list[JailBookingRecord]:
     records: list[JailBookingRecord] = []
     seen: set[str] = set()
-    for raw_name, charges, agency in parsed_rows:
+    for raw_name, charges, agency in rows:
         # Park uses "Lastname, Firstname"
         last, first = (p.strip() for p in raw_name.split(",", 1))
         person_name = f"{first} {last}".strip()
@@ -252,6 +240,186 @@ def fetch_park_bookings(source_url: str) -> list[JailBookingRecord]:
 
     logger.info("Park County roster: parsed %d record(s) from %s", len(records), source_url)
     return records
+
+
+def _looks_like_challenge(html: str) -> bool:
+    """True when the response is a bot challenge rather than a normal roster page."""
+    low = (html or "").lower()
+    markers = (
+        "just a moment",
+        "cf-chl",
+        "challenge-platform",
+        "/cdn-cgi/challenge",
+        "turnstile",
+        "verify you are human",
+        "verify you are a human",
+        "performing security verification",
+        "attention required",
+        "wsidchk",
+        "failedChecks",
+    )
+    return any(marker in low for marker in markers)
+
+
+def fetch_park_bookings(source_url: str) -> list[JailBookingRecord]:
+    """Scrape the Park County inmate roster.
+
+    URL: https://www.parkcounty.org/Government-Departments/Sheriff-s-Office/Inmates-Housed/
+
+    The page is a WordPress-hosted CivicPlus table with 3 columns:
+    ``INMATE`` | ``CHARGE/BOND`` | ``HOLDING AGENCY/ ARREST DATE``.
+    Inmate name is "Lastname, Firstname". Charges and bond amount live
+    in the same cell separated by dollar amounts.
+
+    The site sits behind a Cloudflare challenge that ``requests`` cannot pass,
+    so when the static fetch yields no rows *and the response is a challenge*,
+    the roster is rendered in headless Chromium and parsed from its text layout
+    (name, charge/bond lines, then ``AGENCY / MM-DD-YYYY``). A normal page
+    without a roster table is not retried in a browser.
+    """
+    try:
+        response = fetch_url(source_url)
+        records = _records_from_park_rows(_parse_park_rows(response.text), source_url)
+        if records:
+            return records
+        if not _looks_like_challenge(response.text or ""):
+            logger.info("Park County roster: no inmate rows found at %s", source_url)
+            return []
+    except Exception as exc:  # noqa: BLE001 — fall through to the browser path
+        logger.info("Park County static fetch failed (%s); trying rendered page", exc)
+
+    try:
+        text = _fetch_park_rendered_text(source_url)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Park County rendered fetch failed: %s", exc)
+        return []
+
+    records = _records_from_park_text(text, source_url)
+    if records:
+        return records
+
+    logger.info("Park County roster: no inmate rows found at %s", source_url)
+    return []
+
+
+# Park's rendered roster is a CSS layout, not a table:
+#
+#   Borquez, Isaiah
+#   Felony Probation Violation
+#   $2,500 Bond (District Court)
+#   Drug Patch Prior to Release
+#   SO / 11-19-2026
+#
+# Each entry starts with "Last, First" and ends with an agency/arrest-date
+# line. Anything before the first name is site chrome; a trailing block with no
+# agency line is an incomplete render and is dropped rather than guessed at.
+_PARK_AGENCY_DATE_RE = re.compile(r"^([A-Z][A-Z&./\- ]{1,40}?)\s*/\s*(\d{1,2}-\d{2}-\d{4})\s*$")
+_PARK_NAME_RE = re.compile(
+    r"^[A-Z][A-Za-z'\-]+,\s*[A-Z][A-Za-z'\-]+(?:\s+[A-Z][A-Za-z'\-.]+)*$"
+)
+_PARK_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/124 Safari/537.36"
+)
+_PARK_CHROME = os.getenv("MB_PLAYWRIGHT_EXECUTABLE_PATH", "/snap/bin/chromium")
+
+
+def _parse_park_text(text: str) -> list[dict[str, str]]:
+    entries: list[dict[str, str]] = []
+    current: dict[str, str] | None = None
+    for raw_line in text.splitlines():
+        line = raw_line.strip().strip("\t").strip()
+        if not line:
+            continue
+        match = _PARK_AGENCY_DATE_RE.match(line)
+        if match and current is not None:
+            current["agency"] = match.group(1).strip()
+            current["arrest_date"] = match.group(2)
+            entries.append(current)
+            current = None
+            continue
+        if current is None and _PARK_NAME_RE.match(line):
+            current = {"name": line, "lines": []}
+            continue
+        if current is not None:
+            current["lines"].append(line)
+    return entries
+
+
+def _records_from_park_text(text: str, source_url: str) -> list[JailBookingRecord]:
+    records: list[JailBookingRecord] = []
+    seen: set[str] = set()
+    for entry in _parse_park_text(text):
+        last, first = (p.strip() for p in entry["name"].split(",", 1))
+        person_name = f"{first} {last}".strip()
+        if not person_name:
+            continue
+        charges = "; ".join(entry["lines"]).strip()
+        agency_line = entry.get("agency", "") or ""
+        if entry.get("arrest_date"):
+            agency_line = f"{agency_line} / {entry['arrest_date']}".strip(" /")
+        summary = f"{charges} Holding agency/arrest: {agency_line}".strip()
+        try:
+            booking_at = datetime.strptime(entry["arrest_date"], "%m-%d-%Y").strftime("%Y-%m-%d 00:00:00")
+        except ValueError:
+            booking_at = None
+        source_record_id = hashlib.sha1(
+            f"park:{person_name.lower()}:{summary[:80].lower()}".encode("utf-8")
+        ).hexdigest()[:20]
+        if source_record_id in seen:
+            continue
+        seen.add(source_record_id)
+        records.append(
+            JailBookingRecord(
+                source_record_id=source_record_id,
+                person_name=person_name.title(),
+                age=None,
+                booking_number=source_record_id[:12],
+                booking_at=booking_at,
+                charges_summary=summary,
+                source_url=source_url,
+            )
+        )
+    logger.info("Park County roster: parsed %d record(s) from rendered page", len(records))
+    return records
+
+
+def _fetch_park_rendered_text(source_url: str, attempts: int = 2) -> str:
+    """Render the Park roster in headless Chromium, retrying Cloudflare challenges."""
+    from playwright.sync_api import sync_playwright
+
+    last_error: Exception | None = None
+    for attempt in range(attempts):
+        pw = None
+        try:
+            pw = sync_playwright().start()
+            launch_kwargs: dict = {"headless": True, "args": ["--no-sandbox", "--disable-gpu"]}
+            if os.path.exists(_PARK_CHROME):
+                launch_kwargs["executable_path"] = _PARK_CHROME
+            browser = pw.chromium.launch(**launch_kwargs)
+            try:
+                page = browser.new_page(user_agent=_PARK_UA)
+                page.goto(source_url, wait_until="domcontentloaded", timeout=45000)
+                text = ""
+                for _ in range(12):
+                    time.sleep(2)
+                    text = page.inner_text("body")
+                    lowered = text.lower()
+                    if "inmate roster" in lowered and "list of inmates" in lowered:
+                        return text
+                    if "verification" not in lowered and len(text) > 2000:
+                        return text
+                last_error = RuntimeError("roster did not render (Cloudflare challenge?)")
+                raise last_error
+            finally:
+                browser.close()
+        except Exception as exc:  # noqa: BLE001
+            last_error = exc
+        finally:
+            if pw is not None:
+                pw.stop()
+        time.sleep(4 * (attempt + 1))
+    raise RuntimeError(f"Park County rendered fetch failed after {attempts} attempts: {last_error}")
 
 
 # ---------------------------------------------------------------------------

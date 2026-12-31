@@ -47,3 +47,32 @@ def test_incomplete_spatial_row_is_rejected():
         image_height=2000,
         source_url="https://example.test/roster",
     ) == []
+
+
+def test_single_inmate_row_in_top_fifth_is_parsed():
+    """The last Cascade page can hold one inmate above the old 0.20 y-floor.
+
+    Regression: that row was dropped, so the final page produced zero records
+    and the whole county fetch was retried/failed.
+    """
+    width, height = 2688, 2100
+    top = int(0.12 * height)  # 252: inside the top fifth, below the old floor
+    tokens = [
+        token("ZAMPICH,", 130, top), token("JUSTIN", 130, top + 30),
+        token("34", 600, top),
+        token("105827", 800, top),
+        token("06/10/26", 1067, top),
+        token("14:36", 1180, top + 2),
+        token("45-10-103", 1400, top),
+        token("Criminal", 1500, top),
+        token("Possession", 1620, top),
+    ]
+    records = _records_from_tokens(
+        tokens,
+        image_width=width,
+        image_height=height,
+        source_url="https://example.test/roster",
+    )
+    assert len(records) == 1
+    assert records[0].person_name == "Zampich, Justin"
+    assert records[0].booking_number == "105827"

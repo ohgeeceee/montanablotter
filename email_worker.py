@@ -22,6 +22,7 @@ import config
 from services.blotter.processor import process_new_blotter, process_text_blotter
 from services.blotter.parser import parse_text_blotter
 from core.queue_config import ingestion_q
+from core.ingestion_enqueue import enqueue_ingestion_item
 from core.queue_helpers import redis_lock
 from core import mail_routing
 from core.pipeline_state import (
@@ -1263,8 +1264,7 @@ class EmailWorker:
                             logging.info(f"Processed PDF inline: {filename} -> duplicate-only, no new batch created")
                     else:
                         ingestion_retry = Retry(max=5, interval=[30, 120, 300, 900, 1800])
-                        job = ingestion_q.enqueue(
-                            "core.tasks.process_incoming_email_item",
+                        job, enqueue_status = enqueue_ingestion_item(
                             {
                                 "source_type": "email",
                                 "source_key": source_message_id or filename,
@@ -1272,11 +1272,31 @@ class EmailWorker:
                                 "source_document_id": int(source_document_id),
                                 "ingestion_job_id": int(ingestion_job_id),
                             },
-                            job_timeout=15 * 60,
                             retry=ingestion_retry,
-                            result_ttl=24 * 60 * 60,
-                            failure_ttl=14 * 24 * 60 * 60,
                         )
+                        if job is None:
+                            if enqueue_status.startswith("duplicate"):
+                                # Already queued/running/finished for this exact
+                                # attachment: a rescan must not add another job.
+                                logging.info(
+                                    "Skipping duplicate ingestion enqueue for %s: %s",
+                                    filename,
+                                    enqueue_status,
+                                )
+                                any_succeeded = True
+                                continue
+                            logging.error(f"Failed to queue PDF {filename}: {enqueue_status}")
+                            increment_ingestion_retry(ingestion_job_id, enqueue_status)
+                            set_ingestion_job_status_legacy(
+                                ingestion_job_id, 'failed', last_error=enqueue_status, finished=True
+                            )
+                            log_pipeline_event(
+                                ingestion_job_id,
+                                'publish',
+                                'error',
+                                {'filename': filename, 'error': enqueue_status},
+                            )
+                            continue
                         logging.info(f"Queued PDF for staged pipeline: {filename} -> job_id={job.id}")
                     any_succeeded = True
                 except Exception as e:
@@ -1450,23 +1470,27 @@ def enqueue_mode() -> tuple[int, list[str]]:
             return 0, []
 
         items = worker.scan_mailbox_for_new_items()
+        duplicates = 0
         for item in items:
-            try:
-                job = ingestion_q.enqueue(
-                    "core.tasks.process_incoming_email_item",
-                    item,
-                    job_timeout=15 * 60,
-                    retry=ingestion_retry,
-                    result_ttl=24 * 60 * 60,
-                    failure_ttl=14 * 24 * 60 * 60,
-                )
-                queued += 1
-                print(
-                    f"{utcnow_iso()} queued ingestion job_id={job.id} "
-                    f"source_key={item.get('source_key')} attachment={item.get('attachment_path')}"
-                )
-            except Exception as e:
-                logging.error(f"Failed to enqueue email item {item}: {e}")
+            job, enqueue_status = enqueue_ingestion_item(item, retry=ingestion_retry)
+            if job is None:
+                if enqueue_status.startswith("duplicate"):
+                    duplicates += 1
+                    print(
+                        f"{utcnow_iso()} email_worker duplicate skip: "
+                        f"source_key={item.get('source_key')} "
+                        f"attachment={item.get('attachment_path')} ({enqueue_status})"
+                    )
+                    continue
+                logging.error(f"Failed to enqueue email item {item}: {enqueue_status}")
+                continue
+            queued += 1
+            print(
+                f"{utcnow_iso()} queued ingestion job_id={job.id} "
+                f"source_key={item.get('source_key')} attachment={item.get('attachment_path')}"
+            )
+        if duplicates:
+            print(f"{utcnow_iso()} email_worker duplicate_skips={duplicates}")
 
     print(f"{utcnow_iso()} email_worker queued_count={queued}")
     print(

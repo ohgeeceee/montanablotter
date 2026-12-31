@@ -136,13 +136,17 @@ def _records_from_tokens(
         token for token in tokens
         if 0.37 * image_width <= token.left <= 0.48 * image_width
         and _DATE_RE.fullmatch(token.text)
-        and 0.20 * image_height <= token.top <= 0.92 * image_height
+        # The y floor is 0.05, not 0.20: a roster page with a single inmate
+        # (the last page) puts that row in the top fifth. The header and the
+        # "Total Records / Page X of Y" footer carry no MM/DD/YY + time anchor,
+        # so lowering the floor cannot invent a record.
+        and 0.05 * image_height <= token.top <= 0.92 * image_height
     ]
     time_tokens = [
         token for token in tokens
         if 0.40 * image_width <= token.left <= 0.50 * image_width
         and _TIME_RE.fullmatch(token.text)
-        and 0.20 * image_height <= token.top <= 0.92 * image_height
+        and 0.05 * image_height <= token.top <= 0.92 * image_height
     ]
     anchors: list[tuple[OcrToken, OcrToken]] = []
     for date_token in sorted(date_tokens, key=lambda item: item.top):

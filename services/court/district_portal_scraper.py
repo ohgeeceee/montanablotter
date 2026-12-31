@@ -474,6 +474,33 @@ class DistrictPortalScraper:
 
             print(f'  Discovered {len(court_options)} District Courts on portal')
 
+            if not court_options:
+                # The start page loaded but carries no court list: that is the
+                # WAF/challenge or a portal redesign, not an empty docket.
+                # Recording success here would make a 100% failure look green.
+                error_msg = (
+                    'portal returned no district courts on the start page '
+                    '(WAF/challenge or portal change)'
+                )
+                conn.execute(
+                    '''UPDATE court_sources SET last_error = ?, updated_at = datetime('now') WHERE id = ?''',
+                    (error_msg[:1000], source_id),
+                )
+                return {
+                    'source_id': source_id,
+                    'source_slug': 'montana-district-court-calendar',
+                    'source_url': DISTRICT_COURT_PORTAL_URL,
+                    'court_count': 0,
+                    'case_count': 0,
+                    'event_count': 0,
+                    'synced_at': _now_iso(),
+                    'fetched_live': False,
+                    'fetch_method': 'playwright',
+                    'court_names': [],
+                    'upserts': 0,
+                    'error': error_msg,
+                }
+
             total_events = 0
             total_cases = 0
             court_names = []
@@ -563,16 +590,30 @@ class DistrictPortalScraper:
                     self.page.close()
                     self.page = None
 
-            conn.execute(
-                '''
-                UPDATE court_sources
-                SET last_success_at = datetime('now'),
-                    last_error = NULL,
-                    updated_at = datetime('now')
-                WHERE id = ?
-                ''',
-                (source_id,),
-            )
+            if total_events > 0:
+                # Only mark the source healthy when we actually pulled
+                # events. A 0-event run would otherwise update last_success_at
+                # and wipe last_error, making a blocked portal look clean.
+                conn.execute(
+                    '''
+                    UPDATE court_sources
+                    SET last_success_at = datetime('now'),
+                        last_error = NULL,
+                        updated_at = datetime('now')
+                    WHERE id = ?
+                    ''',
+                    (source_id,),
+                )
+            else:
+                conn.execute(
+                    '''UPDATE court_sources SET last_error = ?, updated_at = datetime('now') WHERE id = ?''',
+                    (
+                        f'district calendar sync ran but retrieved 0 events '
+                        f'(courts={len(court_options)}). Portal may be blocked or '
+                        f'changed; not a clean run.',
+                        source_id,
+                    )
+                )
 
             return {
                 'source_id': source_id,

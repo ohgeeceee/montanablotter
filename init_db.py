@@ -3353,6 +3353,8 @@ def migrate():
     from scripts.crm_migration import ensure_crm_schema
     ensure_crm_schema(conn)
 
+    ensure_gallatin_portal_schema(conn)
+
     conn.commit()
     conn.close()
     print("✅ Migration complete")
@@ -4325,6 +4327,45 @@ def ensure_civic_records_requests_schema(conn):
     conn.execute('CREATE INDEX IF NOT EXISTS idx_civic_records_requests_status ON civic_records_requests(status)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_civic_records_requests_county ON civic_records_requests(county_slug)')
     conn.commit()
+
+
+@schema_bootstrap_once
+def ensure_gallatin_portal_schema(conn: sqlite3.Connection) -> None:
+    """Archive ledger for CentralSquare portal report documents.
+
+    The portal's /reports page publishes PDFs (calls-for-service logs,
+    warrant lists, unclaimed property). Each distinct document is stored
+    once by content hash; parsed calls-for-service rows feed the normal
+    blotters/records pipeline.
+    """
+    conn.execute(
+        '''
+        CREATE TABLE IF NOT EXISTS portal_reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            portal TEXT NOT NULL,
+            county TEXT NOT NULL,
+            agency TEXT NOT NULL,
+            report_title TEXT NOT NULL,
+            report_date TEXT,
+            request_identifier TEXT NOT NULL,
+            source_document_id INTEGER,
+            content_sha256 TEXT,
+            parsed_count INTEGER NOT NULL DEFAULT 0,
+            publish_status TEXT NOT NULL DEFAULT 'archived',
+            first_seen_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            UNIQUE(portal, request_identifier)
+        )
+        '''
+    )
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_portal_reports_portal_date '
+        'ON portal_reports(portal, report_date)'
+    )
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_portal_reports_doc '
+        'ON portal_reports(source_document_id)'
+    )
 
 
 @schema_bootstrap_once

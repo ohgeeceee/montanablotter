@@ -36,7 +36,7 @@ PORTALS = {
     "lincoln": "https://portal-mt-lincoln-so.centralsquarecloud.com",
     "ravalli": "https://ravalli-so-mt.zuercherportal.com",
     "jefferson": "https://jefferson-so-mt.zuercherportal.com",
-    "gallatin": "https://gallatin-so-mt.zuercherportal.com",
+    "gallatin": "https://portal-mt-gallatin-so.centralsquarecloudgov.com",
 }
 
 FLATHEAD_ROSTER = "https://apps.flathead.mt.gov/jailroster/?report=inmates&sort=lastname"

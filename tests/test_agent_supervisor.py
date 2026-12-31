@@ -236,3 +236,28 @@ def test_state_is_valid_json_and_records_active_keys(tmp_path):
     assert state["version"] == 1
     assert "job:news_writer_agent" in state["active"]
     assert "job:news_writer_agent" in state["items"]
+
+
+def test_stale_job_evidence_includes_log_path_and_mtime():
+    obs = _obs()
+    obs.watchdog["checks"] = [
+        {
+            "name": "missoula_public_report",
+            "kind": "job",
+            "status": "stale",
+            "log_path": "/opt/montanablotter/logs/missoula_fetcher.log",
+            "last_seen_at": "2026-12-29T07:10:00Z",
+            "age_hours": 9.65,
+            "max_age_hours": 2,
+            "log_mtime": "2026-12-29T16:10:04Z",
+            "log_last_finish_at": "2026-12-29T16:10:04Z",
+            "log_last_finish_status": "ok",
+            "log_last_finish_exit_code": 0,
+        }
+    ]
+
+    finding = next(f for f in build_findings(obs) if f.key == "job:missoula_public_report")
+
+    assert "/opt/montanablotter/logs/missoula_fetcher.log" in finding.evidence
+    assert "log_mtime=2026-12-29T16:10:04Z" in finding.evidence
+    assert "last_job_finish=ok@2026-12-29T16:10:04Z" in finding.evidence

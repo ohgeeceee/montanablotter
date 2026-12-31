@@ -65,6 +65,35 @@ def _ensure_schema(conn) -> None:
         conn.execute(
             'ALTER TABLE scheduled_job_state ADD COLUMN last_alert_sent_at TEXT'
         )
+    # Hysteresis state: how many consecutive failures, when the current
+    # failure episode started, and when it was last alerted. These keep
+    # one-off blips from emailing while still alerting real outages.
+    for column, ddl in (
+        ('failure_streak', 'INTEGER NOT NULL DEFAULT 0'),
+        ('failure_started_at', 'TEXT'),
+        ('failure_alerted_at', 'TEXT'),
+    ):
+        if column not in existing_cols:
+            conn.execute(f'ALTER TABLE scheduled_job_state ADD COLUMN {column} {ddl}')
+    # Every state transition is recorded here. Transitions that produced a
+    # direct email get emailed_at set; the rest are surfaced in one digest
+    # instead of a message per run.
+    conn.execute(
+        '''
+        CREATE TABLE IF NOT EXISTS job_alert_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_name TEXT NOT NULL,
+            event TEXT NOT NULL,
+            detected_at TEXT NOT NULL,
+            emailed_at TEXT,
+            note TEXT
+        )
+        '''
+    )
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_job_alert_events_unsent '
+        'ON job_alert_events(emailed_at, detected_at)'
+    )
 
 
 def _output_excerpt(output: str, *, max_lines: int = 40, max_chars: int = 4000) -> str:
@@ -210,11 +239,17 @@ def _fallback_recipients() -> list[str]:
     return recipients
 
 
-# How long a job may stay failed before the failure alert is re-sent.
-# Without this, a transition-only alert means a long outage goes quiet after
-# the first email (and a job already 'failed' never re-alerts until it
-# recovers and fails again).
-REALERT_INTERVAL_SECONDS = 24 * 60 * 60
+# A failure must persist this long before the first email. This keeps
+# one-off blips (DNS timeouts, "no candidates" exits) from producing a
+# message per run while still alerting on real outages.
+ALERT_DELAY_SECONDS = 30 * 60
+# While a job stays down, re-alert once per day. (More frequent
+# reminders would turn a long outage back into a daily email stream.)
+REMINDER_INTERVAL_SECONDS = 24 * 60 * 60
+# Jobs that run less often than this alert on their first failure instead
+# of waiting for two consecutive runs (a daily job can't accumulate a
+# 30-minute streak within one interval).
+SLOW_JOB_GAP_SECONDS = 2 * 60 * 60
 
 
 def _mark_alert_sent(conn, job_name: str) -> None:
@@ -227,98 +262,239 @@ def _mark_alert_sent(conn, job_name: str) -> None:
     )
 
 
-def _clear_alert_sent(conn, job_name: str) -> None:
+def _parse_timestamp(value) -> datetime | None:
+    if not value:
+        return None
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        try:
+            dt = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+        except ValueError:
+            return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _iso_or_none(value: datetime | None) -> str | None:
+    return value.isoformat(timespec='seconds') if value else None
+
+
+def _update_failure_state(
+    conn,
+    job_name: str,
+    *,
+    streak: int,
+    started_at: datetime | None,
+    alerted_at: datetime | None,
+) -> None:
     if conn is None:
         return
     conn.execute(
-        "UPDATE scheduled_job_state SET last_alert_sent_at = NULL "
-        "WHERE job_name = ?",
-        (job_name,),
+        '''
+        UPDATE scheduled_job_state
+        SET failure_streak = ?, failure_started_at = ?, failure_alerted_at = ?
+        WHERE job_name = ?
+        ''',
+        (int(streak), _iso_or_none(started_at), _iso_or_none(alerted_at), job_name),
     )
 
 
-def _is_realert_due(previous_state: dict | None) -> bool:
-    """True when a still-failing job has not been alerted in the interval."""
-    last = (previous_state or {}).get('last_alert_sent_at')
-    if not last:
-        # Never alerted (or column just added) — treat as due so a job that
-        # was already failing before this feature existed gets one alert.
-        return True
-    try:
-        sent = datetime.fromisoformat(str(last).replace('Z', '+00:00'))
-    except ValueError:
-        return True
-    if sent.tzinfo is None:
-        sent = sent.replace(tzinfo=timezone.utc)
-    age = (datetime.now(timezone.utc) - sent).total_seconds()
-    return age >= REALERT_INTERVAL_SECONDS
+def _record_alert_event(conn, job_name: str, event: str, detected_at: str) -> int | None:
+    """Record a state transition so the digest can report quiet blips."""
+    if conn is None:
+        return None
+    cur = conn.execute(
+        '''
+        INSERT INTO job_alert_events (job_name, event, detected_at)
+        VALUES (?, ?, ?)
+        ''',
+        (job_name, event, detected_at),
+    )
+    return int(cur.lastrowid)
+
+
+def _mark_alert_event_emailed(
+    conn,
+    event_id: int | None,
+    *,
+    note: str | None = None,
+) -> None:
+    if conn is None or event_id is None:
+        return
+    conn.execute(
+        "UPDATE job_alert_events SET emailed_at = datetime('now'), "
+        "note = COALESCE(?, note) WHERE id = ?",
+        (note, event_id),
+    )
+
+
+def _mark_latest_alert_event_emailed(
+    conn,
+    job_name: str,
+    event: str,
+    *,
+    note: str | None = None,
+) -> None:
+    """Mark the open transition for a job/episode (continuations have no new row)."""
+    if conn is None:
+        return
+    row = conn.execute(
+        '''
+        SELECT id FROM job_alert_events
+        WHERE job_name = ? AND event = ? AND emailed_at IS NULL
+        ORDER BY id DESC LIMIT 1
+        ''',
+        (job_name, event),
+    ).fetchone()
+    if row is not None:
+        _mark_alert_event_emailed(conn, int(row['id']), note=note)
 
 
 def _maybe_send_alert(conn, *, previous_state: dict | None, job_name: str, command_text: str, status: str, exit_code: int | None, started_at: str, finished_at: str, duration_seconds: float, output_excerpt: str) -> None:
-    previous_status = (previous_state or {}).get('last_status')
-    transition_to_failure = status != 'ok' and previous_status != status
-    should_send_recovery = status == 'ok' and previous_status and previous_status != 'ok'
-    # Re-alert while a job stays failed and the last alert is stale.
-    still_failing = status != 'ok' and previous_status == status and previous_status != 'ok'
-    realert_due = still_failing and _is_realert_due(previous_state)
-    should_send_failure = transition_to_failure or realert_due
-    if not (should_send_failure or should_send_recovery):
-        return
+    """Alert on persistent failures, not every transient run.
 
-    if should_send_failure and _is_known_failure(job_name, output_excerpt):
-        # Persistent infrastructure condition (e.g., WAF IP block on
-        # dcportal|coljportal). The downstream source tables already record
-        # the failure with last_error, so the operator-visible signal is
-        # preserved; we just don't blast email on every state reset.
-        return
+    A failure email goes out when the current failure episode has lasted
+    ALERT_DELAY_SECONDS (or the job is too slow to build a streak), and
+    reminders repeat every REMINDER_INTERVAL_SECONDS. Recovery emails go
+    out only when the outage was actually alerted. One-off blips are
+    recorded in job_alert_events and summarized by the digest job.
+    """
+    previous_state = previous_state or {}
+    previous_status = previous_state.get('last_status')
+    now = datetime.now(timezone.utc)
+    streak = int(previous_state.get('failure_streak') or 0)
+    failure_started = _parse_timestamp(previous_state.get('failure_started_at'))
+    failure_alerted = _parse_timestamp(previous_state.get('failure_alerted_at'))
+    last_finished = _parse_timestamp(previous_state.get('last_finished_at'))
+    gap_seconds = (now - last_finished).total_seconds() if last_finished else None
 
-    try:
-        recipients = collect_alert_recipients(conn)
-    except Exception:
-        recipients = _fallback_recipients()
-    if not recipients:
-        sys.stderr.write(
-            f"job_runner alert: no recipients configured for {job_name} "
-            f"({status}); set MB_ADMIN_ALERT_EMAILS to receive failure alerts\n"
-        )
-        return
+    event_id = None
+    if conn is not None:
+        if status != 'ok' and previous_status != 'failed':
+            event_id = _record_alert_event(conn, job_name, 'failed', _iso_now())
+        elif status == 'ok' and previous_status == 'failed':
+            event_id = _record_alert_event(conn, job_name, 'recovered', _iso_now())
 
-    if should_send_failure:
-        reminder = " (reminder — still failing)" if realert_due else ""
-        subject = f"[Montana Blotter] Scheduled job failed: {job_name}{reminder}"
-        body = (
-            f"Job: {job_name}\n"
-            f"Status: {status}\n"
-            f"Exit code: {exit_code}\n"
-            f"Started: {started_at}\n"
-            f"Finished: {finished_at}\n"
-            f"Duration seconds: {duration_seconds:.2f}\n"
-            f"Command: {command_text}\n\n"
-            f"Recent output:\n{output_excerpt or '(no output captured)'}\n"
-        )
+    should_send = False
+    sent_ok = False
+    is_recovery = False
+
+    if status == 'ok':
+        if previous_status == 'failed':
+            is_recovery = True
+            # Only a recovery from an outage that actually alerted is worth
+            # an email; short blips stay in the digest.
+            should_send = failure_alerted is not None or failure_started is None
+    else:
+        if previous_status != 'failed':
+            streak = 1
+            failure_started = now
+            failure_alerted = None
+        else:
+            streak += 1
+            if failure_started is None:
+                # Row predates the hysteresis columns; start the episode now
+                # rather than waiting for a timestamp that will never arrive.
+                failure_started = last_finished or now
+
+        if failure_alerted is not None:
+            should_send = (now - failure_alerted).total_seconds() >= REMINDER_INTERVAL_SECONDS
+        else:
+            slow_job = gap_seconds is not None and gap_seconds >= SLOW_JOB_GAP_SECONDS
+            persistent = (
+                streak >= 2
+                and failure_started is not None
+                and (now - failure_started).total_seconds() >= ALERT_DELAY_SECONDS
+            )
+            # A job with no prior state (first run ever) should alert at
+            # once rather than waiting for a streak it can't build.
+            should_send = slow_job or persistent or not previous_state
+
+        if _is_known_failure(job_name, output_excerpt):
+            # Known persistent failure (e.g. WAF IP block): the downstream
+            # source tables already record it. Suppress even a first blip and
+            # mark a new episode's event handled so the digest stays quiet.
+            should_send = False
+            if event_id is not None:
+                _mark_alert_event_emailed(conn, event_id, note='known_failure')
+            else:
+                _mark_latest_alert_event_emailed(conn, job_name, 'failed', note='known_failure')
+
+    if should_send:
+        try:
+            recipients = collect_alert_recipients(conn)
+        except Exception:
+            recipients = _fallback_recipients()
+        if not recipients:
+            sys.stderr.write(
+                f"job_runner alert: no recipients configured for {job_name} "
+                f"({status}); set MB_ADMIN_ALERT_EMAILS to receive failure alerts\n"
+            )
+            should_send = False
+
+    if should_send:
+        if is_recovery:
+            subject = f"[Montana Blotter] Scheduled job recovered: {job_name}"
+            outage = ''
+            if failure_started is not None:
+                minutes = (now - failure_started).total_seconds() / 60
+                outage = f"\nDown for: {minutes:.0f} minutes\n"
+            body = (
+                f"Job: {job_name}\n"
+                f"Status: ok\n"
+                f"Previous status: {previous_status}\n"
+                f"Exit code: {exit_code}\n"
+                f"Started: {started_at}\n"
+                f"Finished: {finished_at}\n"
+                f"Duration seconds: {duration_seconds:.2f}\n"
+                f"Command: {command_text}\n"
+                f"{outage}"
+                f"\nRecent output:\n{output_excerpt or '(no output captured)'}\n"
+            )
+        else:
+            reminder = " (reminder — still failing)" if failure_alerted is not None else ""
+            since = ''
+            if failure_started is not None:
+                since = f"\nFailure since: {failure_started.isoformat(timespec='seconds')}\n"
+            subject = f"[Montana Blotter] Scheduled job failed: {job_name}{reminder}"
+            body = (
+                f"Job: {job_name}\n"
+                f"Status: {status}\n"
+                f"Exit code: {exit_code}\n"
+                f"Started: {started_at}\n"
+                f"Finished: {finished_at}\n"
+                f"Duration seconds: {duration_seconds:.2f}\n"
+                f"Command: {command_text}\n"
+                f"{since}"
+                f"\nRecent output:\n{output_excerpt or '(no output captured)'}\n"
+            )
         if send_plaintext_email(recipients, subject, body):
+            sent_ok = True
             _mark_alert_sent(conn, job_name)
+            if event_id is not None:
+                _mark_alert_event_emailed(conn, event_id, note='emailed')
+            elif status != 'ok':
+                _mark_latest_alert_event_emailed(conn, job_name, 'failed', note='emailed')
         else:
             sys.stderr.write(
-                f"job_runner alert: FAILED to send failure email for {job_name} "
+                f"job_runner alert: FAILED to send alert for {job_name} "
                 f"to {', '.join(recipients)} (see alert log)\n"
             )
-        return
 
-    subject = f"[Montana Blotter] Scheduled job recovered: {job_name}"
-    body = (
-        f"Job: {job_name}\n"
-        f"Status: ok\n"
-        f"Previous status: {previous_status}\n"
-        f"Exit code: {exit_code}\n"
-        f"Started: {started_at}\n"
-        f"Finished: {finished_at}\n"
-        f"Duration seconds: {duration_seconds:.2f}\n"
-        f"Command: {command_text}\n\n"
-        f"Recent output:\n{output_excerpt or '(no output captured)'}\n"
-    )
-    send_plaintext_email(recipients, subject, body)
-    _clear_alert_sent(conn, job_name)
+    if conn is not None:
+        if status == 'ok':
+            _update_failure_state(conn, job_name, streak=0, started_at=None, alerted_at=None)
+        else:
+            next_alerted = now if (should_send and sent_ok) else failure_alerted
+            _update_failure_state(
+                conn,
+                job_name,
+                streak=streak,
+                started_at=failure_started,
+                alerted_at=next_alerted,
+            )
 
 
 def _run_command(command: list[str], *, workdir: str | None, timeout: int | None, job_name: str | None = None) -> tuple[str, int | None, str]:

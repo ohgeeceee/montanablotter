@@ -1,0 +1,125 @@
+{
+  "task": "t_db51f6e2",
+  "title": "Clear stale RQ ingestion queue (1390 duplicate jobs, 0 workers) and restart ingestion",
+  "operator": "blotter-ops",
+  "checked_at_utc": "2026-12-29T14:58:00Z",
+  "initial_state": {
+    "queue_key": "rq:queue:ingestion",
+    "depth": 1390,
+    "unique_job_ids": 1390,
+    "statuses": {"queued": 1390},
+    "unique_attachment_paths": 9,
+    "unique_source_keys": 6,
+    "jobs_with_existing_attachment": 0,
+    "created_range": {
+      "oldest": "2026-11-17T20:15:08.483298Z",
+      "newest": "2026-12-21T06:30:07.231082Z"
+    },
+    "per_path_counts": {
+      "/opt/montanablotter/uploads/1117 log.pdf": 313,
+      "/opt/montanablotter/uploads/1118 log.pdf": 249,
+      "/opt/montanablotter/uploads/11-19 media log.pdf": 153,
+      "/opt/montanablotter/uploads/11-16 media.pdf": 141,
+      "/opt/montanablotter/uploads/11-13 media.pdf": 141,
+      "/opt/montanablotter/uploads/11-12 media.pdf": 141,
+      "/opt/montanablotter/uploads/11-11 media.pdf": 141,
+      "/opt/montanablotter/uploads/11-20 log.pdf": 110,
+      "/opt/montanablotter/uploads/court_order.pdf": 1
+    },
+    "source_key_mapping_to_published_documents": {
+      "<DSM1PF167E7EF5E8AB531AF0B6F35C626DBBF7B2@DSM1PF167E7EF5E.prod.exchangelabs.com>": "source_document 98 / ingestion_job 98 (published 2026-11-22)",
+      "<DSM1PF167E7EF5E99D817CE2D7C911BD83EBF7A2@DSM1PF167E7EF5E.prod.exchangelabs.com>": "source_document 103 / ingestion_job 103 (published 2026-11-22)",
+      "<BN0PR01MB7120BD1626CA5B23AF44C2F4DD792@BN0PR01MB7120.prod.exchangelabs.com>": "source_document 113 / ingestion_job 113 (published 2026-11-22)",
+      "<BN0PR01MB7120FAA329E84050E77DBC7BDD792@BN0PR01MB7120.prod.exchangelabs.com>": "source_documents 114-117 / ingestion_jobs 114-117 (published 2026-11-22)",
+      "<BN0PR01MB7120C870E7BDEF0F40F38100DD782@BN0PR01MB7120.prod.exchangelabs.com>": "source_document 123 / ingestion_job 123 (published 2026-11-22)",
+      "<support-test-att-20261221062936@mtblotter.com>": "no DB source document (193-byte test stub; copies retained under uploads/retry/)"
+    },
+    "full_job_listing": "/home/ubuntu/.hermes/kanban/workspaces/t_db51f6e2/queue_audit_20261229.json",
+    "redis_rdb_backup": {
+      "path": "/opt/montanablotter/backups/rq-queue-20261229/dump-20261229.rdb",
+      "size_bytes": 1090326,
+      "keys": 1403,
+      "verified": "redis-check-rdb: OK"
+    }
+  },
+  "retirement": {
+    "queue_list_deleted": true,
+    "queued_job_keys_deleted": 1390,
+    "registry_table": "blotter.db:rq_orphaned_jobs",
+    "registry_rows_total": 1391,
+    "registry_rows_by_queue": {"ingestion": 1390, "parsing": 1},
+    "registry_rows_by_rq_status": {"queued": 1390, "scheduled": 1},
+    "all_attachment_existed_false": true,
+    "related_job_retired": {
+      "job_id": "2be7387f-8123-4786-b178-7bfbba1bb75f",
+      "queue": "parsing",
+      "task": "core.tasks.parse_pdf",
+      "previous_status": "scheduled",
+      "execute_time": "2026-11-17T20:10:17Z",
+      "reason": "42-day-overdue scheduled retry for source_document 98 (already published) with a missing attachment; retired before the parsing worker was started"
+    },
+    "left_in_rq_canceled_registry": {
+      "job_id": "1f2d5f8d-1436-48ec-b1da-75ecb75f3c5b",
+      "queue": "ingestion",
+      "task": "core.tasks.process_incoming_email_item",
+      "previous_status": "canceled",
+      "note": "JAILROSTER.pdf job from 2026-12-18; already in rq:canceled:ingestion, not in the ingestion queue, left untouched"
+    },
+    "post_clear_queue_depths": {"ingestion": 0, "parsing": 0, "publishing": 0}
+  },
+  "workers": {
+    "supervision": "systemd user units (user manager, Linger=yes, Restart=always)",
+    "units": [
+      {"unit": "montanablotter-rq-ingestion.service", "queue": "ingestion", "pid": 2476199, "worker_name": "81410ebc1fa24d1da3adb0142679d78e", "log": "/opt/montanablotter/logs/rq-ingestion.log"},
+      {"unit": "montanablotter-rq-parsing.service", "queue": "parsing", "pid": 2474931, "worker_name": "9446003d4f5b4e999cc800be5f4c3312", "log": "/opt/montanablotter/logs/rq-parsing.log"},
+      {"unit": "montanablotter-rq-publishing.service", "queue": "publishing", "pid": 2474932, "worker_name": "2de2c314733644b5bd07f4b50b95b84e", "log": "/opt/montanablotter/logs/rq-publishing.log"}
+    ],
+    "note": "Ingestion uses the exact command from the task; parsing/publishing were also started because core.tasks.process_incoming_email_item enqueues parse_pdf/publish_incidents and the task's end-to-end verification requires the full chain.",
+    "final_states": "all idle with heartbeats 2026-12-29T14:55:17Z/14:56:20Z"
+  },
+  "end_to_end_test": {
+    "email": {
+      "to": "support@mtblotter.com",
+      "message_id": "<rq-e2e-1798555288@mtblotter.com>",
+      "subject": "RQ ingestion end-to-end test 20261229",
+      "attachment": "test_minimal.pdf (652 bytes, 0 incidents)",
+      "folder": "INBOX.Notifications"
+    },
+    "ingestion_job_id": "fbc83659-cdf2-4cec-9f46-33c25929248d",
+    "ingestion_status": "FINISHED",
+    "ingestion_result": {"ok": true, "file_hash": "2e42c392a5817bcaf99f78a9aaa5e0a0e2e273d4f9883de4448b4713cec670b0", "next_job_id": "965f905f-ddc2-45a7-a717-ae466c5309a5"},
+    "parse_job_id": "965f905f-ddc2-45a7-a717-ae466c5309a5",
+    "parse_status": "FINISHED",
+    "parse_result": {"ok": true, "incident_count": 0, "next_job_id": "9868e1e4-fc2e-4d8c-849c-d4cd5c6c554b"},
+    "publish_job_id": "9868e1e4-fc2e-4d8c-849c-d4cd5c6c554b",
+    "publish_status": "FINISHED",
+    "publish_result": {"ok": true, "blotter_id": 0, "post_count": 0},
+    "source_document_id": 398,
+    "blotter_created": false,
+    "records_created": 0,
+    "queue_depths_after": {"ingestion": 0, "parsing": 0, "publishing": 0}
+  },
+  "cron_check": {
+    "mail_log_entry": "2026-12-29T14:45:01Z job_start ... queued_count=0 ... 2026-12-29T14:45:04Z job_finish status=ok exit_code=0",
+    "queue_depths_after": {"ingestion": 0, "parsing": 0, "publishing": 0}
+  },
+  "health_check": {
+    "command": "venv/bin/python scripts/ops/hermes_mail_health.py",
+    "queue_result": "PASS",
+    "queue_detail": "empty ingestion queue; workers=1",
+    "overall_exit_code": 2,
+    "overall_status": "INCONCLUSIVE/CONFIG",
+    "note": "exit 2 is caused by an unrelated CONFIG warning about the job_runner alert path (silent-failure risk), not by QUEUE. The known _sample_ids bytes bug does not affect a depth-0 queue; it remains for non-empty queues (dev card t_08e42041)."
+  },
+  "notes": [
+    "All 1390 queued jobs were duplicates of already-published source documents (or the court_order.pdf test stub); 0/1390 attachments existed on disk at deletion time.",
+    "The 1390-job audit is preserved in queue_audit_20261229.json (job id, status, created_at, function, attachment path, source key, exists_on_disk).",
+    "Test artifacts left in place as evidence: source_document 398, ingestion_job 374 (status published, 0 incidents, no blotter), uploads/test_minimal.pdf, and the test email in INBOX.Notifications. The court_order.pdf stub remains under uploads/retry/ and uploads/retry/processed/.",
+    "Separate DB backlog not touched by this task: 10 idle ingestion_jobs from 2026-11-01/02 (Bozeman/Missoula JSON sources) and 2 failed Whitefish PDF jobs (65/66, 'No public post was created for this blotter').",
+    "The duplicate-enqueue root cause (same email re-enqueued by the 15-minute scan) is still open on dev card t_08e42041; the 1390 were its symptom."
+  ],
+  "remaining_followups": [
+    "t_08e42041: enqueue idempotence/dedupe keyed on (source_key, attachment_path); fix _sample_ids bytes decoding; add queue-depth/zero-worker alert.",
+    "Optional: separate the 10 idle DB ingestion jobs and 2 failed Whitefish jobs if they need reprocessing."
+  ]
+}

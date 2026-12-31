@@ -10,27 +10,29 @@ outstanding items. This is what makes the fleet autonomous: they always have a c
 data-driven work list even without Jon prompting them.
 
 Cron (add to crontab.txt):
-  45 6 * * * TZ=America/Denver /root/montanablotter/venv/bin/python3 \\
-      /root/montanablotter/job_runner.py --name daily_planner \\
-      --log /root/montanablotter/logs/daily_planner.log \\
-      --workdir /root/montanablotter -- \\
-      /root/montanablotter/venv/bin/python3 -m services.agents.daily_planner
+  45 13 * * * MB_DB_PATH=/opt/montanablotter/blotter.db \
+      /usr/bin/flock -n /tmp/daily-planner.lock \
+      /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py \
+      --name daily_planner --log /opt/montanablotter/logs/daily_planner.log \
+      --workdir /opt/montanablotter -- \
+      /opt/montanablotter/venv/bin/python3 -m services.agents.daily_planner
 """
 from __future__ import annotations
 
 import os
 import re
 import sqlite3
+import subprocess
 import textwrap
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import config
 
-QUEUE_ROOT = Path(os.getenv("AGENT_QUEUE", "/root/montanablotter/agent-queue"))
-DB_PATH = Path(getattr(config, "DATABASE", "/root/montanablotter/blotter.db"))
-LOGS_DIR = Path("/root/montanablotter/logs")
-UPLOADS_DIR = Path("/root/montanablotter/uploads")
+QUEUE_ROOT = Path(os.getenv("AGENT_QUEUE", "/opt/montanablotter/agent-queue"))
+DB_PATH = Path(os.getenv("MB_DB_PATH", "/opt/montanablotter/blotter.db"))
+LOGS_DIR = Path(os.getenv("MB_LOGS_DIR", "/opt/montanablotter/logs"))
+UPLOADS_DIR = Path(os.getenv("MB_UPLOADS_DIR", "/opt/montanablotter/uploads"))
 
 # Counties with active ingest adapters (blotters table)
 ACTIVE_COUNTIES = {
@@ -203,30 +205,271 @@ def _stuck_pdfs() -> list[dict]:
     return stuck
 
 
-def _log_tail_errors(log_name: str, hours: int = 24) -> list[str]:
-    """Tail a log file and return lines matching ERROR/FAIL/EXCEPTION from the last N hours."""
+_ERROR_RE = re.compile(r"error|fail|exception", re.IGNORECASE)
+# Summary lines that report a zero count are not failures ("Errors: 0",
+# "failed=0", "sync_failures=0"). Without this, the health check flagged
+# every successful run whose summary happened to mention those words.
+_ZERO_COUNTER_RE = re.compile(
+    r"[\"']?(?:errors?|failed|failures|sync_failures|error_count)[\"']?\s*[=:]\s*0\b",
+    re.IGNORECASE,
+)
+_FATAL_MARKER_RE = re.compile(
+    r"\b(?:Traceback|RuntimeError|HTTPError|Error|Exception)\b", re.IGNORECASE
+)
+
+
+def _is_error_line(line: str) -> bool:
+    """True when a line reports a real error rather than a zero-count summary."""
+    if _ZERO_COUNTER_RE.search(line):
+        # A genuine failure marker elsewhere on the line still counts.
+        return bool(_FATAL_MARKER_RE.search(line))
+    return bool(_ERROR_RE.search(line))
+
+
+_JOB_START_RE = re.compile(
+    r"\[(?P<ts>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[^\]]*)\]\s*"
+    r"job_start status=(?P<status>\S+)"
+)
+_JOB_FINISH_RE = re.compile(
+    r"\[(?P<ts>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[^\]]*)\]\s*"
+    r"job_finish status=(?P<status>\S+)"
+)
+
+
+def _parse_log_ts(line: str) -> datetime | None:
+    """Parse a log line's timestamp (job_runner bracket or fetcher space format)."""
+    match = re.search(
+        r"\[(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\]",
+        line,
+    )
+    if match:
+        raw = match.group(1)
+    else:
+        match = re.search(
+            r"(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:[,.]\d+)?", line
+        )
+        if not match:
+            return None
+        raw = f"{match.group(1)}T{match.group(2)}"
+    try:
+        ts = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (ts if ts.tzinfo else ts.replace(tzinfo=UTC)).astimezone(UTC)
+
+
+def _log_error_lines(
+    log_name: str, hours: int = 24, after: datetime | None = None
+) -> list[str]:
+    """Return error-looking log lines from the last N hours (optionally after `after`)."""
     log = LOGS_DIR / f"{log_name}.log"
     if not log.exists():
         return []
-    errors: list[str] = []
     cutoff = _utcnow() - timedelta(hours=hours)
+    errors: list[str] = []
     try:
-        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
-        for line in lines[-3000:]:
-            if not re.search(r"error|fail|exception", line, re.IGNORECASE):
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-3000:]
+        for line in lines:
+            if not _is_error_line(line):
                 continue
-            m = re.search(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", line)
-            if m:
-                try:
-                    ts = datetime.fromisoformat(m.group()).replace(tzinfo=UTC)
-                    if ts < cutoff:
-                        continue
-                except Exception:
-                    pass
+            ts = _parse_log_ts(line)
+            if ts is not None:
+                if ts < cutoff:
+                    continue
+                if after is not None and ts < after:
+                    continue
             errors.append(line[:220])
-    except Exception:
+    except OSError:
         pass
     return errors[-20:]
+
+
+def _log_tail_errors(log_name: str, hours: int = 24) -> list[str]:
+    """Tail a log file and return lines matching ERROR/FAIL/EXCEPTION from the last N hours."""
+    return _log_error_lines(log_name, hours)
+
+
+def _last_run(log_path: Path) -> dict | None:
+    """Describe the most recent job_start/job_finish pair in a log.
+
+    Returns ``{"start_ts", "finish_ts", "status", "errors"}``. When the latest
+    job_start has no matching job_finish (crashed/killed), status is
+    ``"no-finish"`` and ``errors`` covers the trailing segment.
+    """
+    try:
+        lines = log_path.read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines()[-20000:]
+    except OSError:
+        return None
+
+    starts = [
+        (i, _parse_log_ts(line), m.group("status"))
+        for i, line in enumerate(lines)
+        if (m := _JOB_START_RE.search(line))
+    ]
+    finishes = [
+        (i, _parse_log_ts(line), m.group("status"))
+        for i, line in enumerate(lines)
+        if (m := _JOB_FINISH_RE.search(line))
+    ]
+    if not starts and not finishes:
+        return None
+
+    last_finish_i, last_finish_ts, last_status = finishes[-1] if finishes else (None, None, None)
+    last_start_i, last_start_ts, _ = starts[-1] if starts else (None, None, None)
+
+    if last_finish_i is None or (last_start_i is not None and last_start_i > last_finish_i):
+        # A run started but never reported a finish (crashed or killed).
+        start_i = last_start_i if last_start_i is not None else 0
+        segment = lines[start_i:]
+        return {
+            "start_ts": last_start_ts,
+            "finish_ts": None,
+            "status": "no-finish",
+            "errors": [line[:220] for line in segment if _is_error_line(line)],
+        }
+
+    start_i = max([i for i, _, _ in starts if i < last_finish_i], default=0)
+    segment = lines[start_i:last_finish_i + 1]
+    return {
+        "start_ts": next((ts for i, ts, _ in starts if i == start_i), None),
+        "finish_ts": last_finish_ts,
+        "status": last_status,
+        "errors": [line[:220] for line in segment if _is_error_line(line)],
+    }
+
+
+def _fmt_ts(ts: datetime | None) -> str:
+    return ts.isoformat(timespec="seconds") if ts else "unknown"
+
+
+def _live_crontab_text() -> str:
+    """Return the live crontab, falling back to the checked-in schedule file."""
+    try:
+        proc = subprocess.run(
+            ["crontab", "-l"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout
+    except Exception:
+        pass
+    try:
+        return Path("/opt/montanablotter/crontab.txt").read_text(
+            encoding="utf-8", errors="replace"
+        )
+    except OSError:
+        return ""
+
+
+def _cron_schedules_job(log_name: str, aliases: tuple[str, ...] = ()) -> bool:
+    """True when a crontab entry runs *log_name* or one of its aliases.
+
+    Cron job names don't always match the log stem (the jail sweep logs to
+    jail_booking_ingest.log under --name jail_booking_ingest_hourly), so
+    callers pass the aliases they accept.
+    """
+    names = (log_name,) + tuple(aliases)
+    text = _live_crontab_text()
+    return any(re.search(rf"--name\s+{re.escape(name)}\b", text) for name in names)
+
+
+def _last_run_timestamp(log_path: Path) -> str | None:
+    """Last successful job_finish timestamp in a log, else the file mtime."""
+    if not log_path.exists():
+        return None
+    last_ok = None
+    try:
+        lines = log_path.read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines()[-3000:]
+    except OSError:
+        return None
+    for line in lines:
+        match = re.search(
+            r"\[(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[^\]]*)\]\s*"
+            r"job_finish status=(\S+)",
+            line,
+        )
+        if match and match.group(2) == "ok":
+            last_ok = match.group(1)
+    if last_ok:
+        return last_ok
+    try:
+        return datetime.fromtimestamp(log_path.stat().st_mtime, tz=UTC).isoformat(
+            timespec="seconds"
+        )
+    except OSError:
+        return None
+
+
+def _scraper_status(
+    log_name: str,
+    cron_aliases: tuple[str, ...],
+    label: str,
+    expected: str,
+) -> tuple[str, bool]:
+    """Build one health-check line. Returns (line, is_problem).
+
+    A missing log is never reported as healthy: it means the job never ran
+    (or has no schedule), which is exactly the false green the old
+    "no errors in the log" check produced. The latest job_start/job_finish
+    pair is authoritative for whether the most recent run succeeded, and
+    errors are counted inside that run instead of over an arbitrary window,
+    so a fixed earlier failure cannot keep a healthy scraper red forever.
+    """
+    log_path = LOGS_DIR / f"{log_name}.log"
+    scheduled = _cron_schedules_job(log_name, cron_aliases)
+
+    if not log_path.exists():
+        if scheduled:
+            return (
+                f"- ⚠  no log yet: {label} (expect every {expected}; cron entry "
+                f"present but no {log_path.name} has been written)",
+                True,
+            )
+        return (
+            f"- ⚠  no schedule / never run: {label} (expect every {expected}; "
+            f"no cron entry and no {log_path.name})",
+            True,
+        )
+
+    run = _last_run(log_path)
+    if run is None:
+        errors = _log_error_lines(log_name, 26)
+        if errors:
+            return (
+                f"- ⚠️  {label} (expect every {expected}): {len(errors)} error(s) "
+                f"in the last 26h (no job_start/job_finish marker)",
+                True,
+            )
+        return (
+            f"- ⚠️  {label} (expect every {expected}): log exists but no "
+            f"job_start/job_finish marker — never run through the job runner",
+            True,
+        )
+
+    finish_ts = _fmt_ts(run["finish_ts"] or run["start_ts"])
+    if run["status"] != "ok":
+        return (
+            f"- ⚠️  {label} (expect every {expected}): last run {finish_ts} "
+            f"did not finish OK; {len(run['errors'])} error(s) in that run",
+            True,
+        )
+    if run["errors"]:
+        return (
+            f"- ⚠️  {label} (expect every {expected}): {len(run['errors'])} "
+            f"error(s) during the last run ({finish_ts})",
+            True,
+        )
+    return (
+        f"- ✓  {label} (expect every {expected}); last run {finish_ts}",
+        False,
+    )
 
 
 def _jail_roster_stale(conn: sqlite3.Connection, threshold_h: float = 4.0) -> list[dict]:
@@ -521,26 +764,39 @@ def _generate_civic_tasks(conn: sqlite3.Connection | None) -> None:
 
 
 def _generate_scraper_tasks(conn: sqlite3.Connection | None) -> None:
+    # (log stem, cron job-name aliases, label, expected cadence)
     scrapers = [
-        ("jail_booking_ingest", "Jail rosters (all counties)", "4h"),
-        ("missoula_fetcher", "Missoula public report", "1h"),
-        ("crimemapping", "CrimeMapping 8 MT agencies", "12h"),
-        ("whitefish_fetcher", "Whitefish PD blotter", "6h"),
-        ("mhp_crashes", "MHP crash news releases", "24h"),
-        ("sex_offender_daily", "MT sex/violent offender registry", "8h"),
-        ("missing_person_watch", "MT missing persons watch", "1h"),
-        ("bozeman_calls", "Bozeman PD calls-for-service", "1h"),
+        ("jail_booking_ingest",
+         ("jail_booking_ingest_hourly", "jail_booking_ingest_statewide_daily"),
+         "Jail rosters (all counties)", "4h"),
+        ("missoula_fetcher", ("missoula_public_report",),
+         "Missoula public report", "1h"),
+        ("crimemapping", ("crimemapping_fetcher",),
+         "CrimeMapping 8 MT agencies", "12h"),
+        ("whitefish_fetcher", (),
+         "Whitefish PD blotter", "6h"),
+        ("mhp_crashes", (),
+         "MHP crash news releases", "24h"),
+        ("sex_offender_sync", ("sex_offender_sync", "sex_offender_delta"),
+         "MT sex/violent offender registry", "8h"),
+        ("missing_person_sync", ("missing_person_sync",),
+         "MT missing persons watch", "1h"),
+        ("bozeman_calls", (),
+         "Bozeman PD calls-for-service", "1h"),
     ]
 
     lines = ["# Daily Scraper Health Check", "", "## Active scraper status", ""]
-    any_errors = False
-    for log_name, label, expected in scrapers:
-        errors = _log_tail_errors(log_name, 26)
-        if errors:
-            any_errors = True
-            lines.append(f"- ⚠️  {label} (expect every {expected}): {len(errors)} errors")
-        else:
-            lines.append(f"- ✓  {label} (expect every {expected})")
+    any_problem = False
+    for log_name, cron_aliases, label, expected in scrapers:
+        line, problem = _scraper_status(log_name, cron_aliases, label, expected)
+        any_problem = any_problem or problem
+        lines.append(line)
+    lines.append("")
+    lines.append(
+        "✓ = latest job finished OK with a real timestamp. ⚠ = missing log/"
+        "no schedule, a run that did not finish OK, or errors during the "
+        "latest run."
+    )
     lines.append("")
 
     lines += [
@@ -560,7 +816,7 @@ def _generate_scraper_tasks(conn: sqlite3.Connection | None) -> None:
         "",
     ]
 
-    priority = "high" if any_errors else "med"
+    priority = "high" if any_problem else "med"
     _write_item("ops", "daily-scraper-health", "green", "open", priority,
                 "\n".join(lines))
 
@@ -840,14 +1096,13 @@ def _generate_growth_tasks(conn: sqlite3.Connection | None) -> None:
     dow = now.weekday()  # 0=Monday … 6=Sunday
 
     # ── Daily intelligence report ────────────────────────────────────────────
-    # Page-view helpers default to opening page_views.db themselves. We
-    # only pass `conn` here when the planner was called with a custom
-    # test fixture (production callers pass conn=None).
-    _pv_conn = conn if conn is not None else None
-    views_7d = _total_views(7, _pv_conn)
-    views_1d = _total_views(1, _pv_conn)
-    top_pages = _top_pages(_pv_conn, days=7)
-    top_refs = _top_referrers(_pv_conn, days=7)
+    # Page-view helpers read page_views.db directly. Never pass the main
+    # blotter connection here — it has no page_views table, which silently
+    # produced "DB unavailable" in the growth item.
+    views_7d = _total_views(7)
+    views_1d = _total_views(1)
+    top_pages = _top_pages(days=7)
+    top_refs = _top_referrers(days=7)
 
     lines = ["# Daily Growth Intelligence", ""]
 

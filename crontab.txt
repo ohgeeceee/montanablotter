@@ -82,6 +82,10 @@ BASH_ENV=/opt/montanablotter/.env
 6,36 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name source_health_probe --log /opt/montanablotter/logs/source_health_probe.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.ops.source_health
 7,37 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name source_health_alerts --log /opt/montanablotter/logs/source_health_alerts.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.alerts.source_health
 
+# Job-alert digest — one email per 6h for short-lived job failures/recoveries
+# that didn't warrant a direct alert (hysteresis in job_runner.py).
+7 */6 * * * MB_DB_PATH=/opt/montanablotter/blotter.db /opt/montanablotter/venv/bin/python3 /opt/montanablotter/scripts/ops/send_job_alert_digest.py >> /opt/montanablotter/logs/job_alert_digest.log 2>&1
+
 # MTIBRS/MCA normalization: pending rows every 5 minutes, hourly hash recheck
 # so edited charges and code changes are picked up without a full backfill.
 */5 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name normalization_pending --log /opt/montanablotter/logs/normalization_pending.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.normalization.backfill all --pending
@@ -305,13 +309,54 @@ BASH_ENV=/opt/montanablotter/.env
 # MHP CAD historical incident log (30-day window, every 6 hours)
 27 */6 * * * /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python /opt/montanablotter/job_runner.py --name mhp_cad --log /opt/montanablotter/logs/mhp_cad.log --workdir /opt/montanablotter --timeout 300 -- /opt/montanablotter/venv/bin/python -m services.ingestion.fetchers.mhp_cad
 
+# CrimeMapping.com — pull all 8 Montana agencies at 6am and 6pm daily
+# (restored 2026-12-29; the line was missing from the live crontab).
+# Agencies: Billings PD, Great Falls PD, Flathead Co Sheriff, MSU PD,
+#           Carbon Co Sheriff, Red Lodge PD, Bridger PD, Chouteau Co Sheriff
+0 6,18 * * * /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name crimemapping --log /opt/montanablotter/logs/crimemapping.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.ingestion.fetchers.crime_mapping --all-montana
+
+# Montana Highway Patrol crash news releases — daily at 08:00 UTC (restored
+# 2026-12-29). --pages 20 covers the newest ~160 releases so a crash report is
+# not skipped behind promotion/award posts.
+0 8 * * * /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name mhp_crashes --log /opt/montanablotter/logs/mhp_crashes.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.ingestion.fetchers.mhp_crashes --pages 20
+
 # Homepage front page photo — hourly refresh of the cached daily image and
 # credit. Reads the blotter DB and writes static/front-page/current.json. The
 # homepage renders a typographic placeholder if the cache is missing, so this
 # job can never take the site down.
 37 * * * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name front_page_photo --log /opt/montanablotter/logs/front_page_photo.log --workdir /opt/montanablotter --timeout 120 -- /opt/montanablotter/venv/bin/python3 -m services.publishing.front_page_photo --build
 
+# Reclaim kanban cards that stop heartbeating (prevents a stuck worker from
+# stalling the 24/7 dispatcher).
+*/5 * * * *    /usr/bin/flock -n /tmp/kanban-watchdog.lock /opt/montanablotter/venv/bin/python3 /opt/montanablotter/scripts/ops/kanban_stale_watchdog.py >> /opt/montanablotter/logs/kanban_watchdog.log 2>&1
+
+# Bridge agent-queue items into the kanban board (default profile).
+# Red-tier cards are skipped; the gateway dispatcher runs in hermes-gateway.
+*/15 * * * *    MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/flock -n /tmp/kanban-push.lock /opt/montanablotter/venv/bin/python3 /opt/montanablotter/services/agents/kanban_push.py >> /opt/montanablotter/logs/kanban_push.log 2>&1
+
+# Autonomous daily planner: writes per-profile work items to agent-queue/
+# at 13:45 UTC (06:45 MST / 07:45 MDT), before the 14:50 UTC digest.
+# Paths pinned to /opt (production moved from /root in 2026-11-19).
+45 13 * * *    MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/flock -n /tmp/daily-planner.lock /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name daily_planner --log /opt/montanablotter/logs/daily_planner.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 -m services.agents.daily_planner
+
 # Fleet supervisor (read-only sweep + daily digest). Live crontab also carries
 # the 2026-12-07 jail-roster rebuild; this file is kept in sync with the new entries.
 7 * * * *    /opt/montanablotter/agent-queue/bin/run-supervisor.sh --json >> /opt/montanablotter/logs/supervisor.log 2>&1
 50 14 * * *  /opt/montanablotter/agent-queue/bin/run-supervisor.sh --digest --json >> /opt/montanablotter/logs/supervisor.log 2>&1
+
+# Montana Blotter profile digest (restored 2026-12-29)
+# Writes raw sections via blotter-ops/ingest/dev/civic, aggregates, emails.
+# Live crontab also carries these entries; TZ=America/Denver makes the times MT.
+TZ=America/Denver
+50 6 * * *    /opt/montanablotter/agent-queue/bin/run-digest.sh daily >> /opt/montanablotter/logs/montana-digest.log 2>&1
+50 18 * * Sun /opt/montanablotter/agent-queue/bin/run-digest.sh weekly >> /opt/montanablotter/logs/montana-digest.log 2>&1
+
+# RQ queue watchdog — every 15 min, offset from the email_worker (:00/:15).
+# Redis-only check; alerts admin (never the intake mailbox) when the ingestion
+# queue is non-empty with no worker, job records are missing, or the worker is
+# down while the queue is idle.
+7,22,37,52 * * * * /opt/montanablotter/venv/bin/python3 /opt/montanablotter/scripts/ops/hermes_mail_health.py --only queue --alert-on-problem >> /opt/montanablotter/logs/rq_queue_health.log 2>&1
+
+# Gallatin County CentralSquare portal (warrants + reports archive) — every 3 days.
+# Live crontab carries the same entry; logs to logs/gallatin_portal.log.
+17 3 */3 * * MB_DB_PATH=/opt/montanablotter/blotter.db /usr/bin/flock -n /tmp/gallatin-portal.lock /opt/montanablotter/scripts/ops/run_gallatin_portal.sh >> /opt/montanablotter/logs/gallatin_portal.log 2>&1

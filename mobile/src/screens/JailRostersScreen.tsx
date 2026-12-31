@@ -30,7 +30,7 @@ const JAIL_ROSTERS: JailRoster[] = [
   { name: 'Fallon', url: null, phone: '406-778-2879', hasOnline: false },
   { name: 'Fergus', url: 'https://fergusmt.gov/detention-center-roster', phone: '406-535-3860', hasOnline: true },
   { name: 'Flathead', url: 'https://apps.flathead.mt.gov/jailroster/', phone: '406-758-5610', hasOnline: true },
-  { name: 'Gallatin', url: 'https://gallatin-so-mt.zuercherportal.com/#/inmates', phone: '406-582-2100', hasOnline: true },
+  { name: 'Gallatin', url: 'https://portal-mt-gallatin-so.centralsquarecloudgov.com/inmates', phone: '406-582-2100', hasOnline: true },
   { name: 'Garfield', url: null, phone: '406-557-2540', hasOnline: false },
   { name: 'Glacier', url: 'https://glaciercountymt.gov/category/jail-roster/', phone: '406-873-4600', hasOnline: true },
   { name: 'Golden Valley', url: null, phone: '406-568-2321', hasOnline: false },

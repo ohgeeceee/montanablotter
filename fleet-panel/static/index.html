@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>fleet-panel</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="login" class="login-wrap">
+    <form id="login-form" class="card login" autocomplete="on">
+      <h1>fleet-panel</h1>
+      <p class="muted">Laptop + VPS agent control plane</p>
+      <label>Username <input id="login-user" autocomplete="username" required></label>
+      <label>Password <input id="login-pass" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Log in</button>
+      <p id="login-error" class="error"></p>
+    </form>
+  </div>
+
+  <div id="app" class="app-wrap" hidden>
+    <header class="topbar">
+      <div class="brand">fleet<span>-panel</span></div>
+      <nav id="nav">
+        <button data-nav="overview" class="active">Overview</button>
+        <button data-nav="agents">Agents</button>
+        <button data-nav="alerts">Alerts / Audit</button>
+        <button data-nav="admin">Nodes / Admin</button>
+      </nav>
+      <div class="topmeta">
+        <span id="who"></span>
+        <span id="maintenance" class="pill hidden">maintenance</span>
+        <button id="refresh-top">Refresh</button>
+        <button id="logout">Log out</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="view-overview">
+        <div class="section-head">
+          <h2>Fleet overview</h2>
+          <span class="muted" id="overview-sub"></span>
+        </div>
+        <div id="nodes" class="node-grid"></div>
+      </section>
+
+      <section id="view-node" hidden>
+        <div class="section-head">
+          <button id="node-back" class="ghost">← Overview</button>
+          <h2 id="node-title">Node</h2>
+          <span id="node-status" class="pill"></span>
+          <span class="muted" id="node-meta"></span>
+        </div>
+        <div class="tabs" id="node-tabs">
+          <button data-tab="metrics" class="active">Metrics</button>
+          <button data-tab="services">Services</button>
+          <button data-tab="logs">Logs</button>
+          <button data-tab="files">Files</button>
+          <button data-tab="tasks">Tasks</button>
+        </div>
+        <div class="tab-panel" data-panel="metrics">
+          <div id="metrics-cards" class="metric-grid"></div>
+          <div class="card"><h3>History (last 60 heartbeats)</h3><div id="history-chart" class="chart"></div></div>
+        </div>
+        <div class="tab-panel hidden" data-panel="services">
+          <div class="card">
+            <h3>Services</h3>
+            <p class="muted">Read-only status is always available. Start/stop/restart requires an admin and a configured privileged helper for system units.</p>
+            <div class="row">
+              <input id="svc-unit" placeholder="unit name, e.g. mtblotter.service">
+              <button id="svc-status">Check status</button>
+              <select id="svc-action"><option value="">Action…</option><option>start</option><option>stop</option><option>restart</option></select>
+              <button id="svc-do" class="danger">Run action</button>
+            </div>
+            <div id="services" class="table-wrap"></div>
+          </div>
+        </div>
+        <div class="tab-panel hidden" data-panel="logs">
+          <div class="card">
+            <div class="row">
+              <select id="log-file"></select>
+              <input id="log-lines" type="number" min="1" max="1000" value="100" style="width:110px">
+              <input id="log-q" placeholder="filter text">
+              <label class="check"><input id="log-follow" type="checkbox" checked> follow</label>
+              <button id="log-refresh">Refresh</button>
+            </div>
+            <pre id="logs" class="log">No logs loaded.</pre>
+          </div>
+        </div>
+        <div class="tab-panel hidden" data-panel="files">
+          <div class="card">
+            <div class="row">
+              <input id="file-path" value="/" placeholder="/path/on/node">
+              <button id="file-list">List</button>
+              <button id="file-read">Read selected / path</button>
+            </div>
+            <div id="files" class="table-wrap"></div>
+            <pre id="file-content" class="log"></pre>
+          </div>
+        </div>
+        <div class="tab-panel hidden" data-panel="tasks">
+          <div class="card">
+            <h3>Run an allowlisted task</h3>
+            <p class="muted">The node collector validates the task type, path roots, units, and actions. Tasks are audited.</p>
+            <div class="row">
+              <button data-task="health">Health check</button>
+              <button data-task="service_status">Service status</button>
+              <button data-task="support_summary">Support summary</button>
+              <button data-task="content_dryrun">Content dry-run</button>
+              <button data-task="watchdog_dryrun">Watchdog dry-run</button>
+            </div>
+            <div class="row">
+              <input id="task-unit" placeholder="unit for service tasks">
+              <input id="task-path" placeholder="path for file/log tasks">
+              <input id="task-lines" type="number" min="1" value="100" style="width:110px">
+              <button id="task-run">Run</button>
+            </div>
+            <pre id="task-result" class="log"></pre>
+          </div>
+          <h3>Recent tasks</h3>
+          <div id="task-list" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <section id="view-agents" hidden>
+        <div class="section-head"><h2>Agents</h2><button id="agents-refresh">Refresh</button></div>
+        <div class="card"><h3>Agent runtime / jobs</h3><div id="agents" class="table-wrap"></div></div>
+        <div class="card"><h3>Hermes cron jobs</h3><div id="hermes-jobs" class="table-wrap"></div></div>
+        <div class="card"><h3>Support queue summary</h3><div id="support-counts"></div></div>
+      </section>
+
+      <section id="view-alerts" hidden>
+        <div class="section-head"><h2>Alerts / Audit</h2><button id="alerts-refresh">Refresh</button></div>
+        <div class="card"><h3>Alerts</h3><div id="alerts" class="table-wrap"></div></div>
+        <div class="card"><h3>Audit log</h3><div id="audit" class="table-wrap"></div></div>
+      </section>
+
+      <section id="view-admin" hidden>
+        <div class="section-head"><h2>Nodes / Admin</h2></div>
+        <div class="card">
+          <h3>Add a node</h3>
+          <p class="muted">The token is shown once. Use the install command on the target node (or download the installer and run it there).</p>
+          <div class="grid-form">
+            <input id="new-node-id" placeholder="node id (e.g. vps2)">
+            <input id="new-node-label" placeholder="label">
+            <select id="new-node-role"><option value="agent">agent</option><option value="prod">prod</option><option value="dev">dev</option><option value="scraper">scraper</option></select>
+            <input id="new-node-tags" placeholder="tags, comma separated">
+          </div>
+          <button id="add-node">Create node + show install command</button>
+          <div id="onboarding" class="log"></div>
+        </div>
+        <div class="card"><h3>Nodes</h3><div id="admin-nodes" class="table-wrap"></div></div>
+        <div class="card">
+          <h3>Users</h3>
+          <div class="grid-form">
+            <input id="new-user" placeholder="username">
+            <select id="new-user-role"><option value="viewer">viewer</option><option value="admin">admin</option></select>
+            <input id="new-user-pass" type="password" placeholder="password (12+ chars)">
+            <button id="add-user">Add user</button>
+          </div>
+          <div id="users" class="table-wrap"></div>
+        </div>
+        <div class="card">
+          <h3>Maintenance / kill switch</h3>
+          <p class="muted">When on, new service-action tasks are rejected. Reads and monitoring continue.</p>
+          <button id="killtoggle">Toggle maintenance</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="modal" class="modal hidden"><div class="modal-card">
+    <button id="modal-close" class="modal-close">×</button>
+    <div id="modal-body"></div>
+  </div></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
