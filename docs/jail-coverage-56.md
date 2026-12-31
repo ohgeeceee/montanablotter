@@ -1,155 +1,98 @@
-# Montana county jail coverage — verified 2026-12-11
+# Montana county jail coverage — verified 2026-12-31
 
-Source of truth: `jail_booking_sources` joined to `jail_bookings` in blotter.db.
-**24 of 56 counties** return booking rows; 1900 people are currently in custody in the database.
+Source of truth: `jail_booking_sources` joined to `jail_bookings` in `blotter.db`.
 
-A county counts as covered only when a fetch produced validated rows. A source page that
-answers HTTP 200 and yields zero rows is reported as dark here, not as coverage.
+**24 of 56 counties have people currently in custody.** 7 enabled sources are live but returning no rows today; 25 sources are disabled. 1 live source(s) have not refreshed since midnight UTC.
 
-## Counties with data
+A county counts as covered only when a fetch produced validated rows. A page that answers 200 and yields zero rows is reported as empty, not as coverage.
 
-| County | Total rows | Current | Last seen | Source |
-|---|---|---|---|---|
-| Beaverhead | 20 | 12 | 2026-12-11 08:20 | HTML/portal |
-| Cascade | 486 | 239 | 2026-12-11 06:16 | HTML/portal |
-| Chouteau | 14 | 14 | 2026-12-11 08:20 | HTML/portal |
-| Custer | 31 | 10 | 2026-12-11 08:20 | HTML/portal |
-| Dawson | 33 | 21 | 2026-12-11 08:20 | HTML/portal |
-| Deer Lodge | 14 | 14 | 2026-12-11 08:50 | HTML/portal |
-| Fallon | 8 | 7 | 2026-12-11 08:20 | HTML/portal |
-| Fergus | 48 | 31 | 2026-12-11 08:20 | HTML/portal |
-| Flathead | 262 | 110 | 2026-12-11 08:20 | HTML/portal |
-| Glacier | 32 | 14 | 2026-12-11 08:20 | HTML/portal |
-| Hill | 77 | 38 | 2026-12-10 21:17 | HTML/portal |
-| Jefferson | 66 | 18 | 2026-12-11 08:20 | HTML/portal |
-| Lake | 85 | 31 | 2026-12-11 08:20 | PDF |
-| Lewis and Clark | 285 | 144 | 2026-12-11 08:20 | PDF |
-| Lincoln | 28 | 28 | 2026-12-11 08:49 | CentralSquare API |
-| Missoula | 662 | 306 | 2026-12-10 19:20 | HTML/portal |
-| Park | 57 | 12 | 2026-12-11 08:20 | HTML/portal |
-| Ravalli | 335 | 59 | 2026-12-11 08:20 | HTML/portal |
-| Roosevelt | 65 | 47 | 2026-12-11 08:20 | HTML/portal |
-| Rosebud | 11 | 11 | 2026-12-11 08:49 | HTML/portal |
-| Silver Bow | 385 | 69 | 2026-12-11 08:20 | HTML/portal |
-| Valley | 29 | 19 | 2026-12-11 08:20 | HTML/portal |
-| Wheatland | 7 | 7 | 2026-12-11 08:52 | HTML/portal |
-| Yellowstone | 1898 | 639 | 2026-12-11 08:20 | HTML/portal |
+## Counties with people in custody
 
-## Dark counties and why
+| County | Current | Last success | Source |
+|---|---:|---|---|
+| Yellowstone | 603 | 2026-12-31 02:16:00 | enabled |
+| Missoula | 324 | 2026-12-31 01:38:01 | enabled |
+| Cascade | 289 | 2026-12-31 02:16:00 | enabled |
+| Lewis and Clark | 145 | 2026-12-31 02:16:00 | enabled |
+| Gallatin | 131 | 2026-12-31 02:16:00 | enabled |
+| Flathead | 110 | 2026-12-31 02:16:00 | enabled |
+| Silver Bow | 110 | 2026-12-31 02:43:40 | enabled |
+| Ravalli | 54 | 2026-12-31 02:16:00 | enabled |
+| Roosevelt | 51 | 2026-12-31 02:16:00 | enabled |
+| Lake | 34 | 2026-12-31 02:41:36 | enabled |
+| Fergus | 30 | 2026-12-31 02:16:00 | enabled |
+| Lincoln | 27 | 2026-12-31 02:16:00 | enabled |
+| Glacier | 19 | 2026-12-31 02:16:00 | enabled |
+| Valley | 19 | 2026-12-31 02:16:00 | enabled |
+| Dawson | 18 | 2026-12-31 02:16:00 | enabled |
+| Park | 17 | 2026-12-30 15:10:00 | enabled |
+| Jefferson | 16 | 2026-12-31 02:16:00 | enabled |
+| Chouteau | 14 | 2026-12-31 02:16:00 | enabled |
+| Beaverhead | 13 | 2026-12-31 02:16:00 | enabled |
+| Custer | 11 | 2026-12-31 02:16:00 | enabled |
+| Deer Lodge | 11 | 2026-12-31 02:16:00 | enabled |
+| Rosebud | 8 | 2026-12-31 02:16:00 | enabled |
+| Wheatland | 7 | 2026-12-31 02:16:00 | enabled |
+| Fallon | 4 | 2026-12-31 02:16:00 | enabled |
 
-| County | Enabled | Blocker |
-|---|---|---|
-| Big Horn | yes | Big Horn County CitizenRIMS has public inmate access disabled by the agency. |
-| Blaine | no | HTTPSConnectionPool(host='www.blainecountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnecti... |
-| Broadwater | yes | Site times out from ingest machine (TCP connect to 34.94.199.155:443 fails; both HTTP and HTTPS). Parser ready — re-enable when network path recovers. |
-| Carbon | no | carbon-so-mt.zuercherportal.com does not exist (all /api/portal paths 404). carbonmt.gov publishes no roster; carboncountysheriff.com is a Pennsylv... |
-| Carter | no | DISABLED: wrong-state source. cartercountysheriff.us = Carter County, OKLAHOMA (Ardmore, OK) |
-| Daniels | no | Fetched 0 records from Daniels. |
-| Gallatin | yes | Live CentralSquare portal (portal-mt-gallatin-so.centralsquarecloudgov.com); 131 records ingested 2026-12-31, refreshed hourly. |
-| Garfield | no | DISABLED: wrong-state source. garcosheriff.com = Garfield County, COLORADO (Glenwood Springs, CO) |
-| Golden Valley | no | HTTPSConnectionPool(host='www.goldenvalleymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnecti... |
-| Granite | yes | Fetched 0 records from Granite. |
-| Judith Basin | no | HTTPSConnectionPool(host='www.judithbasincountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSCon... |
-| Liberty | no | Fetched 0 records from Liberty. |
-| Madison | no | madison-so-mt.zuercherportal.com does not exist (all /api/portal paths 404). No roster published. |
-| McCone | no | Fetched 0 records from McCone. |
-| Meagher | no | meagher-so-mt.zuercherportal.com does not exist (all /api/portal paths 404). No roster published. |
-| Mineral | yes | Fetched 0 records from Mineral. |
-| Musselshell | no | HTTPSConnectionPool(host='www.musselshellcountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSCon... |
-| Petroleum | no | HTTPSConnectionPool(host='www.petroleumcountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConne... |
-| Phillips | yes | Fetched 0 records from Phillips. |
-| Pondera | yes | Fetched 0 records from Pondera. |
-| Powder River | no | 404 Client Error: Not Found for url: https://www.powderrivercounty.org/sheriff |
-| Powell | yes | Fetched 0 records from Powell. |
-| Prairie | no | DISABLED: wrong-state source. myr2m.com/PrairieCoRoster = Prairie County, ARKANSAS (De Valls Bluff) |
-| Richland | no | HTTPSConnectionPool(host='www.richlandcountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnec... |
-| Sanders | yes | Sanders roster temporarily unavailable: 404 Client Error: Not Found for url: https://www.sanderscounty.gov/common/modules/debug/404.aspx?404;https:... |
-| Sheridan | no | Fetched 0 records from Sheridan. |
-| Stillwater | no | stillwater-so-mt.zuercherportal.com does not exist (all /api/portal paths 404). Arrestees are housed at Yellowstone County. |
-| Sweet Grass | no | HTTPSConnectionPool(host='www.sweetgrasscountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConn... |
-| Teton | no | Fetched 0 records from Teton. |
-| Toole | no | Fetched 1 records from Toole. |
-| Treasure | no | Fetched 0 records from Treasure. |
-| Wibaux | no | HTTPSConnectionPool(host='www.wibauxcountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnecti... |
+## Enabled but not producing rows today
+
+| County | Current | Last success | Blocker / note |
+|---|---:|---|---|
+| Big Horn | 0 | None | Big Horn County CitizenRIMS has public inmate access disabled by the agency. |
+| Broadwater | 0 | None | Site times out from ingest machine (TCP connect to 34.94.199.155:443 fails; both HTTP and HTTPS). Parser ready — re-enable when network path recovers. |
+| Carbon | 0 | None | Zuercher API endpoint not found for https://carbon-so-mt.zuercherportal.com (portal may not expose public API). |
+| Mineral | 0 | 2026-12-31 02:16:00 | — |
+| Pondera | 0 | 2026-12-31 02:16:00 | — |
+| Powell | 0 | 2026-12-31 02:16:00 | — |
+| Sanders | 0 | None | Sanders roster temporarily unavailable: 404 Client Error: Not Found for url: https://www.sanderscounty.gov/common/modules/debug/404.aspx?404;https://co.sanders.mt.us:443/212/Sheriffs-Office/jms_public/functions/search.php |
+| Park | 17 | 2026-12-30 15:10:00 | STALE: Parsed zero jail booking rows for Park with 17 current booking(s); refusing to mark releases. |
+
+## Disabled sources
+
+| County | Current | Blocker / note |
+|---|---:|---|
+| Blaine | 0 | HTTPSConnectionPool(host='www.blainecountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnection(host='www.blainecountymt.gov', port=443): Failed to resolve 'www.blainecountymt.gov' ([Errno -5] No address associated with hostname)")) Verified 2026 |
+| Carter | 0 | Wrong-state source carter: cartercountysheriff.us is Carter County, OKLAHOMA (Ardmore, OK 73401), not Carter County, Montana (Ekalaka). |
+| Daniels | 0 | Verified 2026-12-29: danielscountymt.gov/sheriff is a department landing page with no roster link/PDF. No online roster. |
+| Garfield | 0 | Wrong-state source garfield: garcosheriff.com is Garfield County, COLORADO (Glenwood Springs, CO 81601), not Garfield County, Montana (Jordan). Montana has no county jail and no online roster. |
+| Golden Valley | 0 | HTTPSConnectionPool(host='www.goldenvalleymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnection(host='www.goldenvalleymt.gov', port=443): Failed to resolve 'www.goldenvalleymt.gov' ([Errno -2] Name or service not known)")) Verified 2026-12-29: go |
+| Granite | 0 | No online roster: sheriff page lists forms only, no roster link/PDF; adapter not implemented Verified 2026-12-31: granitecountymt.gov/598/Sheriff-Coroners-Office has no inmate/roster content. Disabled rather than run as a permanent no-op. |
+| Hill | 33 | — |
+| Judith Basin | 0 | HTTPSConnectionPool(host='www.judithbasincountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnection(host='www.judithbasincountymt.gov', port=443): Failed to resolve 'www.judithbasincountymt.gov' ([Errno -5] No address associated with hostname)") |
+| Liberty | 0 | Verified 2026-12-29: libertycountymt.gov/sheriff is a Wix department page with no roster link/PDF. No online roster. |
+| Madison | 0 | madison-so-mt.zuercherportal.com does not exist (all /api/portal paths 404). No roster published. Verified 2026-12-29: madison-so-mt.zuercherportal.com does not exist (all /api/portal paths 404); no roster published. |
+| McCone | 0 | Verified 2026-12-29: mcconecountymt.gov/departments/sheriff-coroner is a department page with no roster link/PDF. No online roster. |
+| Meagher | 0 | meagher-so-mt.zuercherportal.com does not exist (all /api/portal paths 404). No roster published. Verified 2026-12-29: meagher-so-mt.zuercherportal.com does not exist (404 on all /api/portal paths); no roster published. |
+| Musselshell | 0 | HTTPSConnectionPool(host='www.musselshellcountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnection(host='www.musselshellcountymt.gov', port=443): Failed to resolve 'www.musselshellcountymt.gov' ([Errno -5] No address associated with hostname)") |
+| Petroleum | 0 | HTTPSConnectionPool(host='www.petroleumcountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnection(host='www.petroleumcountymt.gov', port=443): Failed to resolve 'www.petroleumcountymt.gov' ([Errno -5] No address associated with hostname)")) Veri |
+| Phillips | 0 | Blocked wrong-state source slug 'phillips'; expected domain phillipscosheriff.com. |
+| Powder River | 0 | 404 Client Error: Not Found for url: https://www.powderrivercounty.org/sheriff Verified 2026-12-29: prco.mt.gov/Sheriff-Office links only CIDNET video calls and permit forms; no roster. No online roster. |
+| Prairie | 0 | Wrong-state source prairie: myr2m.com/PrairieCoRoster is Prairie County, ARKANSAS (De Valls Bluff, AR 72526), not Prairie County, Montana (Terry). |
+| Richland | 0 | HTTPSConnectionPool(host='www.richlandcountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnection(host='www.richlandcountymt.gov', port=443): Failed to resolve 'www.richlandcountymt.gov' ([Errno -5] No address associated with hostname)")) Verifie |
+| Sheridan | 0 | Verified 2026-12-29: sheridancountymt.gov/sheriff is a department page with no roster link/PDF. No online roster. |
+| Stillwater | 0 | stillwater-so-mt.zuercherportal.com does not exist (all /api/portal paths 404). Arrestees are housed at Yellowstone County. Verified 2026-12-29: stillwater-so-mt.zuercherportal.com does not exist (404); arrestees housed at Yellowstone County per prior note. No online roster. |
+| Sweet Grass | 0 | HTTPSConnectionPool(host='www.sweetgrasscountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnection(host='www.sweetgrasscountymt.gov', port=443): Failed to resolve 'www.sweetgrasscountymt.gov' ([Errno -5] No address associated with hostname)")) V |
+| Teton | 0 | Verified 2026-12-29: tetoncountymt.gov/sheriff is a department page with no roster link/PDF. No online roster. |
+| Toole | 0 | Verified 2026-12-29: toolecountymt.gov/sheriffs-office/ is a department page with no roster link/PDF. No online roster. |
+| Treasure | 0 | Verified 2026-12-29: treasurecountymt.gov/tcsheriff is a department page with no roster link/PDF. No online roster. |
+| Wibaux | 0 | HTTPSConnectionPool(host='www.wibauxcountymt.gov', port=443): Max retries exceeded with url: /sheriff (Caused by NameResolutionError("HTTPSConnection(host='www.wibauxcountymt.gov', port=443): Failed to resolve 'www.wibauxcountymt.gov' ([Errno -5] No address associated with hostname)")) Verified 2026 |
+
+## Notes
+
+- **Hill** is email-fed: the daily DOCX roster arrives at support@mtblotter.com and is ingested by `email_worker`/`havre_inmate`, so it is intentionally absent from the hourly web sweep.
+- **Park** now points at `parkcountymt.gov/.../Inmates-Housed/` (the old `parkcounty.org` URL returned 403). The page has an Inmate Roster table but the current parser returns zero rows, so Park is held at 17 rows and refuses to infer releases rather than guess.
+- **Granite** was disabled on 2026-12-31: the sheriff page contains forms only, with no roster link or PDF, and no adapter exists. Running it would be a permanent no-op.
+- **Wrong-state blocks** (Carter, Garfield, Phillips, Prairie) are other-state sources and must not be mixed into Montana coverage; Montana counterparts were re-checked and publish no roster.
+- **Police blotters / incident feeds** are a separate dataset from jail bookings. City feeds (Billings, Missoula, Bozeman, Whitefish) are ingested by their own fetchers; a county-level police-blotter sweep has not been completed and is the next gap to check.
 
 ## Repeatable method
 
-```
-# 1. probe every registered + manifest candidate URL (status, PDF/HTML, name hits)
+```bash
+# probe every registered + candidate URL (status, PDF/HTML, name hits)
 venv/bin/python3 scripts/ops/probe_all_roster_sources.py --workers 8
-
-# 2. probe a CentralSquare / Zuercher portal directly
-venv/bin/python3 scripts/ops/cs_portal_probe.py --portal portal-mt-lincoln-so --raw
-
-# 3. run one county and check the DB, never the job summary
-venv/bin/python3 services/ingestion/jail_bookings.py --county <slug>
+# refresh one county and show the diff
+MB_DB_PATH=/opt/montanablotter/blotter.db ./venv/bin/python3 services/ingestion/jail_bookings.py --county <slug>
 ```
 
-## What actually unlocked counties in this pass
-
-1. **Lincoln** — the sheriff's PDF was a 10-month-old snapshot. The live jail system is a
-   CentralSquare portal (`portal-mt-lincoln-so.centralsquarecloud.com`). See
-   `fetchers/central_square_inmate.py` for the API contract (in_custody is a DATE).
-2. **Rosebud** — the registered Zuercher portal does not exist. The county publishes a dated
-   `Incarceration-List-<MMDDYY>.pdf`; parse it with pdfplumber's `extract_tables`.
-3. **Deer Lodge** — `DocumentCenter/View/248` is a stable id whose filename carries the publish
-   date (`Jail-Roster-12102026-PDF`). Register the landing page, re-discover the link each run.
-4. **Wheatland** — dated `Inmate-Roster-YYYY-MMDD.pdf` linked from the sheriff page. Note the
-   document says both 'Booking Date' and 'Bonding Date' in the same file.
-5. **Routing trap** — `ZUERCHER_COUNTIES` is checked before the per-county branches, so a county
-   left in that set silently goes to a 404 fetch even when it has a working adapter.
-
-## Remaining path to 56
-
-- **Regional jails (no jail of their own):** Blaine, Judith Basin, Phillips, Stillwater, Treasure,
-  Powder River. Their arrestees appear in Chouteau/Lincoln, Fergus, Valley, Yellowstone and Rosebud
-  rosters respectively. Publish them as 'housed at X' links rather than duplicating people into a
-  county that never booked them.
-- **Agency-side blocks:** Big Horn (CitizenRIMS inmate access disabled by the agency), Broadwater (host unreachable from this network).
-- **No public roster:** Daniels, Golden Valley, Granite, Liberty, McCone, Mineral, Musselshell,
-  Petroleum, Pondera, Richland, Sheridan, Sweet Grass, Teton, Toole, Wibaux, Sanders, Powell.
-  These need records requests — the state has no statute requiring online posting.
-- **Trap to avoid:** `ponderacountyjail.org`, `granitecountyjail.org`, `carboncountysheriff.com` and
-  `phillipscosheriff.com` are lead-gen sites for other states (Carbon = Pennsylvania) or third-party
-  aggregators. Never wire them as a county source.
-
-## 2026-12-29 status addendum
-
-Re-verified all 56 registry rows against the live sites and re-enabled the counties that
-actually publish a roster. The registry (`COUNTY_DIRECTORY` in `app.py`) and
-`jail_booking_sources` were updated together — the app sync nulls/disables any county the
-directory marks as having no online roster, so one without the other gets reverted.
-
-**Re-enabled and verified live (rows written, fetchers run):**
-
-- **Lincoln** — CentralSquare portal `/api/portal/inmates/init` + `/load`; 29 in-custody records
-  (6 new). The old entry pointed at a months-old PDF.
-- **Rosebud** — sheriff page links the dated `Incarceration-List-122826.pdf`; 9 records (3 new).
-  The Zuercher portal in the old notes never existed.
-- **Wheatland** — sheriff page links `Inmate-Roster-2026-1214.pdf`; 6 records (0 new, 6 updated —
-  the PDF is a 12-14 snapshot, so treat this county as weekly until a newer file appears).
-
-**Parser fix — Park:** the page is a CSS layout behind a Cloudflare challenge, so the old
-table-only parser saw zero rows and refused to mark releases (18 current bookings stuck).
-`roster_generic.fetch_park_bookings` now (a) tries the static table, (b) only falls back to
-headless Chromium when the response is a challenge, and (c) parses the rendered text layout
-(name, charge/bond lines, `AGENCY / MM-DD-YYYY`). Live ingest is still blocked at the moment:
-the edge returns 403 to this IP, so the next hourly run is the live verification. Tests cover
-the parser and the fallback trigger (`tests/test_park_rendered_parser.py`).
-
-**Verified no online roster (notes updated, left disabled):** Blaine, Daniels, Golden Valley,
-Judith Basin, Liberty, Madison, McCone, Meagher, Musselshell, Petroleum, Powder River, Richland,
-Sheridan, Stillwater, Sweet Grass, Teton, Toole, Treasure, Wibaux. Their pages are department
-/ forms pages or the Zuercher portals do not exist.
-
-**Enabled but not fetching (notes updated):**
-
-- **Big Horn** — agency disables public CitizenRIMS inmate access.
-- **Missoula** — the roster refresh postback now gets a Cloudflare 403; only the default
-  letter-A section is server-rendered. Needs a browser/session or alternate feed.
-- **Sanders** — `sanders-mt.publiclogs.com` backend is down (`mysqli_connect: Connection
-  refused`) and its TLS cert is expired.
-- **Broadwater** — host unreachable from the ingest machine (TCP timeout to
-  34.94.199.155:443); parser ready.
-- **Carbon** — `carbonmt.gov/sheriff/` is a forms page; Zuercher has no API.
-- **Gallatin** — resolved: CentralSquare portal live since 2026-12-31 (131 records), refreshed hourly.
+_Generated 2026-12-31 from `blotter.db`._
