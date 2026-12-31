@@ -1,6 +1,6 @@
 # Public records request — Butte-Silver Bow Police Department
 
-**To:** Records Custodian, Butte-Silver Bow Police Department / City-County of Butte-Silver Bow
+**To:** Cindy Sherman, Clerk & Recorder, City-County of Butte-Silver Bow (clerkrec@bsb.mt.gov, 406-497-6335); copy to the Butte-Silver Bow Police Department records unit
 **From:** [Your name], [Organization], [email], [phone]
 **Date:** December 31, 2026
 **Subject:** Montana Public Records Law request — daily call-for-service and incident logs

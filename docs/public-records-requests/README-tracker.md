@@ -25,7 +25,7 @@ Record in the row: send date/channel, any response date, the fee estimate (and w
 
 - **Helena** — general department email; ask for the records custodian if the request is routed elsewhere.
 - **Great Falls** — the City Clerk's page sends police report requests to the City Attorney's Office; copy the City Clerk.
-- **Butte-Silver Bow** — verify the current records-custodian address or portal before sending; the draft is addressed to the city-county records custodian.
+- **Butte-Silver Bow** — addressed to Cindy Sherman, Clerk & Recorder (clerkrec@bsb.mt.gov, 406-497-6335, Courthouse Room 208, 155 W. Granite St., Butte), with a copy to the Police Department records unit; the Clerk maintains official city-county records.
 
 ## If a request is denied or ignored
 
