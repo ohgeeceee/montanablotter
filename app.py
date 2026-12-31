@@ -744,7 +744,7 @@ COUNTY_DIRECTORY = {
     'mineral': {'name': 'Mineral', 'roster_url': 'https://co.mineral.mt.us/departments/sheriff/', 'phone': '406-822-3534', 'has_online_roster': True},
     'missoula': {'name': 'Missoula', 'roster_url': 'https://webapps.missoulacounty.us/jailroster/Inmates', 'phone': '406-258-4780', 'has_online_roster': True},
     'musselshell': {'name': 'Musselshell', 'roster_url': None, 'phone': '406-323-1122', 'has_online_roster': False},
-    'park': {'name': 'Park', 'roster_url': 'https://www.parkcounty.org/Government-Departments/Sheriff-s-Office/Inmates-Housed/', 'phone': '406-222-4172', 'has_online_roster': True},
+    'park': {'name': 'Park', 'roster_url': 'https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/', 'phone': '406-222-4172', 'has_online_roster': True},
     'petroleum': {'name': 'Petroleum', 'roster_url': None, 'phone': '406-429-6551', 'has_online_roster': False},
     'phillips': {'name': 'Phillips', 'roster_url': None, 'phone': '406-654-2020', 'has_online_roster': False, 'roster_note': 'No online roster; the jail is a 72-hour holding facility. phillipscosheriff.com is Phillips County, Kansas (Phillipsburg), not Phillips County, Montana (Malta).'},
     'pondera': {'name': 'Pondera', 'roster_url': 'https://ponderacountyjail.org/inmate-search/', 'phone': '406-271-4100', 'has_online_roster': True},
