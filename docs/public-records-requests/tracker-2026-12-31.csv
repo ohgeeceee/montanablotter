@@ -1,0 +1,4 @@
+agency,recipient_channel,request_date,date_range,follow_up_due,second_follow_up_due,status,response_received,fee_estimate,next_action,notes
+Helena Police Department,helenapolicedepartment@helenamt.gov,2027-01-04,"2025-01-01 to 2026-12-31",2027-01-19,2027-02-02,Not sent,,,"Send request; log send date","Drafted; general department email"
+Great Falls Police Department / City Attorney's Office,City Attorney's Office (police report requests); cc City Clerk's Office,2027-01-04,"2025-01-01 to 2026-12-31",2027-01-19,2027-02-02,Not sent,,,"Send request; log send date","Drafted; route through City Attorney per City Clerk page"
+Butte-Silver Bow Police Department / City-County,Records custodian or city-county public-records portal,2027-01-04,"2025-01-01 to 2026-12-31",2027-01-19,2027-02-02,Not sent,,,"Send request; log send date","Drafted; verify current records-custodian address/portal"
