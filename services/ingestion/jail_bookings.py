@@ -160,7 +160,6 @@ ZUERCHER_COUNTIES = frozenset({
     # /api/portal path 404s. They publish dated PDFs and use dedicated adapters,
     # so leaving them in this set silently routes them to the 404 fetch.
     "stillwater", "meagher", "roosevelt",
-    "gallatin",
 })
 TRACKED_SOURCES = {
     "yellowstone": {
@@ -182,7 +181,7 @@ TRACKED_SOURCES = {
     "gallatin": {
         "county_name": "Gallatin",
         "facility_name": "Gallatin County Detention Center",
-        "roster_url": "https://gallatin-so-mt.zuercherportal.com/#/inmates",
+        "roster_url": "https://portal-mt-gallatin-so.centralsquarecloudgov.com/inmates",
         "phone": "406-582-2100",
         "coverage_tier": "major",
         "is_featured": 1,
@@ -654,6 +653,12 @@ TRACKED_SOURCES = {
 # Below this overlap between a snapshot and the current roster, treat the
 # fetch as possibly partial and skip release inference instead of mass-releasing.
 MIN_SNAPSHOT_OVERLAP = 0.5
+
+# Some counties publish more than one roster document and a short list can omit
+# people who appear only in the fuller one. Require near-complete coverage
+# before inferring releases for those counties instead of releasing on a
+# partial snapshot.
+RELEASE_OVERLAP_OVERRIDES = {"silver-bow": 0.95}
 
 
 @dataclass
@@ -1702,13 +1707,59 @@ def _sync_records(
 
     existing_rows = conn.execute(
         '''
-        SELECT id, source_record_id, person_name, booking_at, charges_summary, is_current, hash_id, raw_json
+        SELECT id, source_record_id, person_name, booking_at, charges_summary, booking_number,
+               is_current, hash_id, raw_json
         FROM jail_bookings
         WHERE source_id = ?
         ''',
         (source["id"],),
     ).fetchall()
-    existing_by_key = {row["source_record_id"]: row for row in existing_rows if row["source_record_id"]}
+    def _booking_key(row_or_record) -> str:
+        """Stable key for a booking row or parsed record.
+
+        Silver Bow publishes more than one roster document and its charge list
+        changes between them, so a name/date-derived key orphans existing rows.
+        Key that county on the booking number instead.
+        """
+        if source["county_slug"] == "silver-bow":
+            number = (
+                row_or_record["booking_number"]
+                if isinstance(row_or_record, sqlite3.Row)
+                else row_or_record.booking_number
+            )
+            if number:
+                return f"silver_bow:SB:{number}"
+        value = (
+            row_or_record["source_record_id"]
+            if isinstance(row_or_record, sqlite3.Row)
+            else row_or_record.source_record_id
+        )
+        return value or ""
+
+    by_key: dict[str, sqlite3.Row] = {}
+    for row in existing_rows:
+        key = _booking_key(row)
+        if not key:
+            continue
+        current = by_key.get(key)
+        # Prefer the live row when a booking has duplicate snapshot rows.
+        if current is None or (
+            int(row["is_current"] or 0) == 1 and int(current["is_current"] or 0) != 1
+        ):
+            by_key[key] = row
+    # Silver Bow's merged roster is the full current custody list, so a booking
+    # number appearing there should be live even if an earlier snapshot
+    # incorrectly released it. For other counties never resurrect a released
+    # booking; skip it instead of duplicating or flipping its status.
+    allow_resurrect = source["county_slug"] == "silver-bow"
+    existing_by_key = {
+        key: row
+        for key, row in by_key.items()
+        if allow_resurrect or int(row["is_current"] or 0) == 1
+    }
+    released_only_keys = (
+        set(by_key) - set(existing_by_key) if not allow_resurrect else set()
+    )
     current_existing_count = sum(1 for row in existing_rows if int(row["is_current"] or 0) == 1)
     if not payload and current_existing_count:
         raise RuntimeError(
@@ -1728,8 +1779,17 @@ def _sync_records(
                 source["county_name"],
             )
         record = replace(record, booking_at=sane_booking_at)
-        seen_ids.add(record.source_record_id)
-        current = existing_by_key.get(record.source_record_id)
+        key = _booking_key(record)
+        if key in released_only_keys:
+            stats.skipped_release_count += 1
+            logger.warning(
+                "Skipping %s booking %s: already marked released",
+                source["county_name"],
+                record.booking_number,
+            )
+            continue
+        seen_ids.add(key)
+        current = existing_by_key.get(key)
         hash_id, raw_json = _build_booking_payload(source, record)
         if current is None:
             stats.new_count += 1
@@ -1815,6 +1875,7 @@ def _sync_records(
             SET person_name = ?,
                 age = ?,
                 booking_number = ?,
+                source_record_id = ?,
                 booking_at = ?,
                 charges_summary = ?,
                 source_url = ?,
@@ -1832,6 +1893,7 @@ def _sync_records(
                 record.person_name,
                 record.age,
                 record.booking_number,
+                record.source_record_id,
                 record.booking_at,
                 record.charges_summary,
                 record.source_url or source["roster_url"],
@@ -1863,18 +1925,24 @@ def _sync_records(
     missing_rows = [
         row
         for row in existing_rows
-        if row["source_record_id"] not in seen_ids
+        if _booking_key(row) not in seen_ids
         and int(row["is_current"] or 0) == 1
     ]
-    if current_existing_count and len(payload) < int(
-        current_existing_count * MIN_SNAPSHOT_OVERLAP
+    min_overlap = RELEASE_OVERLAP_OVERRIDES.get(source["county_slug"], MIN_SNAPSHOT_OVERLAP)
+    matched_current = sum(
+        1
+        for row in existing_rows
+        if int(row["is_current"] or 0) == 1 and _booking_key(row) in seen_ids
+    )
+    if current_existing_count and matched_current < int(
+        current_existing_count * min_overlap
     ):
         stats.skipped_release_count = len(missing_rows)
         logger.warning(
-            "Skipping release inference for %s: snapshot has %d of %d current "
+            "Skipping release inference for %s: matched %d of %d current "
             "bookings (possible partial fetch)",
             source["county_slug"],
-            len(payload),
+            matched_current,
             current_existing_count,
         )
     else:
@@ -1935,6 +2003,15 @@ def _fetch_records_for_source(source: sqlite3.Row, roster_url: str) -> list[Jail
         return fetch_broadwater_bookings(roster_url)
     if county_slug == "flathead":
         return fetch_flathead_bookings(roster_url)
+    if county_slug == "gallatin":
+        # CentralSquare portal is the live jail system (charges + arrest date).
+        # The old Zuercher host is in maintenance mode; routed here before the
+        # Zuercher fallback so the new endpoint wins.
+        from services.ingestion.fetchers.central_square_inmate import (
+            fetch_centralsquare_bookings,
+        )
+
+        return fetch_centralsquare_bookings(roster_url)
     if county_slug in ZUERCHER_COUNTIES:
         node_records = fetch_zuercher_bookings_via_node(roster_url, county_name=source["county_name"])
         if node_records is not None:
@@ -1961,20 +2038,32 @@ def _fetch_records_for_source(source: sqlite3.Row, roster_url: str) -> list[Jail
         return fetch_deer_lodge_bookings(roster_url)
     if county_slug == "lincoln":
         # CentralSquare portal is the live jail system (age + charges + arrest
-        # date). The sheriff's uploaded PDF is a months-old snapshot, so keep it
-        # only as a fallback for when the portal is unavailable.
+        # date). The sheriff's uploaded PDF is a months-old snapshot, so it is
+        # no longer used as a fallback: if the portal has nothing for today or
+        # yesterday, skip the county rather than publish a stale roster.
         from services.ingestion.fetchers.central_square_inmate import (
             fetch_centralsquare_bookings,
         )
 
         if "centralsquarecloud.com" in (roster_url or "") or "zuercherportal.com" in (roster_url or ""):
-            try:
-                records = fetch_centralsquare_bookings(roster_url)
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Lincoln CentralSquare fetch failed (%s); falling back to PDF", exc)
-                records = []
-            if records:
-                return records
+            today = datetime.now(timezone.utc).date()
+            tried: list[str] = []
+            for offset in (0, 1):
+                day = (today - timedelta(days=offset)).isoformat()
+                tried.append(day)
+                try:
+                    records = fetch_centralsquare_bookings(roster_url, day)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Lincoln CentralSquare fetch for %s failed (%s)", day, exc)
+                    records = []
+                if records:
+                    return records
+            logger.warning(
+                "Lincoln CentralSquare portal returned no inmates for %s; "
+                "skipping the stale county PDF fallback",
+                ", ".join(tried),
+            )
+            return []
         return fetch_lincoln_bookings(roster_url)
     if county_slug == "silver_bow":
         return fetch_silver_bow_bookings(roster_url)
@@ -2030,9 +2119,18 @@ def _run_source(
     county_slug = source["county_slug"]
     roster_url = (source["roster_url"] or "").strip()
     wrong_state = _wrong_state_reason(source)
+
+    def mark_source_checked(**kwargs) -> None:
+        # Dry runs are validation-only: record the dry_run row but never
+        # advance last_success_at/last_checked_at, or a green dry-run would
+        # mask a real outage in the freshness signal.
+        if dry_run:
+            return
+        _mark_source_checked(conn, source["id"], **kwargs)
+
     if wrong_state:
         _record_run(conn, source_id=source["id"], run_type="scheduled", status="skipped", notes=wrong_state)
-        _mark_source_checked(conn, source["id"], success=False, notes=wrong_state, latest_error=wrong_state)
+        mark_source_checked(success=False, notes=wrong_state, latest_error=wrong_state)
         return SyncStats(), "skipped"
     if county_slug == "hill":
         note = "Hill County is ingested from the Havre email DOCX pipeline, not the scheduled roster fetcher."
@@ -2041,12 +2139,12 @@ def _run_source(
     if county_slug in SKIPPED_SOURCES:
         note = SKIPPED_SOURCES[county_slug]
         _record_run(conn, source_id=source["id"], run_type="scheduled", status="skipped", notes=note)
-        _mark_source_checked(conn, source["id"], success=False, notes=note, latest_error=note)
+        mark_source_checked(success=False, notes=note, latest_error=note)
         return SyncStats(), "skipped"
     if county_slug not in SUPPORTED_ADAPTERS:
         note = "No automated county adapter has been added yet."
         _record_run(conn, source_id=source["id"], run_type="scheduled", status="skipped", notes=note)
-        _mark_source_checked(conn, source["id"], success=False, notes=note, latest_error=note)
+        mark_source_checked(success=False, notes=note, latest_error=note)
         return SyncStats(), "skipped"
 
     try:
@@ -2056,12 +2154,12 @@ def _run_source(
     except SourceTemporarilyUnavailable as exc:
         note = str(exc)
         _record_run(conn, source_id=source["id"], run_type="scheduled", status="skipped", notes=note)
-        _mark_source_checked(conn, source["id"], success=False, notes=note, latest_error=note)
+        mark_source_checked(success=False, notes=note, latest_error=note)
         return SyncStats(), "skipped"
     except Exception as exc:
         note = str(exc)
         _record_run(conn, source_id=source["id"], run_type="scheduled", status="failed", notes=note)
-        _mark_source_checked(conn, source["id"], success=False, notes=note, latest_error=note)
+        mark_source_checked(success=False, notes=note, latest_error=note)
         try:
             from services.ingestion.fetchers._retry import alert_failed_fetch
             alert_failed_fetch(source["id"], source["county_name"], note)
@@ -2099,13 +2197,19 @@ def _run_source(
         missing_count=stats.missing_count,
         notes=note,
     )
-    _mark_source_checked(conn, source["id"], success=True, notes=note)
+    mark_source_checked(success=True, notes=note)
     return stats, "success"
 
 
 def _classify_scraper_failure(exc: Exception) -> tuple[str, str]:
     message = str(exc).strip() or exc.__class__.__name__
     lowered = message.lower()
+    # Fetchers raise SourceTemporarilyUnavailable from the package copy of
+    # jail_bookings while the CLI runs that file as __main__, so the two class
+    # objects differ and isinstance() is unreliable. Match by class name so a
+    # temporary outage is reported as a skip, not a hard failure.
+    if type(exc).__name__ == "SourceTemporarilyUnavailable":
+        return "temporary_unavailable", message
     if isinstance(exc, requests.exceptions.Timeout) or "timed out" in lowered or "timeout" in lowered:
         return "network_timeout", message
     if isinstance(exc, requests.exceptions.RequestException):
@@ -2182,7 +2286,12 @@ def _publish_payload_to_disk(payload: dict[str, object]) -> None:
     os.replace(tmp_path, PUBLISHER_PAYLOAD_PATH)
 
 
-def ingest_jail_bookings(*, county_slug: str = "", dry_run: bool = False) -> dict[str, SyncStats]:
+def ingest_jail_bookings(
+    *,
+    county_slug: str = "",
+    dry_run: bool = False,
+    summary_out: dict | None = None,
+) -> dict[str, SyncStats]:
     attempt = 1
     max_attempts = max(1, DB_LOCK_RETRY_ATTEMPTS)
 
@@ -2234,6 +2343,12 @@ def ingest_jail_bookings(*, county_slug: str = "", dry_run: bool = False) -> dic
             except SourceTemporarilyUnavailable as exc:
                 prefetched[county_slug] = (None, ("temporary_unavailable", str(exc)))
             except Exception as exc:
+                if type(exc).__name__ == "SourceTemporarilyUnavailable":
+                    # The fetcher raises the package copy of this class while
+                    # the CLI runs as __main__; classify by name so the skip
+                    # is reported without a misleading traceback.
+                    prefetched[county_slug] = (None, ("temporary_unavailable", str(exc)))
+                    continue
                 failure_type, exact_error = _classify_scraper_failure(exc)
                 logger.exception("Jail booking prefetch failed for %s", county_slug)
                 prefetched[county_slug] = (None, (failure_type, exact_error))
@@ -2249,6 +2364,7 @@ def ingest_jail_bookings(*, county_slug: str = "", dry_run: bool = False) -> dic
                 results: dict[str, SyncStats] = {}
                 successful_source_ids: list[int] = []
                 failed_counties: dict[str, str] = {}
+                summary: dict[str, object] = {"ok": [], "failed": {}, "skipped": {}}
                 for source in sources:
                     county_slug = source["county_slug"]
                     logger.info("Processing jail roster source: %s", source["county_name"])
@@ -2256,6 +2372,13 @@ def ingest_jail_bookings(*, county_slug: str = "", dry_run: bool = False) -> dic
                     if error:
                         failure_type, exact_error = error
                         failed_counties[county_slug] = f"{failure_type}: {exact_error}"
+                        if summary_out is not None:
+                            bucket = (
+                                "skipped"
+                                if failure_type == "temporary_unavailable"
+                                else "failed"
+                            )
+                            summary[bucket][county_slug] = f"{failure_type}: {exact_error}"
                         results[county_slug] = SyncStats()
                         _record_run(
                             conn,
@@ -2264,26 +2387,45 @@ def ingest_jail_bookings(*, county_slug: str = "", dry_run: bool = False) -> dic
                             status="failed" if failure_type != "temporary_unavailable" else "skipped",
                             notes=f"{failure_type}: {exact_error}",
                         )
-                        _mark_source_checked(
-                            conn,
-                            source["id"],
-                            success=False,
-                            notes=f"{failure_type}: {exact_error}",
-                            latest_error=exact_error,
-                        )
+                        if not dry_run:
+                            _mark_source_checked(
+                                conn,
+                                source["id"],
+                                success=False,
+                                notes=f"{failure_type}: {exact_error}",
+                                latest_error=exact_error,
+                            )
                         conn.commit()
                         continue
 
                     try:
                         stats, run_status = _run_source(conn, source, dry_run=dry_run, records=records)
                         results[county_slug] = stats
+                        run_row = conn.execute(
+                            "SELECT status, notes FROM jail_booking_runs "
+                            "WHERE id = (SELECT MAX(id) FROM jail_booking_runs WHERE source_id = ?)",
+                            (source["id"],),
+                        ).fetchone()
+                        if run_row is not None:
+                            run_status = run_row["status"]
+                            run_note = run_row["notes"]
+                        else:
+                            run_note = ""
                         if run_status == "success":
                             successful_source_ids.append(int(source["id"]))
+                            if summary_out is not None:
+                                summary["ok"].append(county_slug)
+                        elif run_status == "failed" and summary_out is not None:
+                            summary["failed"][county_slug] = run_note
+                        elif run_status == "skipped" and summary_out is not None:
+                            summary["skipped"][county_slug] = run_note
                         conn.commit()
                     except Exception as exc:
                         failure_type, exact_error = _classify_scraper_failure(exc)
                         logger.exception("Jail booking ingest failed for %s", county_slug)
                         failed_counties[county_slug] = f"{failure_type}: {exact_error}"
+                        if summary_out is not None:
+                            summary["failed"][county_slug] = f"{failure_type}: {exact_error}"
                         results[county_slug] = SyncStats()
                         _record_run(
                             conn,
@@ -2292,13 +2434,14 @@ def ingest_jail_bookings(*, county_slug: str = "", dry_run: bool = False) -> dic
                             status="failed",
                             notes=f"{failure_type}: {exact_error}",
                         )
-                        _mark_source_checked(
-                            conn,
-                            source["id"],
-                            success=False,
-                            notes=f"{failure_type}: {exact_error}",
-                            latest_error=exact_error,
-                        )
+                        if not dry_run:
+                            _mark_source_checked(
+                                conn,
+                                source["id"],
+                                success=False,
+                                notes=f"{failure_type}: {exact_error}",
+                                latest_error=exact_error,
+                            )
                         conn.commit()
                         continue
 
@@ -2311,6 +2454,19 @@ def ingest_jail_bookings(*, county_slug: str = "", dry_run: bool = False) -> dic
                     _publish_payload_to_disk(payload)
                 except Exception as exc:
                     logger.warning("Failed to write publisher payload: %s", exc)
+                if summary_out is not None:
+                    summary_out.clear()
+                    summary_out.update(
+                        {
+                            "total": len(sources),
+                            "ok": list(summary["ok"]),
+                            "failed": dict(summary["failed"]),
+                            "skipped": dict(summary["skipped"]),
+                            "ok_count": len(summary["ok"]),
+                            "failed_count": len(summary["failed"]),
+                            "skipped_count": len(summary["skipped"]),
+                        }
+                    )
                 return results
         except sqlite3.OperationalError as exc:
             if not _is_lock_error(exc) or attempt >= max_attempts:
@@ -2334,7 +2490,12 @@ def main() -> None:
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    results = ingest_jail_bookings(county_slug=(args.county or "").strip().lower(), dry_run=args.dry_run)
+    summary: dict = {}
+    results = ingest_jail_bookings(
+        county_slug=(args.county or "").strip().lower(),
+        dry_run=args.dry_run,
+        summary_out=summary,
+    )
 
     for county_slug, stats in results.items():
         print(
@@ -2342,6 +2503,20 @@ def main() -> None:
             f"updated={stats.updated_count} missing={stats.missing_count} "
             f"skipped_releases={stats.skipped_release_count}"
         )
+
+    if summary:
+        print(
+            f"jail_summary total={summary['total']} ok={summary['ok_count']} "
+            f"failed={summary['failed_count']} skipped={summary['skipped_count']}"
+        )
+        for county_slug in sorted(summary.get("failed", {})):
+            print(f"  FAILED {county_slug}: {summary['failed'][county_slug][:300]}")
+        for county_slug in sorted(summary.get("skipped", {})):
+            print(f"  SKIPPED {county_slug}: {summary['skipped'][county_slug][:300]}")
+        if summary.get("failed_count"):
+            # A partially failed run must not exit 0: the job runner treats a
+            # zero exit as healthy, which is how county errors were masked.
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":
