@@ -572,6 +572,42 @@ def _record_skipped_run(job_name: str, command: list[str], log_path: str | None,
         sys.stderr.write(f"job_runner warning: failed to record skipped run: {exc}\n")
 
 
+def _alert_lock_wait(job_name: str, lock_name: str, waited: float, exc: BaseException) -> None:
+    """Alert when a job is queued behind the shared DB-writer lock.
+
+    The lock is held for the whole child process, so a hung sweep can block
+    every other job using it. Alerting at a threshold makes that visible
+    instead of silently waiting for --wait-for-lock to expire.
+    """
+    message = (
+        f"job_runner: '{job_name}' has waited {waited:.0f}s on shared lock "
+        f"'{lock_name}' ({exc}); jobs using this lock are blocked until it "
+        f"releases. Check for a hung job holding it."
+    )
+    sys.stderr.write(message + "\n")
+    recipients: list[str] = []
+    try:
+        conn = connect_db()
+        try:
+            _ensure_schema(conn)
+            conn.execute(
+                "INSERT INTO job_alert_events (job_name, event, detected_at, note) "
+                "VALUES (?, 'lock_wait', ?, ?)",
+                (job_name, _iso_now(), message[:2000]),
+            )
+            conn.commit()
+            recipients = collect_alert_recipients(conn)
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
+        sys.stderr.write(f"job_runner lock-wait alert: could not record event: {exc}\n")
+    if recipients:
+        try:
+            send_plaintext_email(recipients, f"[Montana Blotter] Lock wait: {job_name}", message)
+        except Exception as exc:  # noqa: BLE001
+            sys.stderr.write(f"job_runner lock-wait alert email failed: {exc}\n")
+
+
 def _acquire_lock(job_name: str, max_instances: int) -> 'list[object]':
     """Acquire up to max_instances flock-based slots.  Returns held file objects (keep alive).
 
@@ -608,6 +644,10 @@ def main() -> int:
                              'job (e.g. email_worker) holds the same shared lock for several '
                              'minutes; short-lived ingest jobs queue and run instead of '
                              'dropping their window.')
+    parser.add_argument('--lock-wait-alert-after', type=int,
+                        default=int(os.getenv('MB_LOCK_WAIT_ALERT_AFTER', '300')),
+                        help='Alert when waiting for the shared lock longer than this '
+                             'many seconds (0 = disabled). Default 300.')
     parser.add_argument('command', nargs=argparse.REMAINDER, help='Command to execute after --')
     args = parser.parse_args()
 
@@ -624,11 +664,17 @@ def main() -> int:
     if args.max_instances > 0:
         waited = 0
         poll_interval = 5
+        lock_wait_alerted = False
         while True:
             try:
                 lock_handles = _acquire_lock(lock_name, args.max_instances)
                 break
             except BlockingIOError as exc:
+                if (args.lock_wait_alert_after > 0
+                        and waited >= args.lock_wait_alert_after
+                        and not lock_wait_alerted):
+                    lock_wait_alerted = True
+                    _alert_lock_wait(args.name, lock_name, waited, exc)
                 if args.wait_for_lock <= 0 or waited >= args.wait_for_lock:
                     reason = f"job_runner: skipping '{args.name}' — {exc}"
                     sys.stderr.write(reason + '\n')

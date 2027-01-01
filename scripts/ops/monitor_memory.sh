@@ -49,11 +49,17 @@ avail_mb=$(mb "$mem_avail")
 swap_used_mb=$(mb $(( swap_total - swap_free )))
 tmp_used=$(df -Pk /tmp 2>/dev/null | awk 'NR==2 {print $3}')
 tmp_total=$(df -Pk /tmp 2>/dev/null | awk 'NR==2 {print $2}')
+TMP_WARN_PCT=${TMP_WARN_PCT:-80}
+TMP_CRIT_PCT=${TMP_CRIT_PCT:-90}
+tmp_pct=$(df -Pk /tmp 2>/dev/null | awk 'NR==2 {gsub("%", "", $5); print $5+0}')
+[ -n "${tmp_pct:-}" ] || tmp_pct=0
+tmp_used_mb=$(( ${tmp_used:-0} / 1024 ))
+tmp_total_mb=$(( ${tmp_total:-0} / 1024 ))
 
 level=0
 reasons=()
 alert() {
-  local key=$1 lvl=$2 msg=$3 last
+  local key=$1 lvl=$2 msg=$3 email=${4:-0} last body notify_bin
   last=$(tac "$STATE" 2>/dev/null | awk -v k="$key" '$1 == k {print $2; exit}')
   if [ -n "${last:-}" ] && [ $((now_epoch - last)) -lt "$ALERT_COOLDOWN_S" ]; then
     return 0
@@ -65,6 +71,13 @@ alert() {
   if [ -n "$WEBHOOK" ] && command -v curl >/dev/null 2>&1; then
     curl -fsS -m 5 -H 'Content-Type: application/json' \
       -d "$(printf '{"text":"%s: %s"}' "$lvl" "$msg")" "$WEBHOOK" >/dev/null 2>&1 || true
+  fi
+  notify_bin=${NOTIFY_BIN:-/opt/montanablotter/scripts/ops/notify_admin.sh}
+  if [ "$email" = "1" ] && [ -x "$notify_bin" ]; then
+    body=$(printf '%s\n\nHost: %s\nTime: %s\nCheck: monitor_memory.sh (every 5 min)' \
+      "$msg" "$(hostname)" "$now")
+    printf '%s\n' "$body" | NOTIFY_LOG="${NOTIFY_LOG:-/opt/montanablotter/logs/ops_alerts.log}" \
+      "$notify_bin" "[$lvl] $msg" - >/dev/null 2>&1 || true
   fi
   printf '%s %s\n' "$key" "$now_epoch" >>"$STATE" 2>/dev/null || true
   # keep state bounded
@@ -149,6 +162,31 @@ else
   reasons+=("INFO nginx access log not readable: $ACCESS_LOG")
 fi
 
+# --- gunicorn worker timeouts / post-timeout SIGKILLs -----------------------
+# Gunicorn logs "Worker (pid:..) was sent SIGKILL! Perhaps out of memory?"
+# when it kills a worker that missed its heartbeat/timeout. That string is not
+# evidence of a cgroup OOM (see memory.events); count the real signal instead.
+gj_kills=0
+if command -v journalctl >/dev/null 2>&1; then
+  gj_kills=$(journalctl -u mtblotter --since "-1 hour" --no-pager 2>/dev/null \
+    | grep -cE "WORKER TIMEOUT|was sent SIGKILL! Perhaps out of memory\?")
+  gj_kills=${gj_kills:-0}
+fi
+if [ "${gj_kills:-0}" -gt 0 ]; then
+  level=2; reasons+=("CRITICAL gunicorn worker timeout/kill=${gj_kills} in last 60m")
+  alert gunicorn_worker_kill CRITICAL "gunicorn worker timeout/SIGKILL count=${gj_kills} in last 60m (journalctl -u mtblotter)"
+fi
+
+# --- /tmp usage (tmpfs; root-only snap Chromium profiles can fill it) ---
+if [ "$tmp_pct" -ge "$TMP_CRIT_PCT" ]; then
+  level=2; reasons+=("CRITICAL /tmp ${tmp_pct}% >= ${TMP_CRIT_PCT}%")
+  alert tmp_usage CRITICAL "/tmp is ${tmp_pct}% full (${tmp_used_mb}MiB/${tmp_total_mb}MiB). Run /opt/montanablotter/scripts/ops/tmp_cleanup_root.sh (root cron) to reclaim abandoned Chromium profiles." 1
+elif [ "$tmp_pct" -ge "$TMP_WARN_PCT" ]; then
+  [ "$level" -lt 1 ] && level=1
+  reasons+=("WARN /tmp ${tmp_pct}% >= ${TMP_WARN_PCT}%")
+  alert tmp_usage WARNING "/tmp is ${tmp_pct}% full (${tmp_used_mb}MiB/${tmp_total_mb}MiB); consider tmp_cleanup_root.sh." 1
+fi
+
 # --- stale hermes processes (informational) ---
 stale_hermes=$(ps -eo etimes,rss,comm --no-headers 2>/dev/null |
   awk -v h="$STALE_HERMES_HOURS" '$3 == "hermes" && $1 > h * 3600 && $2 > 150000 {n++; s += $2} END {printf "%d %d\n", n + 0, s + 0}')
@@ -157,7 +195,7 @@ if [ "${stale_n:-0}" -gt 0 ]; then
   reasons+=("INFO stale_hermes=${stale_n} rss=$((${stale_kb:-0} / 1024))MiB (>${STALE_HERMES_HOURS}h, >150MiB)")
 fi
 
-summary="$now level=$level avail=${avail_mb}MiB swap_used=${swap_used_mb}MiB tmp_used=${tmp_used:-?}/$(( ${tmp_total:-0} / 1024))MiB oom_kill=${oom_now} nginx504=${c504:-0} nginx502=${c502:-0} stale_hermes=${stale_n:-0}"
+summary="$now level=$level avail=${avail_mb}MiB swap_used=${swap_used_mb}MiB tmp_used=${tmp_used_mb:-?}/${tmp_total_mb:-?}MiB tmp_pct=${tmp_pct}% oom_kill=${oom_now} gunicorn_kills=${gj_kills:-0} nginx504=${c504:-0} nginx502=${c502:-0} stale_hermes=${stale_n:-0}"
 printf '%s %s\n' "$now" "$summary" >>"$LOG" 2>/dev/null || true
 if [ "${#reasons[@]}" -gt 0 ]; then
   printf '%s %s\n' "$now" "${reasons[*]}" >>"$LOG" 2>/dev/null || true

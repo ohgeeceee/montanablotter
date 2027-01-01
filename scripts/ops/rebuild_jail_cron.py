@@ -40,7 +40,7 @@ NEW_BLOCK = """\
 # exit codes hide per-county failures, last_success_at does not.
 
 # Hourly sweep -- every enabled jail roster in Montana.
-7 * * * * MB_ROSTER_RETRY=1 /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name jail_booking_ingest_hourly --shared-lock blotter_db_writer --wait-for-lock 1200 --timeout 2700 --log /opt/montanablotter/logs/jail_booking_ingest.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 /opt/montanablotter/services/ingestion/jail_bookings.py
+7 * * * * MB_ROSTER_RETRY=1 /usr/bin/nice -n 19 /opt/montanablotter/venv/bin/python3 /opt/montanablotter/job_runner.py --name jail_booking_ingest_hourly --shared-lock blotter_db_writer --wait-for-lock 1200 --timeout 900 --lock-wait-alert-after 300 --log /opt/montanablotter/logs/jail_booking_ingest.log --workdir /opt/montanablotter -- /opt/montanablotter/venv/bin/python3 /opt/montanablotter/services/ingestion/jail_bookings.py
 
 # Daily statewide backstop sweep -- same full pass; guarantees every enabled
 # source is attempted at least daily even if an hourly run is lost.
