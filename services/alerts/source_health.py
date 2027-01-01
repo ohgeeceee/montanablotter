@@ -7,6 +7,10 @@ refreshing the data-only telemetry first) and maintains ``source_health_alerts``
 
 * a new alert opens when a source becomes stale, incomplete, failing, or never
   ran;
+* never-run sources in slow registries (civil filings, code violations, license
+  boards) are collapsed into one coverage-gap alert per family once 5+ are
+  affected, so a backlog of unpopulated adapters doesn't email the same list
+  every 24h; the per-source rows resolve as superseded and stay in history;
 * an open alert is reminded every ``source_health_alert_repeat_hours``
   (default 24h);
 * it resolves automatically when the source recovers.
@@ -54,6 +58,17 @@ FAMILY_ORDER = {
     "civil_filings": 4,
     "license_sanctions": 5,
 }
+
+# Slow registries are often "added but not yet populated" (new adapters, manual
+# portals). One alert per never-run source would email the same list every 24h
+# forever, so collapse them into a single coverage gap per family once the count
+# crosses the threshold. Per-source rows stay in the snapshot table and in
+# resolved alert history.
+COMPRESSED_NEVER_RUN_FAMILIES = frozenset(
+    {"civil_filings", "code_violations", "license_sanctions"}
+)
+NEVER_RUN_GAP_MIN_SOURCES = 5
+NEVER_RUN_GAP_NAME_LIMIT = 12
 
 
 def _connect() -> sqlite3.Connection:
@@ -160,6 +175,48 @@ def _active_alerts(items: list[SourceHealth]) -> dict[tuple[str, str], dict[str,
     return active
 
 
+def _coverage_gap_alerts(
+    active: dict[tuple[str, str], dict[str, Any]],
+) -> dict[tuple[str, str], dict[str, Any]]:
+    """Build one coverage-gap alert per family with many never-run sources."""
+    by_family: dict[str, list[dict[str, Any]]] = {}
+    for alert in active.values():
+        if alert["alert_kind"] != "never_run":
+            continue
+        if alert["family"] not in COMPRESSED_NEVER_RUN_FAMILIES:
+            continue
+        by_family.setdefault(alert["family"], []).append(alert)
+
+    gaps: dict[tuple[str, str], dict[str, Any]] = {}
+    for family, entries in by_family.items():
+        if len(entries) < NEVER_RUN_GAP_MIN_SOURCES:
+            continue
+        entries = sorted(entries, key=lambda a: (a["county"] or a["name"]).lower())
+        shown = ", ".join((a["county"] or a["name"]) for a in entries[:NEVER_RUN_GAP_NAME_LIMIT])
+        if len(entries) > NEVER_RUN_GAP_NAME_LIMIT:
+            shown += f" … +{len(entries) - NEVER_RUN_GAP_NAME_LIMIT} more"
+        gaps[(f"{family}:coverage-gap", "coverage_gap")] = {
+            "source_key": f"{family}:coverage-gap",
+            "family": family,
+            "county": "",
+            "name": f"{len(entries)} {family.replace('_', ' ')} sources have never produced a row",
+            "url": "",
+            "alert_kind": "coverage_gap",
+            "status": "never_run",
+            "summary": f"{len(entries)} sources have never produced a row (coverage gap): {shown}",
+            "last_new_record_at": None,
+            "last_fetch_at": None,
+            "http_status": None,
+            "http_note": None,
+            "rows_total": sum(int(a.get("rows_total") or 0) for a in entries),
+            "rows_recent": 0,
+            "metrics": {},
+            "issues": [],
+            "last_error": None,
+        }
+    return gaps
+
+
 def _open_rows(conn: sqlite3.Connection) -> dict[tuple[str, str], sqlite3.Row]:
     rows = conn.execute(
         "SELECT * FROM source_health_alerts WHERE state = 'open' ORDER BY id DESC"
@@ -239,6 +296,17 @@ def run(*, refresh: bool = True, dry_run: bool = False, force_reminder: bool = F
         items = [_item_from_row(row) for row in latest_snapshots(conn)]
 
     active = _active_alerts(items)
+    gaps = _coverage_gap_alerts(active)
+    suppressed_summary = {
+        key: gaps[(f"{alert['family']}:coverage-gap", "coverage_gap")]["summary"]
+        for key, alert in active.items()
+        if alert["alert_kind"] == "never_run"
+        and alert["family"] in {gap["family"] for gap in gaps.values()}
+    }
+    if suppressed_summary:
+        # Drop the per-source rows; they resolve below and the gap alert replaces them.
+        active = {key: alert for key, alert in active.items() if key not in suppressed_summary}
+        active.update(gaps)
     open_rows = _open_rows(conn)
     repeat_hours = max(
         1,
@@ -291,8 +359,24 @@ def run(*, refresh: bool = True, dry_run: bool = False, force_reminder: bool = F
         if force_reminder or last_sent is None or (now - last_sent) >= repeat_after:
             reminder_alerts.append(alert)
 
+    consolidated = 0
     for key, row in open_rows.items():
         if key in active:
+            continue
+        if key in suppressed_summary:
+            # Replaced by a coverage-gap alert; keep the row as resolved history
+            # but don't email a 56-line resolution notice.
+            consolidated += 1
+            if not dry_run:
+                conn.execute(
+                    """
+                    UPDATE source_health_alerts
+                    SET state = 'resolved', resolved_at = datetime('now'), updated_at = datetime('now'),
+                        summary = ?
+                    WHERE id = ?
+                    """,
+                    (f"Superseded by coverage gap: {suppressed_summary[key]}", row["id"]),
+                )
             continue
         resolved_alerts.append(row)
         if not dry_run:
@@ -315,6 +399,11 @@ def run(*, refresh: bool = True, dry_run: bool = False, force_reminder: bool = F
             body_parts.append(_format_active(new_alerts, "New source-health alerts:"))
         if reminder_alerts:
             body_parts.append(_format_active(reminder_alerts, "Ongoing source-health alerts still active:"))
+        if consolidated:
+            body_parts.append(
+                f"Consolidated {consolidated} per-source never-run alert(s) into coverage-gap alerts; "
+                "per-source history is kept as resolved alerts."
+            )
         subject = (
             f"[Montana Blotter] Source health: {len(new_alerts) + len(reminder_alerts)} alert(s)"
         )
@@ -346,6 +435,7 @@ def run(*, refresh: bool = True, dry_run: bool = False, force_reminder: bool = F
     print(
         f"recipients={len(recipients)} new={len(new_alerts)} "
         f"reminders={len(reminder_alerts)} resolved={len(resolved_alerts)} "
+        f"consolidated={consolidated} "
         f"sent_active={int(sent_active)} sent_resolved={int(sent_resolved)}"
     )
     return 0

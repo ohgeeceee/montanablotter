@@ -40,6 +40,15 @@ and are treated as external blocks (status `blocked`), not parser failures.
 Known external jail errors (agency-disabled CitizenRIMS, Zuercher endpoint
 missing, maintenance mode, DNS/timeout) are shown as `blocked` and do not page.
 
+### Coverage gaps
+
+Never-run sources in slow registries (civil filings, code violations, license
+boards) are collapsed into one coverage-gap alert per family once 5+ sources
+are affected, instead of one alert per source. Per-source rows resolve as
+superseded and stay in `source_health_alerts` as history, and the gap repeats
+once per reminder interval. On 2026-12-12 this collapsed 56 civil-filing and 5
+code-violation never-run alerts into two gap alerts.
+
 ## Operations
 
 ```bash

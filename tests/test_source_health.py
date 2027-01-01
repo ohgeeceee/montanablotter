@@ -496,3 +496,100 @@ def test_build_dashboard_parses_metrics_and_counts(db_path):
         assert chouteau["metrics"] == {}
     finally:
         conn.close()
+
+
+def _seed_never_run_civilians(conn, counties):
+    checked = NOW.strftime("%Y-%m-%d %H:%M:%S")
+    for county in counties:
+        _add_snapshot(
+            conn,
+            source_key=f"civil:icourtcase-{county.lower().replace(' ', '-')}",
+            family="civil_filings",
+            county=county,
+            name=f"{county} County Civil Filing",
+            status="never_run",
+            last_new=None,
+            checked_at=checked,
+            rows_total=0,
+            rows_recent=0,
+        )
+
+
+def test_alerts_collapse_never_run_backlog_into_coverage_gap(db_path, monkeypatch):
+    sent = []
+
+    def fake_send(recipients, subject, body):
+        sent.append((subject, body))
+        return True
+
+    monkeypatch.setattr(alerts, "_send_alert_email", fake_send)
+
+    conn = _connect(db_path)
+    try:
+        health.ensure_schema(conn)
+        _seed_never_run_civilians(
+            conn,
+            ["Beaverhead", "Big Horn", "Blaine", "Broadwater", "Carbon", "Carter"],
+        )
+        # Simulate the existing backlog: one open per-source alert per county.
+        for county in ["Beaverhead", "Big Horn", "Blaine", "Broadwater", "Carbon", "Carter"]:
+            conn.execute(
+                "INSERT INTO source_health_alerts "
+                "(source_key, alert_kind, state, summary, name, county, "
+                " first_detected_at, last_detected_at, updated_at) "
+                "VALUES (?, 'never_run', 'open', 'never run', 'x', ?, "
+                " datetime('now'), datetime('now'), datetime('now'))",
+                (f"civil:icourtcase-{county.lower().replace(' ', '-')}", county),
+            )
+        conn.commit()
+
+        assert alerts.run(refresh=False, dry_run=False) == 0
+        assert len(sent) == 1
+        assert "coverage gap" in sent[0][1]
+        assert "6 sources" in sent[0][1]
+        assert "Consolidated 6 per-source" in sent[0][1]
+
+        open_alerts = conn.execute(
+            "SELECT source_key, alert_kind FROM source_health_alerts WHERE state = 'open'"
+        ).fetchall()
+        assert len(open_alerts) == 1
+        assert open_alerts[0]["source_key"] == "civil_filings:coverage-gap"
+        assert open_alerts[0]["alert_kind"] == "coverage_gap"
+
+        # Per-source history is retained as resolved, not deleted.
+        resolved = conn.execute(
+            "SELECT COUNT(*) FROM source_health_alerts "
+            "WHERE state = 'resolved' AND alert_kind = 'never_run'"
+        ).fetchone()[0]
+        assert resolved == 6
+    finally:
+        conn.close()
+
+
+def test_alerts_keep_individual_never_run_below_gap_threshold(db_path, monkeypatch):
+    sent = []
+
+    def fake_send(recipients, subject, body):
+        sent.append((subject, body))
+        return True
+
+    monkeypatch.setattr(alerts, "_send_alert_email", fake_send)
+
+    conn = _connect(db_path)
+    try:
+        health.ensure_schema(conn)
+        _seed_never_run_civilians(conn, ["Beaverhead", "Big Horn"])
+        conn.commit()
+
+        assert alerts.run(refresh=False, dry_run=False) == 0
+        kinds = sorted(
+            row["alert_kind"]
+            for row in conn.execute("SELECT alert_kind FROM source_health_alerts WHERE state = 'open'")
+        )
+        assert kinds == ["never_run", "never_run"]
+        assert not any(
+            row["alert_kind"] == "coverage_gap"
+            for row in conn.execute("SELECT alert_kind FROM source_health_alerts")
+        )
+    finally:
+        conn.close()
