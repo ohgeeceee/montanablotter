@@ -14,6 +14,7 @@ until county-specific adapters are added.
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import hashlib
 import html
 import io
@@ -24,6 +25,7 @@ import re
 import sqlite3
 import string
 import sys
+import threading
 import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
@@ -95,6 +97,12 @@ GENERIC_MT_COUNTIES = {
 SUPPORTED_ADAPTERS = SUPPORTED_ADAPTERS | GENERIC_MT_COUNTIES
 
 SKIPPED_SOURCES = {
+    # Big Horn County CitizenRIMS has public inmate access disabled by the
+    # agency: the roster has never been reachable from this machine
+    # (last_success_at NULL since creation). Without this skip the hourly sweep
+    # exits 1 every hour on a permanent source-side dead end, masking real
+    # county failures. Re-enable only if the agency publishes a public roster.
+    "big-horn": "Big Horn County CitizenRIMS has public inmate access disabled by the agency. Never succeeds; re-enable only if the agency publishes a public roster.",
 }
 
 # Same-named counties in other states whose obvious domains get registered
@@ -544,12 +552,12 @@ TRACKED_SOURCES = {
     "park": {
         "county_name": "Park",
         "facility_name": "Park County Jail",
-        "roster_url": "https://www.parkcounty.org/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
+        "roster_url": "https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/",
         "phone": None,
         "coverage_tier": "standard",
         "is_featured": 0,
         "is_enabled": 1,
-        "notes": "Roster is a 3-column table (inmate / charge+bond / holding agency) updated nightly; parsed by roster_generic.fetch_park_bookings.",
+        "notes": "Roster is a 3-column table (inmate / charge+bond / holding agency) updated nightly; parsed by roster_generic.fetch_park_bookings. parkcounty.org returns Cloudflare 403 to the ingest IP; use parkcountymt.gov.",
     },
     "petroleum": {
         "county_name": "Petroleum",
@@ -2482,6 +2490,39 @@ def ingest_jail_bookings(
             conn.close()
 
 
+def _start_sweep_watchdog() -> None:
+    """Hard wall-clock guard: dump every thread and exit if the sweep stalls.
+
+    The sweep holds the shared blotter_db_writer lock for its whole process,
+    so a stuck fetch would otherwise block email/lea jobs for the full
+    --timeout. This fires before the job_runner timeout, writes a full thread
+    dump, and exits so the lock is released.
+    """
+    raw = os.getenv("MB_JAIL_SWEEP_BUDGET", "").strip()
+    try:
+        budget = float(raw) if raw else 840.0
+    except ValueError:
+        budget = 840.0
+    if budget <= 0:
+        return
+
+    def _watchdog() -> None:
+        time.sleep(budget)
+        sys.stderr.write(
+            f"jail_bookings: sweep budget {budget:.0f}s exceeded; dumping thread stacks\n"
+        )
+        try:
+            os.makedirs("logs", exist_ok=True)
+            with open("logs/jail_booking_ingest_watchdog.dump", "w", encoding="utf-8") as handle:
+                faulthandler.dump_traceback(handle, all_threads=True)
+        except Exception as exc:  # noqa: BLE001
+            sys.stderr.write(f"jail_bookings watchdog: could not write dump: {exc}\n")
+        faulthandler.dump_traceback(sys.stderr, all_threads=True)
+        os._exit(3)
+
+    threading.Thread(target=_watchdog, name="sweep-watchdog", daemon=True).start()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Sync jail roster bookings into Montana Blotter.")
     parser.add_argument("--county", default="", help="Optional county slug, for example missoula")
@@ -2489,6 +2530,7 @@ def main() -> None:
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    _start_sweep_watchdog()
     summary: dict = {}
     results = ingest_jail_bookings(
         county_slug=(args.county or "").strip().lower(),

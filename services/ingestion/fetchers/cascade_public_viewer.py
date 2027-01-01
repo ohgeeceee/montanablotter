@@ -269,8 +269,15 @@ def _extract_embed_url(page) -> str:
     return embed_url
 
 
-def _fetch_cascade_once(source_url: str, launch_kwargs: dict) -> list[JailBookingRecord]:
-    """Single attempt at rendering and OCR-ing the public Cascade roster."""
+def _fetch_cascade_once(
+    source_url: str, launch_kwargs: dict, *, use_embed_ui: bool = True
+) -> list[JailBookingRecord]:
+    """Single attempt at rendering and OCR-ing the public Cascade roster.
+
+    ``use_embed_ui=False`` loads the SharePoint share link and waits for the
+    PDF viewer it redirects to, skipping the OneDrive command-bar "Embed"
+    flow that intermittently fails to mount.
+    """
     all_records: list[JailBookingRecord] = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(**launch_kwargs)
@@ -287,9 +294,22 @@ def _fetch_cascade_once(source_url: str, launch_kwargs: dict) -> list[JailBookin
 
             page.goto(share_url, wait_until="domcontentloaded", timeout=60_000)
             page.wait_for_timeout(15_000)
-            embed_url = _extract_embed_url(page)
-            page.goto(embed_url, wait_until="domcontentloaded", timeout=60_000)
-            page.wait_for_timeout(5_000)
+            if use_embed_ui:
+                embed_url = _extract_embed_url(page)
+                page.goto(embed_url, wait_until="domcontentloaded", timeout=60_000)
+                page.wait_for_timeout(5_000)
+            else:
+                # The :b: share link redirects to onedrive.aspx, which renders
+                # the PDF viewer directly. Waiting for the viewer avoids the
+                # command-bar UI that intermittently fails to mount.
+                try:
+                    page.locator('[class*="pdfViewer_"]').first.wait_for(
+                        state="visible", timeout=60_000
+                    )
+                except Exception:
+                    embed_url = _extract_embed_url(page)
+                    page.goto(embed_url, wait_until="domcontentloaded", timeout=60_000)
+                    page.wait_for_timeout(5_000)
 
             page_label = page.locator('[aria-label*="Page 1 of "]').first.get_attribute("aria-label") or ""
             page_match = re.search(r"Page 1 of (\d+)", page_label)
@@ -372,14 +392,35 @@ def _fetch_cascade_once(source_url: str, launch_kwargs: dict) -> list[JailBookin
     return all_records
 
 
+def fetch_cascade_embed_fallback(
+    source_url: str = COUNTY_ROSTER_PAGE,
+) -> list[JailBookingRecord]:
+    """Render the roster directly from the SharePoint share link.
+
+    The public viewer routes the file through a OneDrive command-bar "Embed"
+    flow that intermittently fails to mount (target closed, missing page
+    count, missing canvas). The share link itself redirects to onedrive.aspx,
+    which renders the same viewer, so this path skips the UI and reuses the
+    same page-count/canvas/OCR loop. Used only after the normal viewer
+    attempts have failed.
+    """
+    _chrome = os.getenv("MB_PLAYWRIGHT_EXECUTABLE_PATH", "/usr/bin/google-chrome")
+    launch_kwargs: dict = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage"]}
+    if _chrome and os.path.exists(_chrome):
+        launch_kwargs["executable_path"] = _chrome
+    return _fetch_cascade_once(source_url, launch_kwargs, use_embed_ui=False)
+
+
 def fetch_cascade_public_viewer_bookings(
     source_url: str = COUNTY_ROSTER_PAGE,
 ) -> list[JailBookingRecord]:
     """Render and parse the public Cascade roster with fail-closed checks.
 
-    The SharePoint PDF viewer is a heavy JS app that intermittently fails to
-    mount its page container or canvas. A single stall drops the whole county
-    from a sweep, so the full render is retried rather than each wait patched.
+    The SharePoint viewer is a heavy JS app that intermittently fails to
+    mount its page container or canvas. A single stall would otherwise drop
+    the whole county from a sweep, so the full render is retried rather than
+    each wait patched. If every viewer attempt fails, fall back to rendering
+    the file straight from the share link (onedrive.aspx, no Embed UI).
     """
     _chrome = os.getenv("MB_PLAYWRIGHT_EXECUTABLE_PATH", "/usr/bin/google-chrome")
     launch_kwargs: dict = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage"]}
@@ -398,4 +439,18 @@ def fetch_cascade_public_viewer_bookings(
                 CASCADE_FETCH_ATTEMPTS,
                 str(exc)[:200],
             )
-    raise last_error  # type: ignore[misc]
+
+    logger.warning(
+        "Cascade viewer failed %d attempts; trying direct share-link embed fallback",
+        CASCADE_FETCH_ATTEMPTS,
+    )
+    try:
+        return fetch_cascade_embed_fallback(source_url)
+    except Exception as exc:  # noqa: BLE001
+        viewer_error = f" ({last_error})" if last_error else ""
+        raise RuntimeError(
+            "Cascade roster failed via the public viewer"
+            + viewer_error
+            + " and the direct embed fallback: "
+            + str(exc)
+        ) from exc

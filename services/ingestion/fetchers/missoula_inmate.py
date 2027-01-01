@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -35,6 +36,13 @@ logger = logging.getLogger(__name__)
 
 MISSOULA_CHARGE_LOOKBACK_DAYS = 0  # 0 = enrich every booking on the roster
 MISSOULA_MAX_WORKERS = max(1, int(os.getenv("MB_MISSOULA_MAX_WORKERS", "6")))
+# The charge-detail postback is a separate ASP.NET postback on a Cloudflare
+# front door. When the portal blocks the ingest IP (HTTP 403/429/503), every
+# record would otherwise burn two retries with sleeps inside the enrichment
+# pool, stalling the whole sweep in prefetch. Stop enriching after a run of
+# consecutive blocked lookups and keep the roster (charges are enrichment).
+MISSOULA_BLOCKED_STATUS = frozenset({403, 429, 503})
+MISSOULA_BLOCK_BREAKER = max(1, int(os.getenv("MB_MISSOULA_BLOCK_BREAKER", "10")))
 DEFAULT_SOURCE_URL = "https://webapps.missoulacounty.us/jailroster/Inmates"
 # Cloudflare challenges the generic MontanaBlotter bot UA on this portal
 # (HTTP 403 on the refresh POST). Use a browser UA; the session still carries
@@ -196,13 +204,48 @@ def _should_fetch_missoula_charge_detail(record: JailBookingRecord) -> bool:
     return booked_at >= cutoff
 
 
+def _note_missoula_block(
+    blocked_state: dict | None, status: int, booking_number: str
+) -> None:
+    """Count a blocked charge lookup and stop the pool after a run of them."""
+    if blocked_state is None:
+        return
+    lock = blocked_state.get("lock")
+    event = blocked_state.get("event")
+    if lock is None or event is None:
+        return
+    with lock:
+        blocked_state["count"] = int(blocked_state.get("count", 0)) + 1
+        if blocked_state["count"] >= MISSOULA_BLOCK_BREAKER and not event.is_set():
+            event.set()
+            logger.warning(
+                "Missoula charge portal returned HTTP %d for %s; %d consecutive "
+                "blocked lookups, skipping charge enrichment for the rest of "
+                "this roster",
+                status,
+                booking_number,
+                blocked_state["count"],
+            )
+
+
+def _clear_missoula_blocks(blocked_state: dict | None) -> None:
+    """Reset the blocked-lookup counter after a successful charge lookup."""
+    if blocked_state is None:
+        return
+    with blocked_state["lock"]:
+        blocked_state["count"] = 0
+
+
 def _fetch_missoula_charge_detail(
     session: requests.Session,
     source_url: str,
     base_payload: dict,
     target: str,
     record: JailBookingRecord,
+    blocked_state: dict | None = None,
 ) -> JailBookingRecord:
+    if blocked_state is not None and blocked_state["event"].is_set():
+        return record
     payload = dict(base_payload)
     payload.update(
         {
@@ -214,9 +257,15 @@ def _fetch_missoula_charge_detail(
     for attempt in range(2):
         try:
             detail_response = session.post(source_url, data=payload, timeout=45)
+            if detail_response.status_code in MISSOULA_BLOCKED_STATUS:
+                _note_missoula_block(
+                    blocked_state, detail_response.status_code, record.booking_number
+                )
+                return record
             detail_response.raise_for_status()
             summary = _parse_missoula_charges(detail_response.text)
             if "official Missoula County inmate portal" not in summary:
+                _clear_missoula_blocks(blocked_state)
                 return replace(
                     record,
                     charges_summary=summary,
@@ -292,13 +341,25 @@ def fetch_missoula_bookings(source_url: str = DEFAULT_SOURCE_URL) -> list[JailBo
         if len(charge_targets) == len(records):
             detail_payload = _extract_hidden_form_fields(all_html)
             pairs = list(zip(records, charge_targets))
+            blocked_state = {
+                "count": 0,
+                "event": threading.Event(),
+                "lock": threading.Lock(),
+            }
 
             def enrich(pair):
                 record, target = pair
+                if blocked_state["event"].is_set():
+                    return record
                 if not _should_fetch_missoula_charge_detail(record):
                     return record
                 return _fetch_missoula_charge_detail(
-                    session, source_url, detail_payload, target, record
+                    session,
+                    source_url,
+                    detail_payload,
+                    target,
+                    record,
+                    blocked_state,
                 )
 
             workers = min(MISSOULA_MAX_WORKERS, len(pairs))

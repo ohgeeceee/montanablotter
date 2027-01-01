@@ -160,6 +160,35 @@ class AdminSourceHealthRetryTests(unittest.TestCase):
             self.assertEqual(self._post_retry(client, "missoula").status_code, 302)
             self.assertEqual(popen.call_count, 0)
 
+    def test_sync_preserves_explicitly_disabled_source(self) -> None:
+        """The booking-page sync must repair metadata but never re-enable a disabled source."""
+        conn = sqlite3.connect(self.db_path)
+        try:
+            conn.execute(
+                """
+                INSERT INTO jail_booking_sources
+                    (county_slug, county_name, facility_name, roster_url, is_enabled)
+                VALUES ('park', 'Park', 'Park County Detention Center',
+                        'https://www.parkcounty.org/old/', 0)
+                """
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        conn = sqlite3.connect(self.db_path)
+        try:
+            app_module._sync_jail_booking_sources(conn)
+            row = conn.execute(
+                "SELECT is_enabled, roster_url FROM jail_booking_sources WHERE county_slug = 'park'"
+            ).fetchone()
+        finally:
+            conn.close()
+
+        self.assertIsNotNone(row)
+        self.assertEqual(row[0], 0, "sync re-enabled a source the admin had disabled")
+        self.assertIn("parkcountymt.gov", row[1])
+
     def test_recent_failed_retry_is_deduplicated(self) -> None:
         conn = sqlite3.connect(self.db_path)
         try:

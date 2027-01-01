@@ -9,6 +9,7 @@ sys.path.insert(0, "/root/montanablotter")
 
 from services.ingestion.fetchers.missoula_inmate import (
     _extract_missoula_charge_targets,
+    _fetch_missoula_charge_detail,
     _parse_missoula_charges,
     _parse_missoula_lines,
     _should_fetch_missoula_charge_detail,
@@ -150,6 +151,65 @@ class MissoulaInmateParserTests(unittest.TestCase):
             charges_summary="",
         )
         self.assertTrue(_should_fetch_missoula_charge_detail(record))
+
+
+class MissoulaChargeBlockBreakerTests(unittest.TestCase):
+    class _BlockedResponse:
+        status_code = 403
+        text = ""
+        url = "https://example.com/charges"
+
+    class _BlockedSession:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def post(self, url, data=None, timeout=None):
+            self.calls += 1
+            return MissoulaChargeBlockBreakerTests._BlockedResponse()
+
+    def _record(self) -> JailBookingRecord:
+        return JailBookingRecord(
+            source_record_id="2026-00000123",
+            person_name="Doe, John",
+            age=30,
+            booking_number="2026-00000123",
+            booking_at=None,
+            charges_summary="",
+        )
+
+    def test_consecutive_blocks_stop_enrichment(self) -> None:
+        import threading
+
+        from services.ingestion.fetchers.missoula_inmate import (
+            MISSOULA_BLOCK_BREAKER,
+        )
+
+        state = {"count": 0, "event": threading.Event(), "lock": threading.Lock()}
+        record = self._record()
+        for _ in range(MISSOULA_BLOCK_BREAKER):
+            out = _fetch_missoula_charge_detail(
+                self._BlockedSession(),
+                "https://example.com/charges",
+                {},
+                "target",
+                record,
+                state,
+            )
+            self.assertEqual(out.booking_number, record.booking_number)
+        self.assertTrue(state["event"].is_set())
+
+        # Once tripped, later lookups short-circuit without a network call.
+        session = self._BlockedSession()
+        out = _fetch_missoula_charge_detail(
+            session,
+            "https://example.com/charges",
+            {},
+            "target",
+            record,
+            state,
+        )
+        self.assertEqual(out.booking_number, record.booking_number)
+        self.assertEqual(session.calls, 0)
 
 
 class MissoulaInmateFetcherTests(unittest.TestCase):

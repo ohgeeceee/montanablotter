@@ -5,6 +5,7 @@ from unittest import mock
 import requests
 
 import services.ingestion.fetchers.bozeman as bozeman_police_fetcher
+import services.ingestion.fetchers.cascade_public_viewer as cascade_viewer
 import services.ingestion.jail_bookings as jail_booking_ingest
 import services.ingestion.fetchers.missoula as missoula_public_report_fetcher
 import services.ingestion.fetchers.missoula_inmate as missoula_inmate_fetcher
@@ -946,6 +947,53 @@ class IngestionSourceTests(unittest.TestCase):
         self.assertEqual(records[0].booking_at, "2026-03-15 10:30:00")
         self.assertIn("Theft", records[0].charges_summary)
         mock_viewer_fetch.assert_called_once_with("https://cascadecountymt.gov/roster")
+
+    @mock.patch(
+        'services.ingestion.fetchers.cascade_public_viewer._fetch_cascade_once'
+    )
+    @mock.patch(
+        'services.ingestion.fetchers.cascade_public_viewer.fetch_cascade_embed_fallback'
+    )
+    def test_viewer_failures_fall_back_to_direct_embed(
+        self, mock_fallback, mock_once
+    ) -> None:
+        mock_once.side_effect = RuntimeError("Page.goto: Target page has been closed")
+        mock_fallback.return_value = [
+            jail_booking_ingest.JailBookingRecord(
+                source_record_id="cascade:fallback:1",
+                person_name="Fallback, Test",
+                age=40,
+                booking_number="00000001",
+                booking_at="2026-12-31 10:00:00",
+                charges_summary="Theft",
+                source_url="https://cascadecountymt.gov/roster",
+            )
+        ]
+        records = cascade_viewer.fetch_cascade_public_viewer_bookings(
+            "https://cascadecountymt.gov/314/Inmate-Roster"
+        )
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0].person_name, "Fallback, Test")
+        self.assertEqual(mock_once.call_count, cascade_viewer.CASCADE_FETCH_ATTEMPTS)
+        mock_fallback.assert_called_once_with(
+            "https://cascadecountymt.gov/314/Inmate-Roster"
+        )
+
+    @mock.patch(
+        'services.ingestion.fetchers.cascade_public_viewer._extract_embed_url'
+    )
+    @mock.patch(
+        'services.ingestion.fetchers.cascade_public_viewer._fetch_cascade_once'
+    )
+    def test_embed_fallback_skips_the_embed_ui(
+        self, mock_once, mock_embed_url
+    ) -> None:
+        mock_once.return_value = []
+        cascade_viewer.fetch_cascade_embed_fallback("https://cascadecountymt.gov/roster")
+        mock_once.assert_called_once()
+        _, kwargs = mock_once.call_args
+        self.assertFalse(kwargs.get("use_embed_ui"))
+        mock_embed_url.assert_not_called()
 
 
 if __name__ == "__main__":
