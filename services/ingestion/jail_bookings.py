@@ -1700,6 +1700,116 @@ def _upsert_booking_photo(
     return True
 
 
+_HAVRE_SOURCE_DATE_RE = re.compile(r"^havre-docx:(\d{4}-\d{2}-\d{2}):")
+
+
+def _roster_date_from_source_id(source_record_id: str | None) -> str:
+    """Roster date encoded in a date-scoped source id, or the lowest sortable
+    value when the id predates that convention (legacy/file-stem ids)."""
+    match = _HAVRE_SOURCE_DATE_RE.match(source_record_id or "")
+    return match.group(1) if match else "0000-00-00"
+
+
+def _hill_booking_key(row_or_record: sqlite3.Row | JailBookingRecord) -> str:
+    """Stable identity for a Hill County DOCX booking.
+
+    HCSO re-sends the same daily roster as a new dated DOCX, so keying the
+    sync on the date-scoped ``source_record_id`` creates a second current
+    row for every unchanged inmate. Person + arrival date is the booking
+    identity in this roster; the roster date only records which file last
+    touched the row.
+    """
+    if isinstance(row_or_record, sqlite3.Row):
+        name = row_or_record["person_name"] or ""
+        booking_at = row_or_record["booking_at"] or ""
+    else:
+        name = row_or_record.person_name or ""
+        booking_at = row_or_record.booking_at or ""
+    name = " ".join(str(name).split()).casefold()
+    return f"hill:{name}:{(str(booking_at) or '')[:10]}"
+
+
+def _hill_content_changed(
+    current: sqlite3.Row, record: JailBookingRecord, source: sqlite3.Row
+) -> bool:
+    """Compare a Hill row's booking content, ignoring the source locator.
+
+    The roster date is a locator, not booking content: a re-dated re-send of
+    the same roster must not count as an update (or fire alerts) just because
+    ``source_record_id`` carries a new date. Mirrors the fields hashed by
+    ``_compute_booking_hash`` minus ``source_record_id``.
+    """
+    current_url = current["source_url"] or source["roster_url"]
+    new_url = record.source_url or source["roster_url"]
+    if _normalize_hash_value(current_url) != _normalize_hash_value(new_url):
+        return True
+    for column, field in (
+        ("person_name", "person_name"),
+        ("booking_number", "booking_number"),
+        ("booking_at", "booking_at"),
+        ("charges_summary", "charges_summary"),
+    ):
+        if _normalize_hash_value(current[column]) != _normalize_hash_value(
+            getattr(record, field)
+        ):
+            return True
+    return False
+
+
+def _reconcile_hill_duplicate_current_rows(
+    conn: sqlite3.Connection, source: sqlite3.Row
+) -> int:
+    """Release duplicate current Hill rows that share a (person, arrival) key.
+
+    A date-scoped ingest can leave two current rows per booking. Keep the copy
+    from the newest roster (greatest date in ``source_record_id``, then greatest
+    id) and release the older duplicates in place: history is preserved
+    (``is_current=0``, ``release_at`` set) and nothing is deleted. Returns the
+    number of rows released.
+    """
+    rows = conn.execute(
+        """
+        SELECT id, person_name, booking_at, source_record_id
+        FROM jail_bookings
+        WHERE source_id = ? AND county_slug = 'hill' AND is_current = 1
+        """,
+        (source["id"],),
+    ).fetchall()
+    groups: dict[str, list[sqlite3.Row]] = {}
+    for row in rows:
+        groups.setdefault(_hill_booking_key(row), []).append(row)
+
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    released = 0
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        keep = max(
+            group,
+            key=lambda row: (
+                _roster_date_from_source_id(row["source_record_id"]),
+                int(row["id"] or 0),
+            ),
+        )
+        for row in group:
+            if row["id"] == keep["id"]:
+                continue
+            conn.execute(
+                '''
+                UPDATE jail_bookings
+                SET booking_status = 'released',
+                    is_current = 0,
+                    release_at = COALESCE(release_at, ?),
+                    last_seen_at = ?,
+                    updated_at = ?
+                WHERE id = ?
+                ''',
+                (now, now, now, row["id"]),
+            )
+            released += 1
+    return released
+
+
 def _sync_records(
     conn: sqlite3.Connection,
     source: sqlite3.Row,
@@ -1715,7 +1825,7 @@ def _sync_records(
     existing_rows = conn.execute(
         '''
         SELECT id, source_record_id, person_name, booking_at, charges_summary, booking_number,
-               is_current, hash_id, raw_json
+               source_url, is_current, hash_id, raw_json
         FROM jail_bookings
         WHERE source_id = ?
         ''',
@@ -1728,6 +1838,10 @@ def _sync_records(
         changes between them, so a name/date-derived key orphans existing rows.
         Key that county on the booking number instead.
         """
+        if source["county_slug"] == "hill":
+            # Stable (person, arrival) key: a re-dated re-send must match the
+            # existing row instead of inserting a second current one.
+            return _hill_booking_key(row_or_record)
         if source["county_slug"] == "silver-bow":
             number = (
                 row_or_record["booking_number"]
@@ -1767,6 +1881,11 @@ def _sync_records(
     released_only_keys = (
         set(by_key) - set(existing_by_key) if not allow_resurrect else set()
     )
+    if source["county_slug"] == "hill":
+        # Full snapshot: a booking present in the new payload must update the
+        # row even if a duplicate-reconciliation just released an older copy
+        # of the same booking.
+        released_only_keys -= {_booking_key(record) for record in payload}
     current_existing_count = sum(1 for row in existing_rows if int(row["is_current"] or 0) == 1)
     if not payload and current_existing_count:
         raise RuntimeError(
@@ -1862,15 +1981,22 @@ def _sync_records(
             )
             continue
 
-        changed = any(
-            [
-                (current["person_name"] or "") != record.person_name,
-                (current["booking_at"] or "") != (record.booking_at or ""),
-                (current["charges_summary"] or "") != record.charges_summary,
-                (current["hash_id"] or "") != hash_id,
-                int(current["is_current"] or 0) != 1,
-            ]
-        )
+        if source["county_slug"] == "hill":
+            # The roster date is a locator, not booking content: a re-dated
+            # re-send of the same roster is not an update and must not alert.
+            changed = _hill_content_changed(current, record, source) or int(
+                current["is_current"] or 0
+            ) != 1
+        else:
+            changed = any(
+                [
+                    (current["person_name"] or "") != record.person_name,
+                    (current["booking_at"] or "") != (record.booking_at or ""),
+                    (current["charges_summary"] or "") != record.charges_summary,
+                    (current["hash_id"] or "") != hash_id,
+                    int(current["is_current"] or 0) != 1,
+                ]
+            )
         if changed:
             stats.updated_count += 1
         if dry_run:

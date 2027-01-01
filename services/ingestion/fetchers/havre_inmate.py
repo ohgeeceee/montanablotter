@@ -14,9 +14,11 @@ either a single paragraph (free-form text) or a row in a table — this
 parser handles both shapes.
 
 Note: HCSO re-uses the same filename for every daily roster (their DOCX
-template is named ``JAILROSTER - 12-24-25.docx``), so callers MUST pass
-``roster_date`` (the email's Date header) to scope source_record_ids to
-the actual day. Without it, every re-ingest silently no-ops on dedup.
+template is named ``JAILROSTER - 12-24-25.docx``), so callers SHOULD pass
+``roster_date`` (the email's Date header) to stamp source_record_ids with
+the actual day. The sync keys Hill records on (person, arrival date)
+rather than that id, so re-sending an unchanged roster updates the existing
+rows instead of inserting duplicates.
 
 Two public entrypoints:
   fetch_havre_bookings(docx_path) -> list[JailBookingRecord]
@@ -72,6 +74,7 @@ from services.ingestion.jail_bookings import (  # noqa: E402
     _ensure_tracked_sources,
     _is_lock_error,
     _mark_source_checked,
+    _reconcile_hill_duplicate_current_rows,
     _record_run,
     _sync_records,
 )
@@ -392,7 +395,10 @@ def _row_to_record(
     # *content* changes every day. If we keyed source_record_id off the
     # filename stem, every roster would share the same prefix and dedup
     # would silently no-op on re-ingest. Pass the email's Date header as
-    # ``roster_date`` (YYYY-MM-DD) so each day gets a distinct prefix.
+    # ``roster_date`` (YYYY-MM-DD) so each day gets a distinct prefix. The
+    # sync itself keys Hill records on (person, arrival date), so a re-dated
+    # re-send of the same roster updates the existing row instead of
+    # inserting a duplicate current one.
     if roster_date:
         source_record_id = (
             f"havre-docx:{roster_date}:r{row_idx}:{_person_slug(name)}"
@@ -830,8 +836,34 @@ def _ingest_havre_once(
                     f"jail_booking_sources row missing for county_slug={HPD_COUNTY_SLUG} "
                     f"after _ensure_tracked_sources; cannot ingest {path}"
                 )
+
+            if not records:
+                current_count = conn.execute(
+                    "SELECT COUNT(*) FROM jail_bookings "
+                    "WHERE source_id = ? AND is_current = 1",
+                    (source["id"],),
+                ).fetchone()[0]
+                if current_count:
+                    raise RuntimeError(
+                        f"Parsed zero jail booking rows for {source['county_name']} "
+                        f"with {current_count} current booking(s); refusing to "
+                        f"mark releases (file: {path.name})."
+                    )
+
+            # The DOCX is a complete daily snapshot. Collapse duplicate current
+            # rows left by an older date-scoped ingest before syncing, so the
+            # roster updates in place instead of inserting a second current row
+            # per person. History is preserved (duplicates are released, not
+            # deleted); an empty payload is refused above.
+            reconciled = 0
+            if not dry_run:
+                reconciled = _reconcile_hill_duplicate_current_rows(conn, source)
+
             stats = _sync_records(conn, source, records, dry_run=dry_run)
             run_status = "success" if not dry_run else "dry_run"
+            notes = f"Parsed {path.name}"
+            if reconciled:
+                notes += f"; reconciled {reconciled} duplicate current row(s)"
             _record_run(
                 conn,
                 source_id=source["id"],
@@ -841,7 +873,7 @@ def _ingest_havre_once(
                 new_count=stats.new_count,
                 updated_count=stats.updated_count,
                 missing_count=stats.missing_count,
-                notes=f"Parsed {path.name}",
+                notes=notes[:1000],
             )
             _mark_source_checked(
                 conn,
