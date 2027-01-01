@@ -62,17 +62,36 @@ city_pds:
         title: Chief of Police
         last_contact_at: null
         refresh: true
+      - type: dispatch_log
+        email: broen@ci.havre.mt.us
+        phone: null
+        title: Dispatch log sender (Brenda Roen)
+        last_contact_at: null
+        refresh: true
+      - type: dispatch_log
+        email: mwilliams@ci.havre.mt.us
+        phone: null
+        title: Dispatch log sender (Morgan Williams)
+        last_contact_at: null
+        refresh: true
     sources:
       - type: website
         name: Havre PD Official Site
         url: https://www.ci.havre.mt.us/police-department
-        notes: No posted roster, dispatch log, or calls-for-service feed; chief contact only.
+        notes: No posted roster or machine-readable feed; chief contact only. The department emails daily dispatch-log PDFs (see below).
+      - type: dispatch_log_pdf
+        name: Havre PD Daily Dispatch Log (emailed PDF)
+        url: null
+        phone: "406-265-4361"
+        last_success_at: null
+        latest_error: "Image-only PDF (CCITT scans); OCR/text-export not implemented."
+        notes: "12/30 12:58 MEDIA.pdf covers 12/29–12/30 (124,638 B, 3 pp); 12/31 14:22 LOG 12-31 covers 12/30–12/31 (79,007 B, 3 pp). Both are 3-page image-only scans; OCR found four arrestees to detention (JAIMES, DENNY, MCMASTER, SUTHERLAND) absent from the 12/31 Hill DOCX. Candidate for calls-for-service/arrests; needs a text export or OCR pilot. Not ingested."
       - type: dispatch_log_media
         name: Hi-Line Today HPD dispatch-log articles
         url: https://hilinetoday.com
         notes: Third-party publication of daily dispatch logs; not an official feed and not used for ingest.
     last_contact_at: null
-    notes: Newly discovered 2026-12-29. No public roster or machine-readable feed; request records/feed via chief's office. Hill County DOCX remains the jail-roster source for the county.
+    notes: "Newly discovered 2026-12-29. The city website has no posted roster or feed, but HPD emails a daily dispatch-log PDF (image-only, 3 pages, 0600–0600 coverage); OCR of the 12/30 and 12/31 logs found four arrestees to detention absent from the 12/31 Hill DOCX. Request a text-based export or approve an OCR pilot; do not scrape Hi-Line Today. Hill County DOCX remains the jail-roster source for county bookings."
 
   Helena:
     city: Helena
