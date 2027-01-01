@@ -4437,38 +4437,32 @@ def _infer_summary_method(post, event_details=None):
     }
 
 
-def _cross_source_overlap(conn, post, records):
-    keys = incident_key_set(records, county=post['county'])
-    if not keys or not post['incident_date'] or not post['county']:
-        return {'label': 'Not enough data', 'detail': 'This post does not have enough structured data for overlap scoring.'}
+def _overlap_card(entry, records, ctx, *, limit=8):
+    """Cross-source overlap for one post against a bulk-loaded neighbour index.
 
-    candidates = conn.execute(
-        '''
-        SELECT id, title, blotter_id
-        FROM posts
-        WHERE county = ? AND incident_date = ? AND id != ?
-        ORDER BY created_at DESC
-        LIMIT 8
-        ''',
-        (post['county'], post['incident_date'], post['id']),
-    ).fetchall()
+    Same candidate list and same overlap arithmetic as the old per-post query
+    (same county + incident date, newest first, self excluded, capped at
+    `limit`), but sibling key sets are computed once per (blotter, county)
+    instead of once per post.
+    """
+    keys = incident_key_set(records, county=entry['county'])
+    if not keys or not entry['incident_date'] or not entry['county']:
+        return {'label': 'Not enough data', 'detail': 'This post does not have enough structured data for overlap scoring.'}
 
     best_match = None
     best_overlap = 0.0
-    for candidate in candidates:
-        sibling_records = conn.execute(
-            '''
-            SELECT cfs_number, date, time,
-                   COALESCE(incident_type, incident, '') AS incident_type,
-                   COALESCE(location, '') AS location,
-                   COALESCE(details, '') AS details,
-                   county
-            FROM records
-            WHERE blotter_id = ?
-            ''',
-            (candidate['blotter_id'],),
-        ).fetchall()
-        sibling_keys = incident_key_set(sibling_records, county=post['county'])
+    key_cache = ctx.setdefault('_sibling_key_cache', {})
+    neighbours = [
+        candidate for candidate in ctx['candidates_by_post'].get(int(entry['id']), [])
+        if int(candidate['id']) != int(entry['id'])
+    ][:limit]
+    for candidate in neighbours:
+        blotter_id = int(candidate['blotter_id'])
+        cache_key = (blotter_id, entry['county'])
+        sibling_keys = key_cache.get(cache_key)
+        if sibling_keys is None:
+            sibling_keys = incident_key_set(ctx['records_by_blotter'].get(blotter_id, []), county=entry['county'])
+            key_cache[cache_key] = sibling_keys
         if not sibling_keys:
             continue
         overlap = len(keys & sibling_keys) / max(len(keys), 1)
@@ -4476,14 +4470,14 @@ def _cross_source_overlap(conn, post, records):
             best_overlap = overlap
             best_match = candidate
 
-    if best_overlap >= 0.7 and best_match:
+    if best_overlap >= 0.7 and best_match is not None:
         return {
             'label': 'Potential overlap',
             'detail': f"About {round(best_overlap * 100)}% of this incident set overlaps with post #{best_match['id']}.",
             'status': 'warn',
             'matched_post_id': best_match['id'],
         }
-    if best_overlap >= 0.3 and best_match:
+    if best_overlap >= 0.3 and best_match is not None:
         return {
             'label': 'Low overlap',
             'detail': f"Some incident signatures overlap with post #{best_match['id']}, but not enough to treat it as a duplicate.",
@@ -4497,41 +4491,324 @@ def _cross_source_overlap(conn, post, records):
     }
 
 
-def _build_provenance_card(conn, post, records):
-    source_meta = _source_channel_meta(post)
+def _cross_source_overlap(conn, post, records):
+    """Single-post wrapper kept for non-bulk call sites."""
+    entry = _post_entry_from_row(post)
+    ctx = _load_provenance_context(
+        conn,
+        [entry],
+        records_by_blotter={int(entry['blotter_id']): records},
+    )
+    return _overlap_card(entry, records, ctx)
+
+
+def _event_map_from_rows(rows):
+    """Collapse pipeline_events rows into the stage -> event map cards consume."""
+    event_map = {}
+    for event in rows:
+        event_map[event['stage']] = {
+            'status': event['status'],
+            'details': _safe_json_loads(event['details_json'], {}),
+            'created_at': event['created_at'],
+        }
+    return event_map
+
+
+def _load_records_for_blotters(conn, blotter_ids):
+    """All records for the given blotters, ordered as the old per-post query did."""
+    if not blotter_ids:
+        return {}
+    placeholders = ','.join('?' for _ in blotter_ids)
+    rows = conn.execute(
+        f'''
+        SELECT blotter_id,
+               id,
+               cfs_number, date, time,
+               COALESCE(incident_type, incident, '') AS incident_type,
+               COALESCE(location, '') AS location,
+               COALESCE(details, '') AS details,
+               county
+        FROM records
+        WHERE blotter_id IN ({placeholders})
+        ORDER BY date, time, id
+        ''',
+        blotter_ids,
+    ).fetchall()
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(int(row['blotter_id']), []).append(row)
+    return grouped
+
+
+def _load_ingestion_jobs(conn, document_ids):
+    """One ingestion job per source document, in the old fetchone order."""
+    if not document_ids:
+        return {}
+    placeholders = ','.join('?' for _ in document_ids)
+    rows = conn.execute(
+        f'''
+        SELECT id, source_document_id, status, retry_count, last_error, started_at, finished_at
+        FROM ingestion_jobs
+        WHERE source_document_id IN ({placeholders})
+        ORDER BY rowid
+        ''',
+        document_ids,
+    ).fetchall()
+    jobs = {}
+    for row in rows:
+        jobs.setdefault(int(row['source_document_id']), row)
+    return jobs
+
+
+def _load_pipeline_events(conn, job_ids):
+    """All pipeline events for the given jobs, ordered by id as before."""
+    if not job_ids:
+        return {}
+    placeholders = ','.join('?' for _ in job_ids)
+    rows = conn.execute(
+        f'''
+        SELECT ingestion_job_id, stage, status, details_json, created_at
+        FROM pipeline_events
+        WHERE ingestion_job_id IN ({placeholders})
+        ORDER BY id
+        ''',
+        job_ids,
+    ).fetchall()
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(int(row['ingestion_job_id']), []).append(row)
+    return {job_id: _event_map_from_rows(events) for job_id, events in grouped.items()}
+
+
+def _load_overlap_candidates(conn, entries, *, limit=8):
+    """Neighbours for many posts in one statement instead of one per post.
+
+    Ranks every post within its (county, incident_date) partition and returns
+    the top `limit + 1` rows; each entry then drops itself and keeps the first
+    `limit`. That reproduces the old `LIMIT 8 ... ORDER BY created_at DESC`
+    result, including for entries that rank inside the window.
+    """
+    if not entries:
+        return {}
+    candidates = {}
+    by_partition = {}
+    chunk_size = 150
+    for start in range(0, len(entries), chunk_size):
+        chunk = entries[start:start + chunk_size]
+        pairs = sorted({
+            (entry['county'], entry['incident_date'])
+            for entry in chunk
+            if entry.get('county') and entry.get('incident_date')
+        })
+        if not pairs:
+            continue
+        counties = sorted({pair[0] for pair in pairs})
+        dates = sorted({pair[1] for pair in pairs})
+        sql = '''
+            WITH ranked AS (
+                SELECT id, blotter_id, county, incident_date,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY county, incident_date ORDER BY created_at DESC
+                       ) AS rn
+                FROM posts
+                WHERE county IN ({counties}) AND incident_date IN ({dates})
+            )
+            SELECT id, blotter_id, county, incident_date, rn
+            FROM ranked
+            WHERE rn <= ?
+            ORDER BY county, incident_date, rn
+        '''.format(
+            counties=','.join('?' for _ in counties),
+            dates=','.join('?' for _ in dates),
+        )
+        try:
+            rows = conn.execute(sql, [*counties, *dates, limit + 1]).fetchall()
+        except sqlite3.OperationalError:
+            # Engines without window functions: fall back to the original
+            # per-post lookup for this chunk (correct, just not batched).
+            for entry in chunk:
+                if not (entry.get('county') and entry.get('incident_date')):
+                    continue
+                rows = conn.execute(
+                    '''
+                    SELECT id, title, blotter_id
+                    FROM posts
+                    WHERE county = ? AND incident_date = ? AND id != ?
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                    ''',
+                    (entry['county'], entry['incident_date'], entry['id'], limit),
+                ).fetchall()
+                candidates[int(entry['id'])] = rows
+            continue
+        for row in rows:
+            by_partition.setdefault((row['county'], row['incident_date']), []).append(row)
+
+    # Key by entry, not by candidate: a partition can serve several entries and
+    # each must see the same neighbour list with itself removed.
+    for entry in entries:
+        partition = by_partition.get((entry.get('county'), entry.get('incident_date')))
+        if not partition:
+            continue
+        candidates[int(entry['id'])] = [
+            row for row in partition
+            if int(row['id']) != int(entry['id'])
+        ][:limit]
+    return candidates
+
+
+def _load_provenance_context(conn, entries, *, records_by_blotter=None):
+    """Bulk-load every value a provenance card needs, for any batch size.
+
+    Replaces the ~11 statements per card (ingestion job, pipeline events,
+    neighbour lookup, up to 8 neighbour record queries). A batch costs a
+    constant handful of statements, so the homepage's 10 cards cost the same
+    as a single card.
+    """
+    entries = list(entries)
+    if not entries:
+        return {
+            'records_by_blotter': {},
+            'jobs_by_document': {},
+            'events_by_job': {},
+            'candidates_by_post': {},
+        }
+
+    if records_by_blotter is None:
+        blotter_ids = sorted({
+            int(entry['blotter_id'])
+            for entry in entries
+            if entry.get('blotter_id') is not None
+        })
+        records_by_blotter = _load_records_for_blotters(conn, blotter_ids)
+
+    candidates_by_post = _load_overlap_candidates(conn, entries)
+
+    needed_blotters = set(records_by_blotter)
+    for rows in candidates_by_post.values():
+        for row in rows:
+            needed_blotters.add(int(row['blotter_id']))
+    missing_blotters = sorted(needed_blotters - set(records_by_blotter))
+    if missing_blotters:
+        records_by_blotter = dict(records_by_blotter)
+        records_by_blotter.update(_load_records_for_blotters(conn, missing_blotters))
+
+    document_ids = sorted({
+        int(entry['source_document_id'])
+        for entry in entries
+        if entry.get('source_document_id') is not None
+    })
+    jobs_by_document = _load_ingestion_jobs(conn, document_ids)
+    events_by_job = _load_pipeline_events(
+        conn,
+        sorted({int(job['id']) for job in jobs_by_document.values()}),
+    )
+
+    return {
+        'records_by_blotter': records_by_blotter,
+        'jobs_by_document': jobs_by_document,
+        'events_by_job': events_by_job,
+        'candidates_by_post': candidates_by_post,
+    }
+
+
+def _provenance_context_cached(conn, entries):
+    """Bulk-load provenance inputs, memoised per request.
+
+    The homepage renders two card lists (latest posts and the record ticker)
+    that usually share blotters, so the second list reuses the first one's
+    bulk load instead of paying for it again. Falls back to an uncached load
+    outside a request/app context.
+    """
+    entries = list(entries)
+    if not entries:
+        return {
+            'records_by_blotter': {},
+            'jobs_by_document': {},
+            'events_by_job': {},
+            'candidates_by_post': {},
+        }
+    try:
+        from flask import g
+
+        cache = getattr(g, '_provenance_ctx_cache', None)
+        if cache is None:
+            cache = g._provenance_ctx_cache = {}
+        signatures = {
+            (entry.get('kind'), int(entry['id'])) for entry in entries
+        }
+        for cached_ids, ctx in cache.items():
+            if cached_ids >= signatures:
+                return ctx
+        ctx = _load_provenance_context(conn, entries)
+        cache[frozenset(signatures)] = ctx
+        return ctx
+    except Exception:
+        return _load_provenance_context(conn, entries)
+
+
+def _post_entry_from_row(row):
+    """Normalize a posts+blotters+source_documents row into card inputs."""
+    return {
+        'kind': 'post',
+        'id': int(row['id']),
+        'county': row['county'],
+        'incident_date': row['incident_date'],
+        'source_document_id': row['source_document_id'],
+        'blotter_id': row['blotter_id'],
+        'summary': row['summary'],
+        'source_type': row['source_type'],
+        'blotter_source_type': row['blotter_source_type'],
+        'source_sender': row['source_sender'],
+        'source_subject': row['source_subject'],
+        'source_received_at': row['source_received_at'],
+        'source_filename': row['source_filename'],
+        'blotter_filename': row['blotter_filename'],
+        'upload_date': row['upload_date'],
+        'extraction_method': row['extraction_method'],
+        'extraction_warnings': row['extraction_warnings'],
+    }
+
+
+def _record_entry_from_row(row):
+    """Normalize a records+blotters+posts+source_documents row into card inputs.
+
+    Mirrors _build_record_provenance_card's record context exactly, including
+    the post_id fallback and the incident_date fallback to the record date.
+    """
+    return {
+        'kind': 'record',
+        'id': int(row['post_id'] or row['id']),
+        'county': row['county'],
+        'incident_date': row['incident_date'] or row['date'],
+        'source_document_id': row['source_document_id'],
+        'blotter_id': row['blotter_id'],
+        'summary': None,
+        'source_type': row['source_type'],
+        'blotter_source_type': row['blotter_source_type'],
+        'source_sender': row['source_sender'],
+        'source_subject': row['source_subject'],
+        'source_received_at': row['source_received_at'],
+        'source_filename': row['source_filename'],
+        'blotter_filename': row['blotter_filename'],
+        'upload_date': row['upload_date'],
+        'extraction_method': row['extraction_method'],
+        'extraction_warnings': row['extraction_warnings'],
+    }
+
+
+def _provenance_card(entry, records, ctx):
     ingestion_job = None
-    pipeline_events = []
     event_map = {}
 
-    if post['source_document_id']:
-        ingestion_job = conn.execute(
-            '''
-            SELECT id, status, retry_count, last_error, started_at, finished_at
-            FROM ingestion_jobs
-            WHERE source_document_id = ?
-            ''',
-            (post['source_document_id'],),
-        ).fetchone()
-        if ingestion_job:
-            pipeline_events = conn.execute(
-                '''
-                SELECT stage, status, details_json, created_at
-                FROM pipeline_events
-                WHERE ingestion_job_id = ?
-                ORDER BY id
-                ''',
-                (ingestion_job['id'],),
-            ).fetchall()
-            for event in pipeline_events:
-                event_map[event['stage']] = {
-                    'status': event['status'],
-                    'details': _safe_json_loads(event['details_json'], {}),
-                    'created_at': event['created_at'],
-                }
+    if entry['source_document_id']:
+        ingestion_job = ctx['jobs_by_document'].get(int(entry['source_document_id']))
+        if ingestion_job is not None:
+            event_map = ctx['events_by_job'].get(int(ingestion_job['id']), {})
 
-    parse_quality = _parse_quality(records, post['county'], source_meta['extraction_method'])
-    summary_meta = _infer_summary_method(post, event_map.get('summary_method', {}).get('details'))
-    duplicate_meta = _cross_source_overlap(conn, post, records)
+    parse_quality = _parse_quality(records, entry['county'], entry['extraction_method'])
+    summary_meta = _infer_summary_method(entry, event_map.get('summary_method', {}).get('details'))
+    duplicate_meta = _overlap_card(entry, records, ctx)
 
     normalize_details = event_map.get('normalize', {}).get('details', {})
     skipped_duplicates = normalize_details.get('duplicate_incidents_skipped')
@@ -4550,6 +4827,7 @@ def _build_provenance_card(conn, post, records):
     flagged_count = int(audit_details.get('flagged', 0) or 0)
 
     confidence_score = parse_quality['score']
+    source_meta = _source_channel_meta(entry)
     source_key = source_meta['key']
     if source_key in ('imap_pdf', 'local_pdf', 'crimemapping'):
         confidence_score += 8
@@ -4561,7 +4839,7 @@ def _build_provenance_card(conn, post, records):
         confidence_score -= 20
     if ingestion_job and ingestion_job['retry_count']:
         confidence_score -= min(10, ingestion_job['retry_count'] * 3)
-    if (post['county'] or '').strip().lower() == 'unknown':
+    if (entry['county'] or '').strip().lower() == 'unknown':
         confidence_score -= 10
     confidence_score = max(0, min(100, confidence_score))
 
@@ -4587,25 +4865,29 @@ def _build_provenance_card(conn, post, records):
     }
 
 
+def _build_provenance_card(conn, post, records, ctx=None):
+    """Single-card entry point; bulk callers pass a shared context instead."""
+    entry = _post_entry_from_row(post)
+    if ctx is None:
+        ctx = _load_provenance_context(conn, [entry])
+        records = ctx['records_by_blotter'].get(int(entry['blotter_id']), records)
+    elif int(entry['blotter_id']) not in ctx['records_by_blotter']:
+        ctx = _load_provenance_context(
+            conn,
+            [entry],
+            records_by_blotter=ctx['records_by_blotter'],
+        )
+    return _provenance_card(entry, records, ctx)
+
+
 def _build_record_provenance_card(conn, record, blotter_records):
-    record_context = {
-        'id': record['post_id'] or record['id'],
-        'county': record['county'],
-        'incident_date': record['incident_date'] or record['date'],
-        'summary': None,
-        'source_type': record['source_type'],
-        'blotter_source_type': record['blotter_source_type'],
-        'source_sender': record['source_sender'],
-        'source_subject': record['source_subject'],
-        'source_received_at': record['source_received_at'],
-        'source_filename': record['source_filename'],
-        'blotter_filename': record['blotter_filename'],
-        'upload_date': record['upload_date'],
-        'source_document_id': record['source_document_id'],
-        'extraction_method': record['extraction_method'],
-        'extraction_warnings': record['extraction_warnings'],
-    }
-    card = _build_provenance_card(conn, record_context, blotter_records)
+    entry = _record_entry_from_row(record)
+    ctx = _load_provenance_context(
+        conn,
+        [entry],
+        records_by_blotter={int(entry['blotter_id']): blotter_records},
+    )
+    card = _provenance_card(entry, blotter_records, ctx)
     if record['post_title']:
         card['summary_method']['detail'] += f" Linked report: {record['post_title']}."
     return card
@@ -4671,27 +4953,8 @@ def _annotate_recent_records(conn, recent_records):
         record_ids,
     ).fetchall()
     detail_map = {int(row['id']): row for row in detail_rows}
-
-    blotter_ids = sorted({int(row['blotter_id']) for row in detail_rows if row['blotter_id'] is not None})
-    blotter_cache = {}
-    if blotter_ids:
-        placeholders = ','.join('?' for _ in blotter_ids)
-        batch_rows = conn.execute(
-            f'''
-            SELECT blotter_id,
-                   cfs_number, date, time,
-                   COALESCE(incident_type, incident, '') AS incident_type,
-                   COALESCE(location, '') AS location,
-                   COALESCE(details, '') AS details,
-                   county
-            FROM records
-            WHERE blotter_id IN ({placeholders})
-            ORDER BY date, time, id
-            ''',
-            blotter_ids,
-        ).fetchall()
-        for row in batch_rows:
-            blotter_cache.setdefault(int(row['blotter_id']), []).append(row)
+    entries_by_id = {int(row['id']): _record_entry_from_row(row) for row in detail_rows}
+    ctx = _provenance_context_cached(conn, list(entries_by_id.values()))
 
     enriched = []
     for record in recent_records:
@@ -4699,13 +4962,19 @@ def _annotate_recent_records(conn, recent_records):
         for key in ('location', 'details'):
             if key in item:
                 item[key] = _redact_public_pii(item[key])
-        detail = detail_map.get(int(record['id']))
-        if detail:
-            card = _build_record_provenance_card(
-                conn,
-                detail,
-                blotter_cache.get(int(detail['blotter_id']), []),
+        entry = entries_by_id.get(int(record['id']))
+        if entry is not None:
+            card = _provenance_card(
+                entry,
+                ctx['records_by_blotter'].get(int(entry['blotter_id']), []),
+                ctx,
             )
+            # _build_record_provenance_card appends the linked report title;
+            # keep that behaviour without rebuilding the card per record.
+            if detail_map[int(record['id'])]['post_title']:
+                card['summary_method']['detail'] += (
+                    f" Linked report: {detail_map[int(record['id'])]['post_title']}."
+                )
             item['confidence_badge'] = _confidence_badge_meta(card)
         else:
             item['confidence_badge'] = {
@@ -4856,35 +5125,14 @@ def _annotate_posts_with_confidence(conn, posts):
         ''',
         post_ids,
     ).fetchall()
-    detail_map = {int(row['id']): row for row in detail_rows}
-
-    blotter_ids = sorted({int(row['blotter_id']) for row in detail_rows if row['blotter_id'] is not None})
-    blotter_cache = {}
-    if blotter_ids:
-        placeholders = ','.join('?' for _ in blotter_ids)
-        batch_rows = conn.execute(
-            f'''
-            SELECT blotter_id,
-                   id,
-                   cfs_number, date, time,
-                   COALESCE(incident_type, incident, '') AS incident_type,
-                   COALESCE(location, '') AS location,
-                   COALESCE(details, '') AS details,
-                   county
-            FROM records
-            WHERE blotter_id IN ({placeholders})
-            ORDER BY date, time, id
-            ''',
-            blotter_ids,
-        ).fetchall()
-        for row in batch_rows:
-            blotter_cache.setdefault(int(row['blotter_id']), []).append(row)
+    entries_by_id = {int(row['id']): _post_entry_from_row(row) for row in detail_rows}
+    ctx = _provenance_context_cached(conn, list(entries_by_id.values()))
 
     enriched = []
     for post in posts:
         item = dict(post)
-        detail = detail_map.get(int(post['id']))
-        blotter_records = blotter_cache.get(int(detail['blotter_id']), []) if detail else []
+        entry = entries_by_id.get(int(post['id']))
+        blotter_records = ctx['records_by_blotter'].get(int(entry['blotter_id']), []) if entry else []
         if blotter_records:
             lead_record = dict(blotter_records[-1])
             item['lead_record'] = {
@@ -4899,12 +5147,8 @@ def _annotate_posts_with_confidence(conn, posts):
         else:
             item['lead_record'] = None
             item['record_count'] = 0
-        if detail:
-            card = _build_provenance_card(
-                conn,
-                detail,
-                blotter_records,
-            )
+        if entry is not None:
+            card = _provenance_card(entry, blotter_records, ctx)
             item['confidence_badge'] = _confidence_badge_meta(card)
         else:
             item['confidence_badge'] = {
