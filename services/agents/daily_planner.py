@@ -34,13 +34,13 @@ DB_PATH = Path(os.getenv("MB_DB_PATH", "/opt/montanablotter/blotter.db"))
 LOGS_DIR = Path(os.getenv("MB_LOGS_DIR", "/opt/montanablotter/logs"))
 UPLOADS_DIR = Path(os.getenv("MB_UPLOADS_DIR", "/opt/montanablotter/uploads"))
 
-# Counties with active ingest adapters (blotters table)
-ACTIVE_COUNTIES = {
-    "cascade", "yellowstone", "missoula", "flathead", "gallatin",
-    "jefferson", "madison", "carbon", "stillwater", "meagher",
-    "wheatland", "valley", "roosevelt", "sanders", "ravalli",
-    "rosebud", "broadwater",
-}
+# The county population is derived at runtime from the ingest tables (see
+# _county_ingest_gaps). The old hardcoded ACTIVE_COUNTIES set was stale in both
+# directions: blotters only holds 7 counties (incident reports arrive by email
+# for a subset), while the jail-roster registry has 32 enabled sources plus
+# Hill's email DOCX ingest, whose source row is disabled. A static list would
+# either invent gaps for counties with fresh roster data or hide counties that
+# have no adapter at all.
 
 GAP_WARN_HOURS = 72
 GAP_CRITICAL_HOURS = 120
@@ -153,38 +153,238 @@ def _open_page_views() -> sqlite3.Connection | None:
 
 # ── Data-collection helpers ──────────────────────────────────────────────────
 
-def _county_ingest_gaps(conn: sqlite3.Connection) -> list[dict]:
-    """Return list of {county, hours} since last blotter, sorted by gap descending."""
-    gaps = []
+def _parse_db_ts(value: object) -> datetime | None:
+    """Parse a timestamp written by the ingestion code.
+
+    Writers store SQLite ``datetime('now')`` (``YYYY-MM-DD HH:MM:SS``) or
+    ISO-8601 with a ``T`` separator and sometimes an offset. Naive values are
+    treated as UTC, matching the rest of the planner.
+    """
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
+    raw = str(value).strip()
+    if not raw:
+        return None
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
     try:
-        rows = conn.execute(
-            "SELECT LOWER(county) AS county, MAX(created_at) AS last_at "
-            "FROM blotters GROUP BY LOWER(county)"
-        ).fetchall()
-    except Exception:
-        return gaps
+        parsed = datetime.fromisoformat(raw.replace(" ", "T"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
+
+def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    """Column names for a table (names come from internal constants)."""
+    return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _fetch_rows(conn: sqlite3.Connection, sql: str) -> list[sqlite3.Row]:
+    """Run a query, treating a missing table as an absent feed.
+
+    A missing table means this database has no such feed (e.g. a minimal
+    synthetic DB with only ``blotters``), not that the query is wrong. Missing
+    optional columns are handled by the caller; a missing required column raises
+    so it cannot turn into another silent "all healthy" result.
+    """
+    try:
+        return conn.execute(sql).fetchall()
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc).lower():
+            return []
+        raise
+
+
+def _row_get(row: sqlite3.Row, key: str, default: object = None) -> object:
+    """Row lookup that tolerates optional columns not present in the SELECT."""
+    try:
+        return row[key]
+    except (IndexError, KeyError):
+        return default
+
+
+def _county_key(value: object) -> str:
+    """Normalize a county name or slug so 'Silver Bow' and 'silver-bow' match."""
+    text = str(value or "").strip().lower()
+    return "-".join(part for part in re.split(r"[^a-z0-9]+", text) if part)
+
+
+def _county_ingest_gaps(conn: sqlite3.Connection) -> list[dict]:
+    """Return one entry per county with an active ingest adapter, stalest first.
+
+    Silence means the county's most recent successful ingest across its
+    jail-roster and incident-blotter feeds is old (or never happened). The
+    population comes from the data, not from a hardcoded county list:
+    ``blotters`` only holds the 7 counties that send incident reports by email,
+    while the jail-roster registry has 32 enabled sources plus Hill's email
+    DOCX ingest (whose source row is disabled). A blotters-only query would
+    either miss most counties or invent 9999h gaps for counties that are
+    current through their roster feed.
+
+    Each entry is ``{county, slug, hours, last_at, source, reason}``.
+    ``hours`` is 9999.0 and ``reason`` is set when a county has an adapter but
+    no successful ingest at all. If the database has no readable ingest source,
+    one explicit "(schema)" gap is returned instead of an empty list.
+    """
     now = _utcnow()
-    seen: set[str] = set()
-    for row in rows:
-        county = str(row["county"])
-        seen.add(county)
-        try:
-            raw = str(row["last_at"]).replace(" ", "T")
-            last = datetime.fromisoformat(raw)
-            if last.tzinfo is None:
-                last = last.replace(tzinfo=UTC)
-            gap_h = (now - last).total_seconds() / 3600
-            gaps.append({"county": county, "hours": round(gap_h, 1)})
-        except Exception:
+    states: dict[str, dict] = {}
+    display_names: dict[str, str] = {}
+
+    def note(county_key: object, last_at: object, source: str, name: str | None = None,
+             reason: str = "") -> None:
+        key = _county_key(county_key)
+        if not key:
+            return
+        entry = states.setdefault(
+            key,
+            {
+                "last_at": None,
+                "source": "",
+                "reason": None,
+                "name": name or key,
+                "name_is_key": name is None,
+            },
+        )
+        when = _parse_db_ts(last_at)
+        if name is not None:
+            entry["name"] = name
+            entry["name_is_key"] = False
+        if when is not None and (entry["last_at"] is None or when > entry["last_at"]):
+            entry["last_at"] = when
+            entry["source"] = source
+            entry["reason"] = None
+        elif entry["last_at"] is None and reason:
+            entry["reason"] = reason
+
+    # Display names come from the registry when it has them; the slug is the
+    # fallback (e.g. Hill's email ingest has a disabled registry row).
+    source_columns = _table_columns(conn, "jail_booking_sources")
+    if source_columns and "county_name" in source_columns:
+        for row in _fetch_rows(
+            conn,
+            "SELECT LOWER(county_slug) AS county, county_name FROM jail_booking_sources",
+        ):
+            display_names[_county_key(row["county"])] = row["county_name"]
+
+    # 1. Enabled jail-roster adapters. last_success_at is set by the jail runner
+    #    when a fetch succeeds, even when the roster contains 0 inmates.
+    if source_columns:
+        if "last_success_at" not in source_columns:
+            raise RuntimeError(
+                "jail_booking_sources.last_success_at is missing; cannot assess "
+                "county ingest freshness"
+            )
+        selects = ["LOWER(county_slug) AS county", "MAX(last_success_at) AS last_at"]
+        if "latest_error" in source_columns:
+            selects.append("MAX(latest_error) AS last_error")
+        if "county_name" in source_columns:
+            selects.append("MAX(county_name) AS county_name")
+        for row in _fetch_rows(
+            conn,
+            "SELECT " + ", ".join(selects)
+            + " FROM jail_booking_sources WHERE is_enabled = 1 "
+            "GROUP BY LOWER(county_slug)",
+        ):
+            reason = "enabled but never succeeded"
+            error = _row_get(row, "last_error")
+            if error:
+                reason += f": {error}"
+            note(
+                row["county"],
+                row["last_at"],
+                "roster",
+                _row_get(row, "county_name"),
+                reason,
+            )
+
+    # 2. Bookings prove the last successful parse even when the source row was
+    #    not updated (Hill's email ingest is disabled in the registry but live).
+    booking_columns = _table_columns(conn, "jail_bookings")
+    if "last_seen_at" in booking_columns:
+        for row in _fetch_rows(
+            conn,
+            "SELECT LOWER(county_slug) AS county, MAX(last_seen_at) AS last_at "
+            "FROM jail_bookings GROUP BY LOWER(county_slug)",
+        ):
+            note(row["county"], row["last_at"], "roster")
+
+    # 3. Incident blotters. upload_date is the ingest timestamp; created_at is
+    #    only a fallback for older schemas (the production table has no
+    #    created_at column, which is what made the old query silently fail).
+    blotter_columns = _table_columns(conn, "blotters")
+    if "upload_date" in blotter_columns:
+        blotter_sql = (
+            "SELECT LOWER(county) AS county, county AS county_name, "
+            "MAX(upload_date) AS last_at FROM blotters GROUP BY LOWER(county)"
+        )
+    elif "created_at" in blotter_columns:
+        blotter_sql = (
+            "SELECT LOWER(county) AS county, county AS county_name, "
+            "MAX(created_at) AS last_at FROM blotters GROUP BY LOWER(county)"
+        )
+    else:
+        blotter_sql = None
+    if blotter_sql:
+        for row in _fetch_rows(conn, blotter_sql):
+            note(row["county"], row["last_at"], "blotter", row["county_name"])
+
+    if not states:
+        return [{
+            "county": "(schema)",
+            "hours": 9999.0,
+            "last_at": None,
+            "source": "none",
+            "reason": "no ingest data available (blotters / jail_booking_sources / "
+            "jail_bookings missing or empty)",
+        }]
+
+    gaps = []
+    for county, entry in states.items():
+        if entry["name_is_key"]:
+            display = display_names.get(county) or county.replace("-", " ").title()
+        else:
+            display = entry["name"]
+        if entry["last_at"] is None:
+            gaps.append({
+                "county": display,
+                "slug": county,
+                "hours": 9999.0,
+                "last_at": None,
+                "source": "none",
+                "reason": entry["reason"] or "no successful ingest",
+            })
             continue
-
-    # Counties with adapters but zero records ever
-    for county in sorted(ACTIVE_COUNTIES - seen):
-        gaps.append({"county": county, "hours": 9999.0})
-
-    gaps.sort(key=lambda x: x["hours"], reverse=True)
+        gaps.append({
+            "county": display,
+            "slug": county,
+            "hours": round((now - entry["last_at"]).total_seconds() / 3600, 1),
+            "last_at": entry["last_at"].strftime("%Y-%m-%d %H:%M:%S"),
+            "source": entry["source"],
+            "reason": None,
+        })
+    gaps.sort(key=lambda gap: gap["hours"], reverse=True)
     return gaps
+
+
+def _shorten(text: object, limit: int = 200) -> str:
+    """Collapse whitespace and truncate long stored errors for report lines."""
+    clean = " ".join(str(text or "").split())
+    return clean if len(clean) <= limit else clean[: limit - 1] + "…"
+
+
+def _gap_suffix(gap: dict) -> str:
+    """Append the reason when a gap is not just an old timestamp."""
+    reason = gap.get("reason")
+    return f" — {_shorten(reason)}" if reason else ""
+
+
+def _gap_line(gap: dict) -> str:
+    """One report line for a county gap, whether or not it has a timestamp."""
+    if gap["hours"] >= 9999:
+        return f"{gap['county']}: no successful ingest{_gap_suffix(gap)}"
+    return f"{gap['county']}: {gap['hours']:.0f}h since last ingest{_gap_suffix(gap)}"
 
 
 def _stuck_pdfs() -> list[dict]:
@@ -568,13 +768,13 @@ def _generate_ingest_tasks(conn: sqlite3.Connection | None) -> None:
         lines.append(f"**CRITICAL (>{GAP_CRITICAL_HOURS}h gap) — {len(critical)} counties:**")
         lines.append("")
         for g in critical[:10]:
-            lines.append(f"- {g['county'].title()}: {g['hours']:.0f}h since last blotter")
+            lines.append(f"- {_gap_line(g)}")
         lines.append("")
     if warn:
         lines.append(f"**WARNING (>{GAP_WARN_HOURS}h gap) — {len(warn)} counties:**")
         lines.append("")
         for g in warn[:5]:
-            lines.append(f"- {g['county'].title()}: {g['hours']:.0f}h since last blotter")
+            lines.append(f"- {_gap_line(g)}")
         lines.append("")
     if not critical and not warn:
         lines += ["All counties within 72h window. ✓", ""]
@@ -728,8 +928,7 @@ def _generate_civic_tasks(conn: sqlite3.Connection | None) -> None:
             "",
         ]
         for g in long_silent[:5]:
-            days = g["hours"] / 24
-            lines.append(f"- {g['county'].title()}: {days:.0f} days since last blotter")
+            lines.append(f"- {_gap_line(g)}")
         if len(long_silent) > 5:
             lines.append(f"- ...and {len(long_silent) - 5} more")
         lines.append("")
