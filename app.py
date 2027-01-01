@@ -719,7 +719,7 @@ COUNTY_DIRECTORY = {
     'carter': {'name': 'Carter', 'roster_url': None, 'phone': '406-775-8741', 'has_online_roster': False, 'roster_note': 'No online roster. cartercountysheriff.us is Carter County, Oklahoma (Ardmore), not Carter County, Montana (Ekalaka).'},
     'cascade': {'name': 'Cascade', 'roster_url': 'https://www.cascadecountymt.gov/314/Inmate-Roster', 'phone': '406-454-6840', 'has_online_roster': True},
     'chouteau': {'name': 'Chouteau', 'roster_url': 'https://chouteaucountysheriff.com/', 'phone': '406-622-3660', 'has_online_roster': True},
-    'custer': {'name': 'Custer', 'roster_url': 'https://ccmtgov-my.sharepoint.com/:b:/g/personal/jailroster_cascadecountymt_gov', 'phone': '406-874-3300', 'has_online_roster': True},
+    'custer': {'name': 'Custer', 'roster_url': 'https://custercountymt.gov/emergency-enforcement/sheriff/', 'phone': '406-874-3300', 'has_online_roster': True},
     'daniels': {'name': 'Daniels', 'roster_url': None, 'phone': '406-487-2691', 'has_online_roster': False},
     'dawson': {'name': 'Dawson', 'roster_url': 'https://www.dawsoncountymontana.com/sheriff', 'phone': '406-377-7600', 'has_online_roster': True},
     'deer-lodge': {'name': 'Deer Lodge', 'roster_url': 'https://www.adlc.us/DocumentCenter/View/248/Jail-Roster-08292025-PDF', 'phone': '406-563-5421', 'has_online_roster': True},
@@ -11838,8 +11838,7 @@ def _sync_jail_booking_sources(conn):
                 roster_url = ?,
                 phone = ?,
                 coverage_tier = ?,
-                is_featured = ?,
-                is_enabled = 1
+                is_featured = ?
             WHERE county_slug = ?
               AND (
                 COALESCE(county_name, '') != ?
@@ -11848,7 +11847,6 @@ def _sync_jail_booking_sources(conn):
                 OR COALESCE(phone, '') != COALESCE(?, '')
                 OR COALESCE(coverage_tier, '') != ?
                 OR COALESCE(is_featured, 0) != ?
-                OR COALESCE(is_enabled, 1) != 1
               )
             ''',
             (
@@ -14977,7 +14975,7 @@ CITY_DATA = {
         'name': 'Livingston',
         'county': 'Park',
         'county_slug': 'park',
-        'county_roster_url': 'https://www.parkcounty.org/Government-Departments/Sheriff-s-Office/Inmates-Housed/',
+        'county_roster_url': 'https://www.parkcountymt.gov/Government-Departments/Sheriff-s-Office/Inmates-Housed/',
         'pd_name': 'Livingston Police Department',
         'pd_phone': None,
         'pd_url': None,
