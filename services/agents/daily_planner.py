@@ -46,6 +46,15 @@ GAP_WARN_HOURS = 72
 GAP_CRITICAL_HOURS = 120
 STUCK_PDF_HOURS = 6
 
+# Sources the publishing agency has disabled at the source. They stay enabled
+# in jail_booking_sources (the row is the only record of the source and can be
+# re-enabled if the agency later publishes a public roster) and the hourly
+# sweep skips them via SKIPPED_SOURCES, but they are known, accepted outages.
+# They must never read as a new failure and must not generate outreach emails.
+POLICY_BLOCKED_SOURCES = {
+    "big-horn": "agency disabled public inmate access (CitizenRIMS inmatesEnabled=false)",
+}
+
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
@@ -223,10 +232,12 @@ def _county_ingest_gaps(conn: sqlite3.Connection) -> list[dict]:
     either miss most counties or invent 9999h gaps for counties that are
     current through their roster feed.
 
-    Each entry is ``{county, slug, hours, last_at, source, reason}``.
-    ``hours`` is 9999.0 and ``reason`` is set when a county has an adapter but
-    no successful ingest at all. If the database has no readable ingest source,
-    one explicit "(schema)" gap is returned instead of an empty list.
+    Each entry is ``{county, slug, hours, last_at, source, reason,
+    policy_blocked}``. ``hours`` is 9999.0 and ``reason`` is set when a county
+    has an adapter but no successful ingest at all. ``policy_blocked`` marks
+    sources the agency has disabled at the source; they stay visible but are
+    not actionable gaps or outreach targets. If the database has no readable
+    ingest source, one explicit "(schema)" gap is returned instead of [].
     """
     now = _utcnow()
     states: dict[str, dict] = {}
@@ -330,6 +341,14 @@ def _county_ingest_gaps(conn: sqlite3.Connection) -> list[dict]:
         for row in _fetch_rows(conn, blotter_sql):
             note(row["county"], row["last_at"], "blotter", row["county_name"])
 
+    # Classify publisher-disabled sources as known policy blocks. They stay in
+    # the population (the row is the only record and may become viable), but
+    # report generators must keep them out of the actionable gap/outreach lists.
+    for county, entry in states.items():
+        if entry["last_at"] is None and county in POLICY_BLOCKED_SOURCES:
+            entry["policy_blocked"] = True
+            entry["reason"] = f"policy-blocked: {POLICY_BLOCKED_SOURCES[county]}"
+
     if not states:
         return [{
             "county": "(schema)",
@@ -354,6 +373,7 @@ def _county_ingest_gaps(conn: sqlite3.Connection) -> list[dict]:
                 "last_at": None,
                 "source": "none",
                 "reason": entry["reason"] or "no successful ingest",
+                "policy_blocked": bool(entry.get("policy_blocked")),
             })
             continue
         gaps.append({
@@ -363,6 +383,7 @@ def _county_ingest_gaps(conn: sqlite3.Connection) -> list[dict]:
             "last_at": entry["last_at"].strftime("%Y-%m-%d %H:%M:%S"),
             "source": entry["source"],
             "reason": None,
+            "policy_blocked": bool(entry.get("policy_blocked")),
         })
     gaps.sort(key=lambda gap: gap["hours"], reverse=True)
     return gaps
@@ -753,6 +774,8 @@ def _generate_ops_tasks(conn: sqlite3.Connection | None) -> None:
 
 def _generate_ingest_tasks(conn: sqlite3.Connection | None) -> None:
     gaps = _county_ingest_gaps(conn) if conn else []
+    policy_blocked = [g for g in gaps if g.get("policy_blocked")]
+    gaps = [g for g in gaps if not g.get("policy_blocked")]
     stuck = _stuck_pdfs()
     jail_stale = _jail_roster_stale(conn) if conn else []
     rq_errors = _log_tail_errors("rq-ingestion", 24)
@@ -761,6 +784,19 @@ def _generate_ingest_tasks(conn: sqlite3.Connection | None) -> None:
     warn = [g for g in gaps if GAP_WARN_HOURS <= g["hours"] < GAP_CRITICAL_HOURS]
 
     lines = ["# Daily Pipeline Health Report", ""]
+
+    # Policy-blocked sources are known, accepted outages. Show them in their
+    # own section so they never read as a new failure or an outreach target.
+    if policy_blocked:
+        lines += [
+            "## Known policy-blocked sources (accepted, not failures)",
+            "",
+        ]
+        for g in policy_blocked[:10]:
+            lines.append(f"- {_gap_line(g)}")
+        if len(policy_blocked) > 10:
+            lines.append(f"- ...and {len(policy_blocked) - 10} more")
+        lines += [""]
 
     # County gaps
     lines += ["## County ingest gaps", ""]
@@ -777,7 +813,10 @@ def _generate_ingest_tasks(conn: sqlite3.Connection | None) -> None:
             lines.append(f"- {_gap_line(g)}")
         lines.append("")
     if not critical and not warn:
-        lines += ["All counties within 72h window. ✓", ""]
+        if policy_blocked:
+            lines += ["All active counties within 72h window. ✓", ""]
+        else:
+            lines += ["All counties within 72h window. ✓", ""]
 
     # Stuck PDFs
     lines += ["## Stuck PDFs", ""]
@@ -915,7 +954,10 @@ def _generate_dev_tasks(conn: sqlite3.Connection | None) -> None:
 
 def _generate_civic_tasks(conn: sqlite3.Connection | None) -> None:
     gaps = _county_ingest_gaps(conn) if conn else []
-    long_silent = [g for g in gaps if g["hours"] >= 7 * 24]
+    policy_blocked = [g for g in gaps if g.get("policy_blocked")]
+    long_silent = [
+        g for g in gaps if not g.get("policy_blocked") and g["hours"] >= 7 * 24
+    ]
 
     lines = ["# Daily Civic Work", ""]
 
@@ -933,7 +975,28 @@ def _generate_civic_tasks(conn: sqlite3.Connection | None) -> None:
             lines.append(f"- ...and {len(long_silent) - 5} more")
         lines.append("")
     else:
-        lines += ["No counties silent >7 days. ✓", ""]
+        if policy_blocked:
+            lines += ["No active counties silent >7 days. ✓", ""]
+        else:
+            lines += ["No counties silent >7 days. ✓", ""]
+
+    # Policy-blocked sources are not outreach targets: the agency has disabled
+    # public access, so a check-in email would be noise. List them for context
+    # only, so the report documents the accepted outage without drafting mail.
+    if policy_blocked:
+        lines += [
+            "## Known policy-blocked sources (not outreach targets)",
+            "",
+            "These agencies have disabled public inmate access; the source stays "
+            "enabled in the registry and is skipped by the hourly sweep. They are "
+            "known outages, not new failures, and must not generate outreach emails.",
+            "",
+        ]
+        for g in policy_blocked[:5]:
+            lines.append(f"- {_gap_line(g)}")
+        if len(policy_blocked) > 5:
+            lines.append(f"- ...and {len(policy_blocked) - 5} more")
+        lines += [""]
 
     lines += [
         "## Source expansion research",

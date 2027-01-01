@@ -218,6 +218,34 @@ def test_enabled_source_that_never_succeeded_is_an_explicit_gap(tmp_path):
         tmp_path / "never.db",
         sources=[
             (
+                "sanders",
+                "Sanders",
+                1,
+                None,
+                "Sanders roster temporarily unavailable: 404 Client Error",
+            ),
+        ],
+    )
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    try:
+        gaps = daily_planner._county_ingest_gaps(conn)
+    finally:
+        conn.close()
+
+    assert len(gaps) == 1
+    gap = gaps[0]
+    assert gap["county"] == "Sanders"
+    assert gap["hours"] == 9999.0
+    assert gap["reason"] and "never succeeded" in gap["reason"]
+
+
+def test_policy_blocked_source_is_flagged_but_not_a_new_gap(tmp_path):
+    """A publisher-disabled source is visible, but labelled policy-blocked."""
+    db = _make_db(
+        tmp_path / "policy.db",
+        sources=[
+            (
                 "big-horn",
                 "Big Horn",
                 1,
@@ -237,7 +265,8 @@ def test_enabled_source_that_never_succeeded_is_an_explicit_gap(tmp_path):
     gap = gaps[0]
     assert gap["county"] == "Big Horn"
     assert gap["hours"] == 9999.0
-    assert gap["reason"] and "never succeeded" in gap["reason"]
+    assert gap["policy_blocked"] is True
+    assert gap["reason"].startswith("policy-blocked:")
 
 
 def test_works_with_minimal_source_columns(tmp_path):
@@ -271,7 +300,8 @@ def test_works_with_minimal_source_columns(tmp_path):
     by_county = _by_county(gaps)
     assert by_county["silver bow"]["hours"] >= 215
     assert by_county["big horn"]["hours"] == 9999.0
-    assert "never succeeded" in by_county["big horn"]["reason"]
+    assert by_county["big horn"]["policy_blocked"] is True
+    assert "policy-blocked" in by_county["big horn"]["reason"]
 
 
 def test_empty_database_returns_an_explicit_schema_gap_not_empty(tmp_path):
@@ -391,3 +421,75 @@ def test_civic_planner_prints_check_when_everything_is_fresh(tmp_path, monkeypat
     text = written.read_text()
     assert "No counties silent >7 days. ✓" in text
     assert "## County outreach targets" not in text
+
+def test_ingest_report_separates_policy_blocked_from_real_gaps(tmp_path, monkeypatch):
+    """Policy-blocked Big Horn is documented; Sanders still raises as critical."""
+    db = _make_db(
+        tmp_path / "policy_mixed.db",
+        blotters=[("Sanders", _days_ago(8))],
+        sources=[
+            ("big-horn", "Big Horn", 1, None, "Big Horn County CitizenRIMS ..."),
+            ("sanders", "Sanders", 1, None, "Sanders roster temporarily unavailable"),
+            ("jefferson", "Jefferson", 1, _hours_ago(1), ""),
+        ],
+    )
+    queue = tmp_path / "queue"
+    monkeypatch.setattr(daily_planner, "QUEUE_ROOT", queue)
+
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    try:
+        daily_planner._generate_ingest_tasks(conn)
+    finally:
+        conn.close()
+
+    text = next((queue / "ingest").glob("*-daily-pipeline-health.md")).read_text()
+    assert "Known policy-blocked sources" in text
+    assert "Big Horn" in text
+    assert "CRITICAL (>120h gap) — 1 counties" in text
+    assert "Sanders" in text
+
+
+def test_civic_planner_excludes_policy_blocked_from_outreach(tmp_path, monkeypatch):
+    """A policy-blocked county is documented, never an outreach target."""
+    db = _make_db(
+        tmp_path / "policy_civic.db",
+        sources=[
+            ("big-horn", "Big Horn", 1, None, "Big Horn County CitizenRIMS ..."),
+            ("jefferson", "Jefferson", 1, _hours_ago(1), ""),
+        ],
+    )
+    queue = tmp_path / "queue"
+    monkeypatch.setattr(daily_planner, "QUEUE_ROOT", queue)
+
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    try:
+        daily_planner._generate_civic_tasks(conn)
+    finally:
+        conn.close()
+
+    text = next((queue / "civic").glob("*-daily-civic-work.md")).read_text()
+    assert "County outreach targets" not in text
+    assert "No active counties silent >7 days. ✓" in text
+    assert "Known policy-blocked sources" in text
+    assert "Big Horn" in text
+
+
+def test_policy_blocked_source_with_a_success_is_not_flagged(tmp_path):
+    """If the agency later publishes a roster, the block label must clear."""
+    db = _make_db(
+        tmp_path / "policy_recovered.db",
+        sources=[("big-horn", "Big Horn", 1, _hours_ago(2), "")],
+        blotters=[("Big Horn", _days_ago(30))],
+    )
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    try:
+        gaps = daily_planner._county_ingest_gaps(conn)
+    finally:
+        conn.close()
+
+    gap = _by_county(gaps)["big horn"]
+    assert gap["policy_blocked"] is False
+    assert gap["hours"] < 24  # the fresh roster beats the 30-day blotter
