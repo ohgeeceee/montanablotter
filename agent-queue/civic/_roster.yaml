@@ -1,5 +1,5 @@
 roster_version: 1.1.0
-last_reviewed: '2026-12-31'
+last_reviewed: '2027-01-01'
 counties:
   Beaverhead:
     county: Beaverhead
@@ -23,10 +23,10 @@ counties:
       name: Beaverhead County Detention Center
       url: https://beaverheadcountymt.gov/departments/sheriff/jail-roster/
       phone: 406-683-3700
-      last_success_at: '2026-12-31 02:16:00'
+      last_success_at: '2027-01-01 16:13:48'
       latest_error: null
     last_contact_at: null
-    notes: Adapter live (beaverhead_inmate.py / roster_generic). Jail-roster page links Jail-Roster.pdf, created 2026-12-30 00:44 UTC, 4 pp, 13 current inmates (12/30/26 bookings); all 13 present in DB (one fewer than the 12/28 snapshot — a release). 13 records in current snapshot.
+    notes: Adapter live (beaverhead_inmate.py / roster_generic). Jail-roster page links Jail-Roster.pdf, created 2026-12-30 00:44 UTC, 4 pp, 13 current inmates (12/30/26 bookings); all 13 present in DB (one fewer than the 12/28 snapshot — a release). 2027-01-01 16:13 run fetched 13, 0 new; PDF unchanged.
   Big Horn:
     county: Big Horn
     state: MT
@@ -52,7 +52,7 @@ counties:
       last_success_at: null
       latest_error: Big Horn County CitizenRIMS has public inmate access disabled by the agency.
     last_contact_at: null
-    notes: Blocked by source policy, not parser. Detention page's inmate link (bhcsd.crimegraphics.com) 301-redirects to citizenrims.com; agency config inmatesEnabled=false. Outreach-only; no adapter.
+    notes: "Blocked by source policy, not parser. Detention page's inmate link (bhcsd.crimegraphics.com) 301-redirects to citizenrims.com; agency config inmatesEnabled=false. Outreach-only; no adapter. Re-verified 2027-01-01: page 200, link 301→citizenrims.com 200; still blocked. 31 Dec access/feed draft queued."
   Blaine:
     county: Blaine
     state: MT
@@ -135,10 +135,10 @@ counties:
       name: Chouteau County Detention Center roster PDF
       url: https://www.chouteaucountymt.gov/sheriff
       phone: 406-622-3660
-      last_success_at: '2026-12-31 02:16:00'
+      last_success_at: '2027-01-01 16:13:48'
       latest_error: null
     last_contact_at: null
-    notes: Adapter re-discovers the rotating Inmate_Population_YYYY-MM-DD_HHMMSS.pdf from the sheriff page. Only file still posted is Inmate_Population_2026-10-23_051413.pdf (created 2026-10-22 22:14 UTC; printed 10/23/2026; 14 records) — 69 days stale. Fetch succeeds but adds no new records; request refresh.
+    notes: "Adapter re-discovers the rotating Inmate_Population_YYYY-MM-DD_HHMMSS.pdf from the sheriff page. Only file still posted is Inmate_Population_2026-10-23_051413.pdf (created 2026-10-22 22:14 UTC; printed 10/23/2026; 14 records) — 70 days stale. 2027-01-01 16:13 run fetched 14, 0 new; PDF unchanged. 31 Dec refresh draft queued."
   Custer:
     county: Custer
     state: MT
@@ -281,10 +281,10 @@ counties:
       name: Glacier County Detention Center
       url: https://glaciercountymt.gov/category/jail-roster/
       phone: 406-873-2711
-      last_success_at: '2026-12-31 02:16:00'
+      last_success_at: '2027-01-01 16:13:48'
       latest_error: null
     last_contact_at: null
-    notes: Adapter parses the daily Active Inmate Report PDF (weekday posts). 2026-12-30 08:11 report (JN357_081120), 19 inmates; 19 records fetched 2026-12-31 02:16 with 0 new (same 19 as 12/29). Category RSS returns empty — scrape the page or WP REST API.
+    notes: "Adapter parses the daily Active Inmate Report PDF (weekday posts). 2026-12-31 08:02 report (JN357_075938, 12/31 07:59), 19 inmates; 2027-01-01 16:13 run fetched 19, 0 new (same 19 as 12/30). Prior day: 2026-12-30 08:11 report (JN357_081120), 19 inmates. Category RSS returns empty — scrape the page or WP REST API."
   Golden Valley:
     county: Golden Valley
     state: MT
@@ -329,7 +329,7 @@ counties:
       name: Hill County Detention Center (daily DOCX)
       url: https://hillso.org
       phone: 406-265-5481
-      last_success_at: '2026-12-29 15:31:46'
+      last_success_at: '2026-12-31 14:00:05'
       latest_error: null
     - type: official_roster_pdf
       name: Hill County Detention Center Inmate Population List (PDF)
@@ -338,7 +338,7 @@ counties:
       last_success_at: null
       latest_error: null
     last_contact_at: null
-    notes: Active via email. Daily JAILROSTER - MM-DD-YY.docx from moxley@hillso.org / reichl@hillso.org, parsed by havre_inmate.py (20261229 ingest OK, 33 records). Latest email 2026-12-29 15:22 (Lucas Shaw); no 12/30 or 12/31 message as of 2026-12-31 02:30 UTC — 12/30 gap. PDF is a text-based Word export (not scanned), 34 numbered rows, dated 2026-12-18; `fetch_hill_pdf_bookings` reader added 2026-12-31 (parses 34 records, 33 dated / 1 ambiguous date) but not ingested — the 12/18 DOCX was already ingested (41 records), so a DB write would duplicate bookings. No web roster exists; Havre PD publishes no roster/log.
+    notes: "Active via email. Daily JAILROSTER/CURRENT JAIL ROSTER - MM-DD-YY.docx from moxley@hillso.org / reichl@hillso.org, parsed by havre_inmate.py. 20261231_JAILROSTER.docx arrived 2026-12-31 14:00:04 (136,232 B, byte-identical to 20261229; 33 records, 0 new bookings) and was ingested 14:00:05, but because source_record_id is date-scoped it created 33 duplicate current rows: 66 current Hill rows for 33 people (e.g. Bacon, Francine rows 7237/7569). The 2026-12-30 message is missing (1-day gap). Fix needed: snapshot-replace/stable-key upsert plus a one-time dedupe of the 33 pairs; not applied in this pass. PDF is a text-based Word export (not scanned), 34 numbered rows, dated 2026-12-18; fetch_hill_pdf_bookings() reader (added 2026-12-31) parses 34 records, 33 dated / 1 ambiguous date, but was not ingested — the 12/18 DOCX was already ingested (41 records), so a DB write would duplicate bookings. No web roster exists; Havre PD publishes no roster/log."
   Jefferson:
     county: Jefferson
     state: MT
