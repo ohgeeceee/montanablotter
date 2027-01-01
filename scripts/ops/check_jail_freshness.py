@@ -48,8 +48,8 @@ EXTERNAL_PATTERNS = (
     "api endpoint not found",          # carbon et al: agency never enabled public API
     "maintenance mode",                # gallatin Zuercher
     "returned html instead of json",   # gallatin Zuercher (maintenance shell)
-    "site times out",                  # broadwater SKIPPED_SOURCES note
-    "connection aborted",              # transient remote drops (broadwater/glacier-class)
+    "site times out",                  # source-side blocks (agency disables a portal)
+    "connection aborted",              # transient remote drops
     "max retries exceeded",            # DNS/connect failures (site down from this host)
     "temporarily unavailable",         # SourceTemporarilyUnavailable wraps
 )

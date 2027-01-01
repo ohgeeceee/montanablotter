@@ -95,7 +95,6 @@ GENERIC_MT_COUNTIES = {
 SUPPORTED_ADAPTERS = SUPPORTED_ADAPTERS | GENERIC_MT_COUNTIES
 
 SKIPPED_SOURCES = {
-    "broadwater": "Site times out from ingest machine (TCP connect to 34.94.199.155:443 fails; both HTTP and HTTPS). Parser ready — re-enable when network path recovers.",
 }
 
 # Same-named counties in other states whose obvious domains get registered
@@ -319,7 +318,7 @@ TRACKED_SOURCES = {
     "broadwater": {
         "county_name": "Broadwater",
         "facility_name": "Broadwater County Detention Center",
-        "roster_url": "https://www.broadwatercountysheriff.org/inmate_roster",
+        "roster_url": "https://www.broadwatercountysheriff.org/roster.php",
         "phone": "406-266-3441",
         "coverage_tier": "standard",
         "is_featured": 0,
