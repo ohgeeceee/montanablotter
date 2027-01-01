@@ -126,7 +126,7 @@ def license_sanction_detail(slug):
     conn = _get_db()
     try:
         row = conn.execute(
-            '''
+            f'''
             SELECT
                 ls.*,
                 lss.board_name AS source_board_name,
@@ -144,7 +144,7 @@ def license_sanction_detail(slug):
             abort(404)
 
         all_sanctions = conn.execute(
-            '''
+            f'''
             SELECT * FROM license_sanctions
             WHERE name_slug = ? AND is_active = 1
               AND {license_public_ready_condition()}
