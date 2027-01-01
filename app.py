@@ -89,6 +89,7 @@ from services.consumer.protection import (
     consumer_protection_context,
     ensure_consumer_source_schema,
     license_public_ready_clause,
+    license_public_ready_condition,
 )
 from services.disposition.lookup import lookup_disposition
 from db import connect_db, connect_page_views, get_db, is_lock_error, write_with_retry
@@ -4469,6 +4470,13 @@ def _overlap_card(entry, records, ctx, *, limit=8):
         if overlap > best_overlap:
             best_overlap = overlap
             best_match = candidate
+        # 1.0 is the maximum achievable overlap, so no later candidate can
+        # improve the result. The original kept the first candidate that hit
+        # the maximum (it only replaced a better match on a strict increase),
+        # so stopping here yields the same card and skips the remaining
+        # neighbours' key-set work.
+        if best_overlap >= 1.0:
+            break
 
     if best_overlap >= 0.7 and best_match is not None:
         return {
@@ -10291,10 +10299,11 @@ def sitemap_charges():
 def sitemap_license_sanctions():
     conn = get_db()
     rows = conn.execute(
-        """
+        f"""
         SELECT name_slug, MAX(COALESCE(updated_at, created_at)) AS updated_at
         FROM license_sanctions
         WHERE is_active = 1
+          AND {license_public_ready_condition()}
         GROUP BY name_slug
         """
     ).fetchall()
