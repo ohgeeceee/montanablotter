@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 80" role="img" aria-label="Montana Blotter logo">
+  <title>Montana Blotter</title>
+  <g transform="translate(8,8)">
+    <rect width="64" height="64" rx="15" fill="#14342B"/>
+    <rect x="14" y="12" width="36" height="41" rx="3" fill="#F7F2E7"/>
+    <path d="M42 12h8l-8 8z" fill="#B4472C"/>
+    <path d="M18 44 27 33l7 7 7-9 9 13" fill="none" stroke="#14342B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="41" cy="27" r="2.4" fill="#B4472C"/>
+    <rect x="20" y="47" width="20" height="2.2" rx="1.1" fill="#14342B" opacity=".28"/>
+  </g>
+  <text x="90" y="53" fill="#16202A" font-family="'Playfair Display', Georgia, 'Times New Roman', serif" font-size="42" font-weight="900" letter-spacing="-0.5">mtblotter<tspan fill="#B4472C">.</tspan></text>
+</svg>

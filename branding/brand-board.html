@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Montana Blotter — Brand Identity</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --pine:#14342B;
+    --paper:#F7F2E7;
+    --ink:#16202A;
+    --muted:#475569;
+    --river:#2C5D6B;
+    --clay:#B4472C;
+    --gold:#C69A4B;
+    --line:rgba(22,32,42,.18);
+    --line-light:rgba(247,242,231,.24);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:17px;
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1440px;margin:0 auto;padding:0 40px}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+  .eyebrow{
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:11px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--clay);margin:0 0 18px;
+  }
+  h1,h2,h3,.wordmark{font-family:"Playfair Display",Georgia,"Times New Roman",serif;font-weight:900;margin:0}
+  h2{font-size:clamp(38px,4.4vw,64px);line-height:1.02;letter-spacing:-.015em;margin:0 0 22px}
+  h3{font-size:clamp(28px,2.4vw,40px);line-height:1.06;letter-spacing:-.01em;margin:0 0 12px}
+  p{margin:0 0 18px}
+  a{color:var(--river)}
+  .topbar{border-bottom:1px solid var(--line)}
+  .topbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:24px;padding-top:18px;padding-bottom:18px}
+  .lockup{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink)}
+  .lockup svg{display:block;flex:none}
+  .lockup .wordmark{font-size:24px;line-height:1;letter-spacing:-.02em}
+  .lockup .wordmark span{color:var(--clay)}
+  .topmeta{font-family:"IBM Plex Mono",monospace;font-size:11px;line-height:1.6;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:right}
+  .hero{padding:78px 0 92px;display:grid;grid-template-columns:1.12fr .88fr;gap:72px;align-items:center}
+  .hero h1{font-size:clamp(58px,7.4vw,112px);line-height:.98;letter-spacing:-.025em;margin:0 0 26px}
+  .hero h1 em{font-style:normal;color:var(--pine)}
+  .hero p{font-size:20px;line-height:1.5;color:#2b3644;max-width:58ch;margin:0 0 26px}
+  .hero .note{font-family:"IBM Plex Mono",monospace;font-size:12px;letter-spacing:.04em;color:var(--muted);margin:0 0 32px}
+  .hero .note .dot{color:var(--clay)}
+  .actions{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+  .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:2px;text-decoration:none;font-family:"IBM Plex Sans",sans-serif;font-size:15px;font-weight:600;line-height:1;border:1px solid transparent}
+  .btn-pine{background:var(--pine);color:var(--paper)}
+  .btn-pine:hover{background:#0e261f}
+  .btn-paper{background:transparent;color:var(--ink);border-color:var(--line)}
+  .btn-paper:hover{border-color:var(--ink)}
+  .hero-panel{background:var(--pine);color:var(--paper);padding:34px 34px 30px;min-height:470px;display:flex;flex-direction:column;justify-content:space-between;border-radius:3px}
+  .panel-top{display:flex;justify-content:space-between;gap:16px;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:rgba(247,242,231,.72)}
+  .countline{display:flex;align-items:flex-end;gap:18px;margin:26px 0 8px}
+  .countline .num{font-family:"Playfair Display",Georgia,serif;font-weight:900;font-size:clamp(120px,14vw,190px);line-height:.78;letter-spacing:-.04em;color:var(--paper)}
+  .countline .cap{font-family:"IBM Plex Sans",sans-serif;font-size:15px;line-height:1.35;color:rgba(247,242,231,.82);max-width:190px;padding-bottom:8px}
+  .dots{display:grid;grid-template-columns:repeat(8,1fr);gap:7px;margin:22px 0 20px}
+  .dot{width:100%;aspect-ratio:1;border-radius:50%;background:rgba(247,242,231,.22)}
+  .dot.on{background:var(--clay)}
+  .panel-foot{border-top:1px solid var(--line-light);padding-top:16px;font-family:"IBM Plex Mono",monospace;font-size:11px;line-height:1.6;letter-spacing:.06em;text-transform:uppercase;color:rgba(247,242,231,.74)}
+  section{padding:84px 0;border-top:1px solid var(--line)}
+  .section-head{display:grid;grid-template-columns:.9fr 1.1fr;gap:48px;align-items:end;margin-bottom:42px}
+  .section-head p{margin:0;color:#2b3644;font-size:18px;max-width:62ch}
+  .logo-grid{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
+  .logo-paper{border:1px solid var(--line);background:#fbf8f0;padding:48px;min-height:340px;display:flex;align-items:center;justify-content:center}
+  .logo-pine{background:var(--pine);color:var(--paper);padding:48px;min-height:340px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;border-radius:3px}
+  .logo-pine .lockup{color:var(--paper)}
+  .logo-pine .lockup .wordmark span{color:#e0a08a}
+  .sizes{display:flex;align-items:flex-end;gap:26px;flex-wrap:wrap;justify-content:center}
+  .sizes .size{text-align:center;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:rgba(247,242,231,.7)}
+  .sizes .size svg{display:block;margin:0 auto 10px}
+  .logo-notes{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:34px;font-size:15px;color:#2b3644}
+  .logo-notes strong{display:block;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--pine);margin-bottom:6px}
+  .palette{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .swatch{border:1px solid var(--line);background:rgba(255,255,255,.22);min-height:230px;display:flex;flex-direction:column}
+  .swatch .chip{height:128px;flex:none}
+  .swatch .body{padding:16px 16px 18px;flex:1}
+  .swatch .name{font-family:"Playfair Display",Georgia,serif;font-weight:700;font-size:22px;line-height:1.1;margin:0 0 4px}
+  .swatch code{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted)}
+  .swatch p{font-size:13px;line-height:1.45;color:#2b3644;margin:10px 0 0}
+  .palette-note{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;align-items:center}
+  .btn-sm{min-height:42px;padding:0 18px;font-size:14px}
+  .type-list{border-top:1px solid var(--line)}
+  .type-row{display:grid;grid-template-columns:180px 1fr;gap:32px;padding:30px 0;border-bottom:1px solid var(--line);align-items:start}
+  .type-row .label{font-family:"IBM Plex Mono",monospace;font-size:11px;line-height:1.6;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .type-row .label strong{display:block;color:var(--ink);font-size:13px;letter-spacing:.02em;text-transform:none;font-family:"IBM Plex Sans",sans-serif;font-weight:600;margin-bottom:4px}
+  .type-sample h3{font-size:clamp(34px,4vw,58px);line-height:1;margin:0 0 10px}
+  .type-sample p{margin:0;max-width:70ch;color:#2b3644}
+  .type-sample.mono-sample h3{font-family:"IBM Plex Mono",monospace;font-weight:500;font-size:clamp(24px,2.6vw,42px);letter-spacing:-.02em}
+  .type-sample.mono-sample p{font-family:"IBM Plex Mono",monospace;font-size:15px;line-height:1.6;color:#2b3644}
+  .voice-quote{font-size:clamp(34px,4.2vw,64px);line-height:1.08;letter-spacing:-.015em;max-width:1100px;margin:0 0 40px}
+  .voice-grid{display:grid;grid-template-columns:1fr 1fr;gap:48px;border-top:1px solid var(--line);padding-top:30px}
+  .voice-col h4{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin:0 0 14px}
+  .voice-col.good h4{color:var(--pine)}
+  .voice-col.bad h4{color:var(--clay)}
+  .voice-col ul{margin:0;padding-left:18px;font-size:16px;line-height:1.55;color:#2b3644}
+  .voice-col li{margin:0 0 10px}
+  .ads-campaign{background:var(--pine);color:var(--paper);padding:54px;display:grid;grid-template-columns:1fr auto;gap:48px;align-items:center;border-radius:3px}
+  .ads-campaign .eyebrow{color:#e0a08a}
+  .ads-campaign h2{color:var(--paper);margin-bottom:14px}
+  .ads-campaign p{color:rgba(247,242,231,.82);max-width:60ch;margin:0}
+  .ads-campaign .dots-ink{max-width:330px}
+  .ads-campaign .dot{background:rgba(247,242,231,.24)}
+  .ads-campaign .dot.on{background:#e0a08a}
+  .ads-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;margin-top:40px}
+  .ad-block{border:1px solid var(--line);padding:36px;background:rgba(255,255,255,.22)}
+  .ad-block h3{font-size:clamp(28px,2.4vw,38px)}
+  .ad-block p{font-size:16px;color:#2b3644}
+  .ad-block .meta{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 16px}
+  .ad-block .sample{border-left:3px solid var(--clay);padding:4px 0 4px 16px;font-family:"Playfair Display",Georgia,serif;font-size:24px;line-height:1.25;margin:20px 0 0}
+  .ethics{background:var(--ink);color:var(--paper);padding:54px 0}
+  .ethics .wrap{display:grid;grid-template-columns:220px 1fr;gap:40px;align-items:center}
+  .ethics h2{color:var(--paper);font-size:clamp(30px,3vw,46px);margin:0}
+  .ethics-items{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin:0;padding:0;list-style:none}
+  .ethics-items li{font-family:"IBM Plex Mono",monospace;font-size:12px;line-height:1.55;letter-spacing:.04em;text-transform:uppercase;color:rgba(247,242,231,.82)}
+  footer{padding:42px 0 64px}
+  .footer-grid{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
+  footer p,footer li{font-size:14px;color:var(--muted);line-height:1.6}
+  footer ul{margin:0;padding-left:18px}
+  .footnote{font-family:"IBM Plex Mono",monospace;font-size:11px;line-height:1.7;letter-spacing:.04em;color:var(--muted);border-top:1px solid var(--line);margin-top:36px;padding-top:20px}
+  @media (max-width:1000px){
+    .hero{grid-template-columns:1fr;gap:44px}
+    #hero .wrap{grid-template-columns:1fr !important}
+    .hero-panel{min-height:0}
+    .section-head{grid-template-columns:1fr;gap:18px}
+    .logo-grid{grid-template-columns:1fr}
+    .palette{grid-template-columns:repeat(2,1fr)}
+    .type-row{grid-template-columns:1fr;gap:12px}
+    .ads-campaign{grid-template-columns:1fr;padding:40px}
+    .ads-campaign .dots-ink{max-width:none}
+    .ads-grid{grid-template-columns:1fr}
+    .ethics .wrap{grid-template-columns:1fr}
+    .ethics-items{grid-template-columns:1fr 1fr}
+    .footer-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:640px){
+    .wrap{padding:0 22px}
+    .topmeta{display:none}
+    .hero{padding:52px 0 64px}
+    .hero h1{font-size:clamp(46px,14vw,76px)}
+    section{padding:64px 0}
+    .logo-paper,.logo-pine{padding:32px}
+    .logo-paper .lockup,.logo-pine .lockup{flex-direction:column;gap:18px}
+    .logo-paper .lockup .wordmark,.logo-pine .lockup .wordmark{font-size:42px}
+    .palette{grid-template-columns:1fr}
+    .voice-grid{grid-template-columns:1fr;gap:28px}
+    .ads-campaign{padding:34px}
+    .ad-block{padding:26px}
+    .ethics-items{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="wrap">
+    <a class="lockup" href="#" aria-label="Montana Blotter brand identity">
+      <svg width="40" height="40" viewBox="0 0 64 64" role="img" aria-label="Montana Blotter mark">
+        <rect width="64" height="64" rx="15" fill="#14342B"/>
+        <rect x="14" y="12" width="36" height="41" rx="3" fill="#F7F2E7"/>
+        <path d="M42 12h8l-8 8z" fill="#B4472C"/>
+        <path d="M18 44 27 33l7 7 7-9 9 13" fill="none" stroke="#14342B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="41" cy="27" r="2.4" fill="#B4472C"/>
+        <rect x="20" y="47" width="20" height="2.2" rx="1.1" fill="#14342B" opacity=".28"/>
+      </svg>
+      <span class="wordmark">mtblotter<span>.</span></span>
+    </a>
+    <div class="topmeta">Brand identity v1.0<br>January 2027<br>mtblotter.com</div>
+  </div>
+</div>
+
+<section class="hero" id="hero" style="border-top:0;padding-top:64px">
+  <div class="wrap" style="display:grid;grid-template-columns:1.12fr .88fr;gap:72px;align-items:center;width:100%">
+    <div>
+      <p class="eyebrow">Public records for all 56 Montana counties</p>
+      <h1>Every county.<br><em>One record.</em></h1>
+      <p>Montana Blotter is the free, independent public-records platform for Montana — plain-language, source-linked, and built by a Montanan. Records from 56 counties, one searchable place.</p>
+      <p class="note">Free <span class="dot">●</span> Open <span class="dot">●</span> Built in Montana</p>
+      <div class="actions">
+        <a class="btn btn-pine" href="#ads">See advertising ideas</a>
+        <a class="btn btn-paper" href="#logo">Meet the identity</a>
+      </div>
+    </div>
+    <div class="hero-panel">
+      <div class="panel-top"><span>56 counties</span><span>One search</span></div>
+      <div>
+        <div class="countline">
+          <div class="num">56</div>
+          <div class="cap">counties. One searchable record, with the official source linked.</div>
+        </div>
+        <div class="dots" aria-label="56 county dots"></div>
+      </div>
+      <div class="panel-foot">Free to read<br>Open source<br>Built by a Montanan</div>
+    </div>
+  </div>
+</section>
+
+<section id="logo">
+  <div class="wrap">
+    <div class="section-head">
+      <div><p class="eyebrow">The mark</p><h2>A folded record,<br>a Montana ridge.</h2></div>
+      <p>The mark is a record sheet with a folded corner, a ridge line and a single clay dot — the one fact that matters. It works as a logo, a favicon, a social avatar and a rubber stamp.</p>
+    </div>
+    <div class="logo-grid">
+      <div class="logo-paper">
+        <a class="lockup" href="#" style="gap:18px">
+          <svg width="92" height="92" viewBox="0 0 64 64" aria-hidden="true">
+            <rect width="64" height="64" rx="15" fill="#14342B"/>
+            <rect x="14" y="12" width="36" height="41" rx="3" fill="#F7F2E7"/>
+            <path d="M42 12h8l-8 8z" fill="#B4472C"/>
+            <path d="M18 44 27 33l7 7 7-9 9 13" fill="none" stroke="#14342B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="41" cy="27" r="2.4" fill="#B4472C"/>
+            <rect x="20" y="47" width="20" height="2.2" rx="1.1" fill="#14342B" opacity=".28"/>
+          </svg>
+          <span class="wordmark" style="font-size:54px">mtblotter<span>.</span></span>
+        </a>
+      </div>
+      <div class="logo-pine">
+        <div class="sizes">
+          <div class="size"><span>64</span><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#14342B"/><rect x="14" y="12" width="36" height="41" rx="3" fill="#F7F2E7"/><path d="M42 12h8l-8 8z" fill="#B4472C"/><path d="M18 44 27 33l7 7 7-9 9 13" fill="none" stroke="#14342B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="41" cy="27" r="2.4" fill="#B4472C"/><rect x="20" y="47" width="20" height="2.2" rx="1.1" fill="#14342B" opacity=".28"/></svg></div>
+          <div class="size"><span>32</span><svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#14342B"/><rect x="14" y="12" width="36" height="41" rx="3" fill="#F7F2E7"/><path d="M42 12h8l-8 8z" fill="#B4472C"/><path d="M18 44 27 33l7 7 7-9 9 13" fill="none" stroke="#14342B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="41" cy="27" r="2.4" fill="#B4472C"/><rect x="20" y="47" width="20" height="2.2" rx="1.1" fill="#14342B" opacity=".28"/></svg></div>
+          <div class="size"><span>16</span><svg width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#14342B"/><rect x="14" y="12" width="36" height="41" rx="3" fill="#F7F2E7"/><path d="M42 12h8l-8 8z" fill="#B4472C"/><path d="M18 44 27 33l7 7 7-9 9 13" fill="none" stroke="#14342B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="41" cy="27" r="2.4" fill="#B4472C"/><rect x="20" y="47" width="20" height="2.2" rx="1.1" fill="#14342B" opacity=".28"/></svg></div>
+        </div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:rgba(247,242,231,.66);text-align:center">Mark on pine / favicon / avatar</div>
+      </div>
+    </div>
+    <div class="logo-notes">
+      <div><strong>Clear space</strong>Keep the height of the lowercase “m” free on all sides. Do not crowd the lockup with navigation or text.</div>
+      <div><strong>Don’ts</strong>No stretching, rotation, shadows or outlines. No mugshots. No gavel/scales/shield clichés. No pine-on-pine.</div>
+    </div>
+  </div>
+</section>
+
+<section id="color">
+  <div class="wrap">
+    <div class="section-head">
+      <div><p class="eyebrow">Color</p><p>Pine for place, paper for reading, river for links, clay for signal. Gold is a highlight, never a text color.</p></div>
+      <p>The product UI keeps its existing functional slate base. This palette governs the brand, marketing, editorial and press materials.</p>
+    </div>
+    <div class="palette">
+      <div class="swatch"><div class="chip" style="background:#14342B"></div><div class="body"><p class="name">Pine</p><code>#14342B</code><p>Primary brand, dark surfaces, headlines on light. White on Pine 13.5:1.</p></div></div>
+      <div class="swatch"><div class="chip" style="background:#F7F2E7;border-bottom:1px solid var(--line)"></div><div class="body"><p class="name">Paper</p><code>#F7F2E7</code><p>Warm editorial background and print stock. Ink on Paper 14.8:1.</p></div></div>
+      <div class="swatch"><div class="chip" style="background:#16202A"></div><div class="body"><p class="name">Ink</p><code>#16202A</code><p>Body text and wordmark. Use for reading, not large dark surfaces.</p></div></div>
+      <div class="swatch"><div class="chip" style="background:#2C5D6B"></div><div class="body"><p class="name">River</p><code>#2C5D6B</code><p>Links, secondary brand, water/data accents. River on Paper 6.5:1.</p></div></div>
+      <div class="swatch"><div class="chip" style="background:#B4472C"></div><div class="body"><p class="name">Clay</p><code>#B4472C</code><p>Signal, CTA, the logo dot. Clay on Paper 4.85:1; white on Clay 5.4:1.</p></div></div>
+      <div class="swatch"><div class="chip" style="background:#C69A4B"></div><div class="body"><p class="name">Gold</p><code>#C69A4B</code><p>Decorative highlight only. 2.3:1 — never body text.</p></div></div>
+      <div class="swatch"><div class="chip" style="background:#475569"></div><div class="body"><p class="name">Slate</p><code>#475569</code><p>Muted UI text. Use this, not #64748B, for small text.</p></div></div>
+      <div class="swatch"><div class="chip" style="background:#FFFFFF;border-bottom:1px solid var(--line)"></div><div class="body"><p class="name">Paper white</p><code>#FFFFFF</code><p>Cards and form surfaces on paper.</p></div></div>
+    </div>
+    <div class="palette-note">
+      <a class="btn btn-pine btn-sm" href="#">Primary button</a>
+      <a class="btn btn-paper btn-sm" href="#">Secondary button</a>
+      <a href="#">Link in river</a>
+      <span class="mono" style="font-size:12px;color:var(--muted)">Ratio: 60% paper / 25% pine-ink / 10% river / 5% clay-gold</span>
+    </div>
+  </div>
+</section>
+
+<section id="type">
+  <div class="wrap">
+    <div class="section-head">
+      <div><p class="eyebrow">Typography</p><h2>Editorial headlines.<br>Plain body. Precise data.</h2></div>
+      <p>Three families, three jobs. Playfair Display gives the brand its newspaper gravity; IBM Plex Sans keeps the reading clear; IBM Plex Mono makes records feel exact.</p>
+    </div>
+    <div class="type-list">
+      <div class="type-row">
+        <div class="label"><strong>Playfair Display 700 / 900</strong>Headlines<br>Georgia fallback</div>
+        <div class="type-sample"><h3>Every county. One record.</h3><p style="font-family:'Playfair Display',Georgia,serif;font-size:22px;line-height:1.35">A free, independent public-records platform for all 56 Montana counties.</p></div>
+      </div>
+      <div class="type-row">
+        <div class="label"><strong>IBM Plex Sans 400 / 500 / 600</strong>Body &amp; UI<br>System fallback</div>
+        <div class="type-sample"><h3>Records, read plainly.</h3><p style="font-size:19px;line-height:1.6">The booking page lists a $2,500 bond. The sheriff’s office published the roster on March 3. We link the source and explain what the record says — without guessing.</p></div>
+      </div>
+      <div class="type-row">
+        <div class="label"><strong>IBM Plex Mono 400 / 500</strong>Data<br>Monospace fallback</div>
+        <div class="type-sample mono-sample"><h3>03598 · 12-31-2026 21:10 · $30,285.00</h3><p>Booking number, timestamp and bond value set in mono so records scan quickly. Use mono for identifiers, statutes, dates and table data — not paragraphs.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="voice">
+  <div class="wrap">
+    <div class="section-head">
+      <div><p class="eyebrow">Voice</p><h2>The informed neighbor.</h2></div>
+      <p>Practical, candid, local, precise and unfussy. A good librarian who has lived here. Confident enough to say “the record says this,” warm enough to explain why it matters.</p>
+    </div>
+    <p class="voice-quote">“We publish what agencies publish. We explain what it means.”</p>
+    <div class="voice-grid">
+      <div class="voice-col good">
+        <h4>Plain / human</h4>
+        <ul>
+          <li>“The booking page lists a $2,500 bond.”</li>
+          <li>“The sheriff’s office reported the person missing.”</li>
+          <li>“This record was published by the county on March 3.”</li>
+          <li>“We couldn’t confirm that detail.”</li>
+        </ul>
+      </div>
+      <div class="voice-col bad">
+        <h4>No / not us</h4>
+        <ul>
+          <li>“He got off cheap.”</li>
+          <li>“Fugitive on the run.”</li>
+          <li>“Secret document proves…”</li>
+          <li>Invented certainty or crime-show framing.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="ads">
+  <div class="wrap">
+    <div class="section-head">
+      <div><p class="eyebrow">Advertising direction</p><h2>Useful before clever.</h2></div>
+      <p>The brand is a public-service tool, not a data-broker ad. Ads should feel calm, local and specific — and always point back to the free record and its source.</p>
+    </div>
+
+    <div class="ads-campaign">
+      <div>
+        <p class="eyebrow">Campaign / 56 counties</p>
+        <h2>56 counties.<br>One search.</h2>
+        <p>A dot-grid count campaign: 56 short social posts, one per county, each showing a useful search example. A landing page, local newsletter and a small out-of-home test carry the line.</p>
+      </div>
+      <div class="dots-ink">
+        <div class="dots" aria-label="56 county dots"></div>
+        <div class="panel-foot" style="color:rgba(247,242,231,.74)">One search across every county.<br>mtblotter.com</div>
+      </div>
+    </div>
+
+    <div class="ads-grid">
+      <div class="ad-block">
+        <p class="meta">The paper trail / documentary series</p>
+        <h3>Records that changed a local outcome.</h3>
+        <p>60–90 second stories built from public records and interviews — a wrongful-conviction lead, a missing-person record, a budget decision. Citations, context and a clear source link. Not a crime show.</p>
+        <p class="sample">“One document. One deadline. One county that answered.”</p>
+      </div>
+      <div class="ad-block">
+        <p class="meta">Ask the record / SEO + search</p>
+        <h3>Practical pages for practical questions.</h3>
+        <p>“How to look up a jail booking in Montana,” “What a court docket tells you,” “Missing persons: official places to look.” Answer the question, link the official source, offer the cross-county search.</p>
+        <p class="sample">“Montana Jail Roster — 56 Counties, Free. Official sources linked.”</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="ethics">
+  <div class="wrap">
+    <h2>Guardrails.</h2>
+    <ul class="ethics-items">
+      <li>No mugshot marketing.</li>
+      <li>No data-broker voice.</li>
+      <li>Sources linked, dates stated.</li>
+      <li>Corrections fast and visible.</li>
+    </ul>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <p><strong>Montana Blotter</strong><br>Brand identity v1.0 — January 2027.<br>A directional direction for marketing, editorial, press and partner materials. The public-product UI keeps its existing functional slate/Tailwind base.</p>
+      </div>
+      <div>
+        <p><strong>Assets</strong></p>
+        <ul>
+          <li><code>branding/logo-mark.svg</code></li>
+          <li><code>branding/logo-lockup.svg</code></li>
+          <li><code>branding/brand-board.html</code></li>
+          <li><code>branding/mtblotter-brand-guide.md</code></li>
+        </ul>
+      </div>
+    </div>
+    <p class="footnote">Directional brand identity, not legal or trademark clearance. Run a trademark search and get legal review before public use. Advertising claims must be accurate and reviewed for public-records/privacy context.</p>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll('.dots').forEach(function (root) {
+    for (var i = 0; i < 56; i++) {
+      var d = document.createElement('span');
+      d.className = 'dot' + (i === 27 ? ' on' : '');
+      root.appendChild(d);
+    }
+  });
+</script>
+</body>
+</html>
