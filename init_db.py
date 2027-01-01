@@ -961,20 +961,31 @@ def ensure_lawyer_ad_schema(conn: sqlite3.Connection) -> None:
             occurred_at TEXT NOT NULL DEFAULT (datetime('now'))
         )
     ''')
-    # Drop the older full unique index from before this schema learned about
-    # partial uniqueness. Safe to run on every migration.
-    try:
-        conn.execute('DROP INDEX IF EXISTS idx_lawyer_listing_event_dedupe')
-    except sqlite3.OperationalError:
-        pass
-    # Deduped impressions: at most one per (order, IP, county, day). Partial
-    # index keeps clicks/calls/leads from being blocked by the same uniqueness
-    # rule — those are explicit user actions and must count every time.
-    conn.execute('''
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_lawyer_listing_event_dedupe
-        ON lawyer_listing_events(order_id, ip_hash, county, date(occurred_at))
-        WHERE event_type = 'impression'
-    ''')
+    # The dedupe index is partial (impressions only). It used to be dropped
+    # and recreated on every call, which turned a homepage page view into a
+    # schema write; only rebuild when the index is missing or is still the old
+    # full unique index.
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?",
+        ('idx_lawyer_listing_event_dedupe',),
+    ).fetchone()
+    existing_sql = (row[0] or '') if row is not None else ''
+    existing_lower = existing_sql.lower()
+    if 'where' not in existing_lower or 'impression' not in existing_lower:
+        # Drop the older full unique index from before this schema learned about
+        # partial uniqueness.
+        try:
+            conn.execute('DROP INDEX IF EXISTS idx_lawyer_listing_event_dedupe')
+        except sqlite3.OperationalError:
+            pass
+        # Deduped impressions: at most one per (order, IP, county, day). Partial
+        # index keeps clicks/calls/leads from being blocked by the same uniqueness
+        # rule — those are explicit user actions and must count every time.
+        conn.execute('''
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_lawyer_listing_event_dedupe
+            ON lawyer_listing_events(order_id, ip_hash, county, date(occurred_at))
+            WHERE event_type = 'impression'
+        ''')
     for col, definition in [
         ('consent_at', 'TEXT'),
         ('consent_ip_hash', 'TEXT'),

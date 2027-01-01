@@ -505,3 +505,47 @@ class ProvenanceBatchingTests(unittest.TestCase):
             )
             self.assertEqual(fingerprint(old), fingerprint(by_id[post_id]['confidence_badge']),
                              f'homepage annotation mismatch for post {post_id}')
+    def test_card_cache_is_stable_and_invalidated_on_write(self):
+        """The provenance card cache must not change values and must expire on write.
+
+        Two passes over the same posts with no writes must produce identical
+        badges (the second is served from the cache), and a commit that changes
+        a source record must invalidate the entry and rebuild the card.
+        """
+        posts = [dict(id=post_id) for post_id in self.post_ids[:3]]
+
+        def badges():
+            return [
+                json.dumps(item['confidence_badge'], sort_keys=True, default=str)
+                for item in app_module._annotate_posts_with_confidence(self.conn, posts)
+            ]
+
+        first = badges()
+        second = badges()
+        self.assertEqual(first, second, 'cached badges differ from the fresh pass')
+
+        blotter_id = int(self._post_rows([self.post_ids[0]])[self.post_ids[0]]['blotter_id'])
+        row = self.conn.execute(
+            "SELECT id FROM records WHERE blotter_id = ? AND COALESCE(location, '') != '' "
+            'ORDER BY id LIMIT 1',
+            (blotter_id,),
+        ).fetchone()
+        self.assertIsNotNone(row, 'fixture needs a record with a location to invalidate on')
+        self.conn.execute('UPDATE records SET location = ? WHERE id = ?', ('', row['id']))
+        self.conn.commit()
+
+        third = badges()
+        self.assertNotEqual(first, third, 'source write did not invalidate the provenance card cache')
+        # The rebuilt value must still match the legacy implementation for the
+        # edited post, not merely differ from the cache.
+        edited = app_module._annotate_posts_with_confidence(
+            self.conn, [dict(id=self.post_ids[0])]
+        )[0]['confidence_badge']
+        legacy = app_module._confidence_badge_meta(
+            legacy_card(
+                self.conn,
+                self._post_rows([self.post_ids[0]])[self.post_ids[0]],
+                self._blotter_records_for_post(self.post_ids[0]),
+            )
+        )
+        self.assertEqual(fingerprint(legacy), fingerprint(edited))

@@ -6,12 +6,14 @@ import os
 import sqlite3
 import hashlib
 import json
+import copy
 import csv
 import io
 import hmac
 import secrets
 import smtplib
 import threading
+import time as _time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -1600,12 +1602,21 @@ def _newspaper_stats() -> dict:
         except Exception:
             pass
         try:
-            row = conn.execute("SELECT MIN(date(upload_date)), MAX(date(upload_date)) FROM records").fetchone()
+            record_columns = {col[1] for col in conn.execute("PRAGMA table_info(records)")}
+            if 'upload_date' in record_columns:
+                row = conn.execute(
+                    "SELECT MIN(date(upload_date)), MAX(date(upload_date)) FROM records"
+                ).fetchone()
+            else:
+                # The live `records` table has no upload_date column, so this
+                # is the created_at path. created_at is stored canonically
+                # ('YYYY-MM-DD HH:MM:SS'); raw MIN/MAX skips the per-row
+                # date() call that made the old form ~2x slower.
+                row = conn.execute(
+                    "SELECT MIN(created_at), MAX(created_at) FROM records"
+                ).fetchone()
         except Exception:
-            try:
-                row = conn.execute("SELECT MIN(date(created_at)), MAX(date(created_at)) FROM records").fetchone()
-            except Exception:
-                row = None
+            row = None
         if row:
             try:
                 import datetime as _dt
@@ -4873,6 +4884,71 @@ def _provenance_card(entry, records, ctx):
     }
 
 
+# ---------------------------------------------------------------------------
+# Provenance card cache
+# ---------------------------------------------------------------------------
+# A card is pure derived data (posts/records/blotters/ingestion_jobs/
+# pipeline_events), and rebuilding one costs a few ms of Python on top of the
+# overlap key scoring. The fingerprint is the (mtime, size) of the sqlite file
+# and its WAL/shm siblings: any ingest commit lands in the WAL and bumps it, so
+# entries are invalidated by writes rather than by a timer. The TTL is a
+# backstop for a stat that somehow fails to move and bounds staleness if it
+# does. Each consumer gets a deep copy because the record path appends
+# " Linked report: ..." to the card in place and would otherwise corrupt the
+# cached post card.
+
+_PROVENANCE_CACHE_TTL_SECONDS = 30.0
+_PROVENANCE_CACHE_MAX_ENTRIES = 512
+_provenance_card_cache: dict[tuple, tuple[str, float, dict]] = {}
+_provenance_card_cache_lock = threading.Lock()
+
+
+def _provenance_data_version() -> str:
+    """Cheap, connection-free fingerprint of the main database file.
+
+    The -shm sibling is deliberately excluded: it is the WAL index and readers
+    touch it, which would invalidate on every single read. The main file and the
+    WAL only move on writes (a checkpoint moves the main file), so this stays
+    stable across reads and still invalidates on any ingest commit. The path is
+    part of the value so switching databases cannot hit a stale entry.
+    """
+    parts = [config.DB_PATH]
+    for suffix in ('', '-wal'):
+        try:
+            st = os.stat(config.DB_PATH + suffix)
+        except OSError:
+            parts.append('missing')
+            continue
+        parts.append(f'{st.st_mtime_ns}:{st.st_size}')
+    return '|'.join(parts)
+
+
+def _provenance_card_cached(entry, records, ctx):
+    key = (entry['kind'], int(entry['id']))
+    try:
+        version = getattr(g, '_provenance_data_version', None)
+        if version is None:
+            version = _provenance_data_version()
+            g._provenance_data_version = version
+    except Exception:
+        version = _provenance_data_version()
+
+    hit = _provenance_card_cache.get(key)
+    if hit is not None and hit[0] == version:
+        if (_time.monotonic() - hit[1]) < _PROVENANCE_CACHE_TTL_SECONDS:
+            return copy.deepcopy(hit[2])
+        with _provenance_card_cache_lock:
+            _provenance_card_cache.pop(key, None)
+
+    card = _provenance_card(entry, records, ctx)
+    now = _time.monotonic()
+    with _provenance_card_cache_lock:
+        if len(_provenance_card_cache) >= _PROVENANCE_CACHE_MAX_ENTRIES:
+            _provenance_card_cache.clear()
+        _provenance_card_cache[key] = (version, now, card)
+    return copy.deepcopy(card)
+
+
 def _build_provenance_card(conn, post, records, ctx=None):
     """Single-card entry point; bulk callers pass a shared context instead."""
     entry = _post_entry_from_row(post)
@@ -4972,7 +5048,7 @@ def _annotate_recent_records(conn, recent_records):
                 item[key] = _redact_public_pii(item[key])
         entry = entries_by_id.get(int(record['id']))
         if entry is not None:
-            card = _provenance_card(
+            card = _provenance_card_cached(
                 entry,
                 ctx['records_by_blotter'].get(int(entry['blotter_id']), []),
                 ctx,
@@ -5156,7 +5232,7 @@ def _annotate_posts_with_confidence(conn, posts):
             item['lead_record'] = None
             item['record_count'] = 0
         if entry is not None:
-            card = _provenance_card(entry, blotter_records, ctx)
+            card = _provenance_card_cached(entry, blotter_records, ctx)
             item['confidence_badge'] = _confidence_badge_meta(card)
         else:
             item['confidence_badge'] = {
@@ -5339,7 +5415,11 @@ def _homepage_recent_records(
                 WHEN 'pending' THEN 1
                 ELSE 2
             END,
-            {record_date_sql} DESC,
+            -- date_sort is the stored normalization of records.date and is equal to
+            -- the CASE below for every row; reading the column instead of
+            -- re-evaluating the GLOB/substr CASE per row avoids that work in
+            -- the sort (idx_records_date_sort covers the column).
+            {'records.date_sort' if 'date_sort' in record_columns else record_date_sql.strip()} DESC,
             COALESCE(records.time, '') DESC,
             records.id DESC
         LIMIT ?
@@ -8129,22 +8209,47 @@ def index():
         "SELECT DISTINCT city FROM posts WHERE city != '' AND COALESCE(audit_status, 'pending') = 'clean' ORDER BY city").fetchall()]
 
     # Build counties list for homepage grid (Kimi template expects: slug, name, records_today, last_updated)
+    # One scan over the last 14 days feeds both the sidebar county grid (records
+    # today / last update) and the leaderboard (this week vs last week). The
+    # old code ran three separate scans over `records`; grouping is unchanged,
+    # with null/empty counties excluded from the "today" counts but kept as
+    # 'Unknown' for the leaderboard.
     today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).strftime('%Y-%m-%d %H:%M:%S')
-    county_metrics_map = {}
-    for row in conn.execute("""
-        SELECT county,
-               COUNT(*) AS records_today,
-               MAX(created_at) AS last_updated
-        FROM records
-        WHERE created_at >= ?
-          AND county IS NOT NULL
-          AND county != ''
-        GROUP BY county
-    """, [today_start]).fetchall():
-        county_metrics_map[row['county']] = {
+    county_week_rows = conn.execute("""
+        WITH agg AS (
+            SELECT COALESCE(county, 'Unknown') AS county,
+                   SUM(CASE WHEN county IS NOT NULL AND county != '' AND created_at >= ?
+                            THEN 1 ELSE 0 END) AS records_today,
+                   MAX(CASE WHEN county IS NOT NULL AND county != '' AND created_at >= ?
+                            THEN created_at END) AS last_updated,
+                   SUM(CASE WHEN created_at >= datetime('now', '-7 days')
+                            THEN 1 ELSE 0 END) AS cnt,
+                   SUM(CASE WHEN created_at >= datetime('now', '-14 days')
+                             AND created_at < datetime('now', '-7 days')
+                            THEN 1 ELSE 0 END) AS prev_cnt
+            FROM records
+            WHERE created_at >= datetime('now', '-14 days')
+            GROUP BY county
+        ),
+        ranked AS (
+            SELECT *, ROW_NUMBER() OVER (ORDER BY cnt DESC) AS week_rank
+            FROM agg
+        )
+        SELECT county, records_today, last_updated, cnt, prev_cnt, week_rank
+        FROM ranked
+        ORDER BY week_rank
+    """, [today_start, today_start]).fetchall()
+
+    county_metrics_map = {
+        row['county']: {
             'records_today': row['records_today'],
-            'last_updated': row['last_updated']
+            'last_updated': row['last_updated'],
         }
+        for row in county_week_rows
+        # Match the old map's shape: only counties with at least one record
+        # today were present; absent counties defaulted to 0/None downstream.
+        if row['county'] != 'Unknown' and row['records_today'] > 0
+    }
 
     counties = []
     for county_data in COUNTY_DATA.values():
@@ -8249,21 +8354,14 @@ def index():
         status_filter=status_filter,
     )
 
-    # Leaderboard: most active agencies this week vs last week
-    this_week_rows = conn.execute("""
-        SELECT COALESCE(county, 'Unknown') AS county,
-               COUNT(*) AS cnt
-        FROM records
-        WHERE created_at >= datetime('now', '-7 days')
-        GROUP BY county ORDER BY cnt DESC LIMIT 6
-    """).fetchall()
-    prev_week_map = {r['county']: r['cnt'] for r in conn.execute("""
-        SELECT COALESCE(county, 'Unknown') AS county, COUNT(*) AS cnt
-        FROM records
-        WHERE created_at >= datetime('now', '-14 days')
-          AND created_at < datetime('now', '-7 days')
-        GROUP BY county
-    """).fetchall()}
+    # Leaderboard: most active agencies this week vs last week (same scan
+    # as the sidebar county grid; top 6 with any activity this week).
+    this_week_rows = [row for row in county_week_rows if row['cnt'] > 0][:6]
+    prev_week_map = {
+        row['county']: row['prev_cnt']
+        for row in county_week_rows
+        if row['prev_cnt'] > 0
+    }
     leaderboard = []
     for r in this_week_rows:
         prev = prev_week_map.get(r['county'], 0)
