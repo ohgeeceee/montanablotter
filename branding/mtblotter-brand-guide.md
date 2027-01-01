@@ -256,7 +256,8 @@ Start with organic/partnerships and one small paid test. Do not spread across ev
 ## 13. Asset index
 
 - `logo-mark.svg` — standalone mark/favicon.
-- `logo-lockup.svg` / `.png` — mark + wordmark.
-- `brand-board.html` / `.png` — visual board (logo, color, type, voice, ad concepts).
+- `logo-lockup.svg` — mark + wordmark.
+- `brand-hero.png` / `logo-preview.png` — rendered hero and logo-asset previews.
+- `brand-board.html` / `brand-board.png` — visual board (logo, color, type, voice, ad concepts).
 - `mtblotter-brand-guide.md` — this document.
 - Press kit: logo files, one-page boilerplate, founder/contact, fact sheet (to add).
