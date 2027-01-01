@@ -6,5 +6,9 @@
 # The monitor logs to /opt/montanablotter/logs/memory_monitor.log and exits
 # 0/1/2 (ok/warn/crit). The tmp cleanup deletes regular files older than 2h
 # that are not open, sockets, FIFOs or directories.
-*/5 * * * * /usr/bin/flock -n /tmp/mtblotter-memory-monitor.lock /usr/bin/bash /opt/montanablotter/scripts/ops/monitor_memory.sh >/dev/null 2>>/opt/montanablotter/logs/memory_monitor.err.log
+# NOTE: monitor_memory.sh takes its own flock on
+# /tmp/mtblotter-memory-monitor.lock; do not wrap it in an outer flock here
+# (the outer lock would make the script's inner flock fail and turn cron into
+# a no-op).
+*/5 * * * * /usr/bin/bash /opt/montanablotter/scripts/ops/monitor_memory.sh >/dev/null 2>>/opt/montanablotter/logs/memory_monitor.err.log
 17 * * * * /usr/bin/bash /opt/montanablotter/scripts/ops/tmp_cleanup.sh >/dev/null 2>>/opt/montanablotter/logs/tmp_cleanup.err.log

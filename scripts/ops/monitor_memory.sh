@@ -9,7 +9,9 @@
 #   * hermes processes older than 72h with high RSS (informational)
 #
 # Alerts go to the log, syslog (logger), and optionally MB_MONITOR_WEBHOOK_URL
-# (curl POST JSON). Alerts are cooldown-limited per key to avoid spam.
+# (curl POST JSON). CRITICAL alerts also email MB_ADMIN_ALERT_EMAILS through
+# notify_admin.sh (the /tmp check already did this; OOM/504/worker-kill now do too).
+# Alerts are cooldown-limited per key to avoid spam.
 # Exit codes: 0 ok, 1 warning, 2 critical. Always exits 0 if the lock is held.
 set -uo pipefail
 
@@ -89,7 +91,7 @@ alert() {
 # --- memory ---
 if [ "$avail_mb" -le "$CRIT_AVAILABLE_MB" ]; then
   level=2; reasons+=("CRITICAL available=${avail_mb}MiB <= ${CRIT_AVAILABLE_MB}MiB")
-  alert oom_available CRITICAL "available RAM ${avail_mb}MiB <= ${CRIT_AVAILABLE_MB}MiB"
+  alert oom_available CRITICAL "available RAM ${avail_mb}MiB <= ${CRIT_AVAILABLE_MB}MiB" 1
 elif [ "$avail_mb" -le "$WARN_AVAILABLE_MB" ]; then
   level=1; reasons+=("WARN available=${avail_mb}MiB <= ${WARN_AVAILABLE_MB}MiB")
   alert oom_available WARNING "available RAM ${avail_mb}MiB <= ${WARN_AVAILABLE_MB}MiB"
@@ -115,7 +117,7 @@ if [ -z "${oom_last:-}" ]; then
 elif [ "$oom_now" -gt "$oom_last" ]; then
   level=2
   reasons+=("CRITICAL oom_kill delta=$((oom_now - oom_last)) (total ${oom_now})")
-  alert oom_kill CRITICAL "OOM kill detected: delta=$((oom_now - oom_last)), total=${oom_now}"
+  alert oom_kill CRITICAL "OOM kill detected: delta=$((oom_now - oom_last)), total=${oom_now}" 1
 fi
 
 # --- nginx 502/504 (last MONITOR_STATUS_WINDOW_MIN, capped at LOG_LINES) ---
@@ -152,7 +154,7 @@ if [ -r "$ACCESS_LOG" ]; then
     END { printf "%d %d %d\n", c["504"] + 0, c["502"] + 0, total + 0 }')
   if [ "${c504:-0}" -ge "$STATUS504_THRESHOLD" ]; then
     level=2; reasons+=("CRITICAL nginx 504=${c504} in last ${STATUS_WINDOW_MIN}m")
-    alert nginx_504 CRITICAL "nginx 504 count ${c504} in last ${STATUS_WINDOW_MIN} minutes"
+    alert nginx_504 CRITICAL "nginx 504 count ${c504} in last ${STATUS_WINDOW_MIN} minutes" 1
   elif [ "${c502:-0}" -ge "$STATUS502_THRESHOLD" ]; then
     [ "$level" -lt 1 ] && level=1
     reasons+=("WARN nginx 502=${c502} in last ${STATUS_WINDOW_MIN}m")
@@ -174,7 +176,7 @@ if command -v journalctl >/dev/null 2>&1; then
 fi
 if [ "${gj_kills:-0}" -gt 0 ]; then
   level=2; reasons+=("CRITICAL gunicorn worker timeout/kill=${gj_kills} in last 60m")
-  alert gunicorn_worker_kill CRITICAL "gunicorn worker timeout/SIGKILL count=${gj_kills} in last 60m (journalctl -u mtblotter)"
+  alert gunicorn_worker_kill CRITICAL "gunicorn worker timeout/SIGKILL count=${gj_kills} in last 60m (journalctl -u mtblotter)" 1
 fi
 
 # --- /tmp usage (tmpfs; root-only snap Chromium profiles can fill it) ---
