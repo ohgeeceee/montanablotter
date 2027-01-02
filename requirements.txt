@@ -53,7 +53,7 @@ pdf2image==1.17.0
 pdfplumber==0.11.9
 pytesseract==0.3.13
 easyocr==1.7.2
-pillow==13.0.0
+pillow==13.0.0  # no fixed release yet for CVE-2026-137940; 13.0.0 is last-affected
 playwright==1.58.0
 pluggy==1.6.0
 proto-plus==1.28.2
@@ -93,6 +93,12 @@ uritemplate==4.2.0
 urllib3==2.8.0
 websockets==16.0
 Werkzeug==3.1.9
+# Security floors (2027-01-01 OSV/Dependabot sweep)
+# filelock 4.3.0 fixes the lock-race/overwrite advisories; pypdf 7.2.0 fixes
+# the CMap memory-exhaustion CVE; scrapy 2.20.0 fixes the 2017 DoS.
+filelock==4.3.0
+pypdf==7.2.0
+scrapy==2.20.0
 libsql-experimental>=0.0.55
 matplotlib>=3.10
 pywebpush>=2.0
