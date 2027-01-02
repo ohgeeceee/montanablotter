@@ -154,7 +154,7 @@ CONTENT_SECURITY_POLICY = _env(
     "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google.com https://www.recaptcha.net https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://quge5.com; "
     "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
     "connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://quge5.com; "
-    "frame-src 'self' https://www.google.com https://www.recaptcha.net https://quge5.com; "
+    "frame-src 'self' https://www.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://td.doubleclick.net https://www.recaptcha.net https://ep2.adtrafficquality.google https://quge5.com https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com; "
     "base-uri 'self'; "
     "frame-ancestors 'self'; "
     "form-action 'self' https://checkout.stripe.com"

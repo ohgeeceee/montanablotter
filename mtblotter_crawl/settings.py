@@ -18,7 +18,7 @@ RETRY_HTTP_CODES = [500, 502, 503, 504, 408, 429]
 DEFAULT_REQUEST_HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/pdf;q=0.8,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
-    "User-Agent": "Mozilla/5.0 (compatible; MontanaBlotterBot/1.0; +https://montanablotter.com/about)",
+    "User-Agent": "Mozilla/5.0 (compatible; MontanaBlotterBot/1.0; +https://mtblotter.com/about)",
 }
 DOWNLOAD_HANDLERS = {
     "http": "scrapy_playwright.handler.ScrapyPlaywrightDownloadHandler",
