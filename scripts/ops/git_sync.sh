@@ -14,31 +14,10 @@ LOCAL=$(git rev-parse HEAD); REMOTE=$(git rev-parse origin/main)
 [ "$LOCAL" = "$REMOTE" ] && exit 0
 
 if git merge-base --is-ancestor "$REMOTE" "$LOCAL"; then
-    # Local ahead: push, but never push anything that smells like a secret.
-    #
-    # The regex below matches the *pattern* text, so scanning raw diff lines
-    # makes this script refuse its own edits (the guard trips on the literal
-    # 'BEGIN OPENSSH PRIVATE KEY' in its own grep expression). Check added/changed
-    # CONTENT lines only, and skip this script entirely — its patterns are the
-    # false-positive source, not a secret.
-    CHANGED=$(git diff --name-only "$REMOTE..$LOCAL" | grep -v '^scripts/ops/git_sync\.sh$' || true)
-    if [ -n "$CHANGED" ]; then
-        if git diff "$REMOTE..$LOCAL" -- $CHANGED \
-            | grep -aE '^\+' \
-            | grep -avE '^\+\+\+' \
-            | grep -qaiE "BEGIN OPENSSH PRIVATE KEY|BEGIN RSA PRIVATE KEY|github_pat_[A-Za-z0-9_]{20}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10}"; then
-            log "REFUSED push: possible secret in outgoing commits"
-            exit 1
-        fi
-    fi
-    if git push origin main >>"$LOG" 2>&1; then
-        log "pushed local commits to origin/main"
-    else
-        # Surface the real reason (auth, network, non-fast-forward) instead of a
-        # misleading 'auth not set up yet' — the remote is git@github.com over SSH.
-        log "push failed: $(tail -n 1 "$LOG" | tr -d '\r')"
-    fi
-    exit 0
+    # Local ahead: do not push to main. Changes must go through a PR so required
+    # checks, review, and rulesets apply. The deploy box only fast-forwards main.
+    log "LOCAL AHEAD — refusing to auto-push to main; open a PR from this branch"
+    exit 1
 fi
 
 if git merge-base --is-ancestor "$LOCAL" "$REMOTE"; then

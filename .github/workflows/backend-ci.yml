@@ -2,10 +2,6 @@ name: Backend CI
 
 on:
   pull_request:
-    paths:
-      - "**.py"
-      - "requirements.txt"
-      - ".github/workflows/backend-ci.yml"
   push:
     branches:
       - main
