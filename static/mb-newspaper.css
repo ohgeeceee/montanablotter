@@ -1025,6 +1025,57 @@ article.mb-newspaper .mb-select:focus {
 .mb-np-folio__left  { text-align: left; }
 .mb-np-folio__center { text-align: center; letter-spacing: 0.32em; }
 .mb-np-folio__right { text-align: right; }
+
+.mb-np-colophon {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 26px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid rgba(20, 14, 4, 0.28);
+}
+.mb-np-colophon__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #1a140a;
+  text-decoration: none;
+}
+.mb-np-colophon__brand:hover,
+.mb-np-colophon__brand:focus-visible {
+  text-decoration: none;
+}
+.mb-np-colophon__mark {
+  display: block;
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.mb-np-colophon__word {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.mb-np-colophon__word span {
+  color: #B4472C;
+}
+.mb-np-colophon__tag {
+  margin: 0;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #4b3f24;
+}
+@media (max-width: 720px) {
+  .mb-np-colophon { gap: 8px 12px; }
+  .mb-np-colophon__word { font-size: 22px; }
+  .mb-np-colophon__tag { font-size: 9px; }
+}
 @media (max-width: 720px) {
   .mb-np-folio { grid-template-columns: 1fr; gap: 4px; text-align: center !important; }
   .mb-np-folio__left, .mb-np-folio__right { text-align: center !important; }

@@ -148,7 +148,7 @@
        The `?newspaper=0` query param suppresses it for A/B comparison;
        remove this conditional to revert to the chrome-only look. #}
     {% if request.args.get('newspaper') != '0' %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='mb-newspaper.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='mb-newspaper.css', v='20270101a') }}">
     {% if request.path == '/' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='homepage-ux.css') }}">
     {% endif %}
@@ -233,14 +233,13 @@
           {# Edition strip + masthead title + ink stamp #}
           <header class="mb-np-masthead">
             <div class="mb-np-masthead__emblem" aria-hidden="true">
-              <svg viewBox="0 0 56 56" width="56" height="56" xmlns="http://www.w3.org/2000/svg">
-                <circle cx="28" cy="28" r="25" fill="#fbf8f0" stroke="#15110a" stroke-width="1.5"/>
-                <path d="M28 8 L30 16 L28 24 L26 16 Z" fill="#15110a"/>
-                <path d="M28 48 L26 40 L28 32 L30 40 Z" fill="#15110a"/>
-                <path d="M8 28 L16 26 L24 28 L16 30 Z" fill="#15110a"/>
-                <path d="M48 28 L40 30 L32 28 L40 26 Z" fill="#15110a"/>
-                <text x="28" y="32" font-size="14" font-weight="900" text-anchor="middle"
-                      fill="#96261f" font-family="Playfair Display, Georgia, serif">MB</text>
+              <svg viewBox="0 0 64 64" width="64" height="64" xmlns="http://www.w3.org/2000/svg" focusable="false">
+                <rect width="64" height="64" rx="15" fill="#14342B"/>
+                <rect x="14" y="12" width="36" height="41" rx="3" fill="#F7F2E7"/>
+                <path d="M42 12h8l-8 8z" fill="#B4472C"/>
+                <path d="M18 44 27 33l7 7 7-9 9 13" fill="none" stroke="#14342B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="41" cy="27" r="2.4" fill="#B4472C"/>
+                <rect x="20" y="47" width="20" height="2.2" rx="1.1" fill="#14342B" opacity=".28"/>
               </svg>
             </div>
             <div class="mb-np-masthead__center">
@@ -386,7 +385,21 @@
 
           {{ _mb_body }}
 
-          {# Folio footer inside the broadsheet #}
+          {# Brand colophon + folio footer inside the broadsheet #}
+          <div class="mb-np-colophon">
+            <a href="/" class="mb-np-colophon__brand" aria-label="Montana Blotter — home">
+              <svg class="mb-np-colophon__mark" viewBox="0 0 64 64" width="30" height="30" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
+                <rect width="64" height="64" rx="15" fill="#14342B"/>
+                <rect x="14" y="12" width="36" height="41" rx="3" fill="#F7F2E7"/>
+                <path d="M42 12h8l-8 8z" fill="#B4472C"/>
+                <path d="M18 44 27 33l7 7 7-9 9 13" fill="none" stroke="#14342B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="41" cy="27" r="2.4" fill="#B4472C"/>
+                <rect x="20" y="47" width="20" height="2.2" rx="1.1" fill="#14342B" opacity=".28"/>
+              </svg>
+              <span class="mb-np-colophon__word">mtblotter<span>.</span></span>
+            </a>
+            <p class="mb-np-colophon__tag">Every county. One record.</p>
+          </div>
           <div class="mb-np-folio" aria-label="Colophon">
             <div class="mb-np-folio__left">{{ np_edition_date or 'Daily Edition' }}</div>
             <div class="mb-np-folio__center">&mdash; A-1 &mdash;</div>

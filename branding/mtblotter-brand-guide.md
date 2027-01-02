@@ -142,6 +142,7 @@ A simple record sheet with a folded corner, a Montana ridge line and a single cl
 ## 8. Applications
 
 - **Website:** header/footer wordmark; Pine primary buttons; River links; Clay alerts/emphasis; Mono data.
+- **Applied on mtblotter.com (2027-01-01):** the newspaper masthead emblem and the footer colophon use the folded-record mark. The masthead keeps “The Montana Blotter” as the display title; the colophon uses the lowercase “mtblotter.” wordmark with the tagline “Every county. One record.” The stylesheet is versioned `20270101a` for cache busting.
 - **Newsletter:** paper background, Playfair header, clean Plex body, one story per section, clear source links.
 - **Social:** avatar = mark; posts type-led or map/dot-grid visuals; no mugshot posts; alt text on every image.
 - **Press:** one-page kit with logo lockup, mark, colors, type, founder/boilerplate, fact sheet, contact.
